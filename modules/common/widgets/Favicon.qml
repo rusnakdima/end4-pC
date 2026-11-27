@@ -20,18 +20,33 @@ IconImage {
     property string fileName: `${domainName}.ico`
     property string faviconFilePath: `${faviconDownloadPath}/${fileName}`
     property string urlToLoad
+    property bool downloadStarted: false
+
+    // Checking the cache with a process spawned a bash for every delegate,
+    // even when the file was already there. Hundreds of overview search
+    // delegates doing this at once exhausted the shell's file descriptors.
+    FileView {
+        id: faviconCacheView
+        path: Qt.resolvedUrl(root.faviconFilePath)
+        watchChanges: false
+        onLoadedChanged: {
+            if (!faviconCacheView.loaded) return
+            root.urlToLoad = root.faviconFilePath
+        }
+        onLoadFailed: {
+            root.downloadStarted = true
+            faviconDownloadProcess.running = true
+        }
+    }
 
     Process {
         id: faviconDownloadProcess
         running: false
-        command: ["bash", "-c", `[ -f ${faviconFilePath} ] || curl -s '${root.faviconUrl}' -o '${faviconFilePath}' -L -H 'User-Agent: ${downloadUserAgent}'`]
+        command: ["bash", "-c", `curl -s '${root.faviconUrl}' -o '${root.faviconFilePath}' -L -H 'User-Agent: ${root.downloadUserAgent}'`]
         onExited: (exitCode, exitStatus) => {
+            root.downloadStarted = false
             root.urlToLoad = root.faviconFilePath
         }
-    }
-
-    Component.onCompleted: {
-        faviconDownloadProcess.running = true
     }
 
     source: Qt.resolvedUrl(root.urlToLoad)
