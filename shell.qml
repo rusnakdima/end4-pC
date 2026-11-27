@@ -48,30 +48,45 @@ ShellRoot {
     // Only work that decides what the first frame looks like belongs here.
     // Every call below instantiates a service singleton, so doing all of them
     // synchronously used to delay the bar and wallpaper by seconds. The rest
-    // is moved to deferredInitTimer, which fires after the first paint.
+    // is moved to timers, which fire after the first paint and in small
+    // batches so no single event-loop turn does all the heavy work.
     Component.onCompleted: {
         MaterialThemeLoader.reapplyTheme()
         Hyprsunset.load()
-        Wallpapers.load()
-        // The wallpaper image is re-applied from config on every shell start;
-        // restart the clip's clock the same way so a video wallpaper is part
-        // of the theme and starts playing instead of sitting on its poster.
-        WallpaperVideo.restart()
-        // The window mode has to be back in place before the first window
-        // is looked at: the rules file covers the windows that open from
-        // now on, and this brings the ones that are already open in line.
-        WindowMode.apply()
 
+        wallpaperInitTimer.start()
+        windowModeInitTimer.start()
         deferredInitTimer.start()
     }
 
+    // The wallpaper image is re-applied from config on every shell start;
+    // restart the clip's clock the same way so a video wallpaper is part of
+    // the theme and starts playing instead of sitting on its poster.
+    Timer {
+        id: wallpaperInitTimer
+        interval: root.deferredInitDelay
+        repeat: false
+        onTriggered: {
+            Wallpapers.load()
+            WallpaperVideo.restart()
+        }
+    }
+
+    // The window mode has to be back in place before the first window is
+    // looked at: the rules file covers the windows that open from now on, and
+    // this brings the ones that are already open in line.
+    Timer {
+        id: windowModeInitTimer
+        interval: root.deferredInitDelay * 2
+        repeat: false
+        onTriggered: WindowMode.apply()
+    }
+
     // Services whose state is not visible in the first frame (clipboard,
-    // football scores, update count, first-run dialog, conflict check) and
-    // the lazy singletons that own global shortcuts/IPC handlers. They are
-    // still instantiated at startup, just after the shell has painted.
+    // football scores, update count, first-run dialog, conflict check).
     Timer {
         id: deferredInitTimer
-        interval: root.deferredInitDelay
+        interval: root.deferredInitDelay * 2
         repeat: false
         onTriggered: {
             FirstRunExperience.load()
@@ -79,17 +94,25 @@ ShellRoot {
             Cliphist.refresh()
             Football.load()
             Updates.load()
+            lateInitTimer.start()
+        }
+    }
 
-            // Force the lazy singletons that own global shortcuts/IPC handlers.
-            // Otherwise their targets only appear after the first time the
-            // corresponding window happens to be opened.
-            AdvancedPaste.close();
-            ImagePreview.close();
-            Peek.close();
-            DesktopUtilities.stopFindMouse();
+    // Force the lazy singletons that own global shortcuts/IPC handlers.
+    // Otherwise their targets only appear after the first time the
+    // corresponding window happens to be opened.
+    Timer {
+        id: lateInitTimer
+        interval: root.deferredInitDelay * 3
+        repeat: false
+        onTriggered: {
+            AdvancedPaste.close()
+            ImagePreview.close()
+            Peek.close()
+            DesktopUtilities.stopFindMouse()
             // Owns the generated "quickshell:runCommand:<id>" shortcuts; reading
             // it here registers them before any Hyprland bind can dispatch one.
-            GeneratedCommandShortcuts.reload();
+            GeneratedCommandShortcuts.reload()
         }
     }
     
