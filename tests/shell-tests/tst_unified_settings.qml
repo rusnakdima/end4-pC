@@ -231,4 +231,13 @@ TestCase {
         verify(sidebar.matchesQuery(SettingsPages.byId("spotlight"), "search"),
             "spotlight must be findable by its relocated Search section");
     }
+
+    function test_battery_gauge_exists_and_formats_percentage() {
+        const component = Qt.createComponent("modules/common/widgets/BatteryGauge.qml");
+        verify(component.status === Component.Ready, "the Android-style battery gauge component must load");
+        const gauge = component.createObject(testCase, { value: 0.42, charging: true });
+        verify(gauge !== null, "the battery gauge must be constructible");
+        verify(gauge.percentageText === "42%", "the gauge must expose a formatted percentage");
+        gauge.destroy();
+    }
 }
