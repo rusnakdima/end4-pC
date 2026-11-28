@@ -381,7 +381,11 @@ GroupButton {
                 const scene = resizeBtn.mapToItem(null, event.x, event.y);
                 const dx = scene.x - pressSceneX;
                 const steps = Math.round(dx / root.baseCellWidth);
-                const newSize = Math.max(1, Math.min(3, pressSize + steps));
+                // Keep the three-cell ceiling, but never let a tile grow
+                // past the grid: a span wider than Columns cannot fit in
+                // its row once the user reduces the column count.
+                const maxSpan = Math.min(3, panelRef?.columns ?? 3);
+                const newSize = QuickToggles.clampSize(pressSize + steps, maxSpan);
                 if (newSize !== root.cellSize) {
                     const toggleList = Config.options.sidebar.quickToggles.android.toggles;
                     const buttonType = root.buttonData.type;

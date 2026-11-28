@@ -30,6 +30,16 @@ function packRows(toggles, columns) {
     return rows;
 }
 
+// Clamp an edit-mode tile span to the grid. The resize handle can grow a
+// tile across several cells, but a span wider than `columns` would put it
+// outside the grid (for example after Columns is reduced), so the panel
+// and the handle share this bound. Invalid values fall back to one cell.
+function clampSize(size, columns) {
+    const span = Math.round(Number(size)) || 1;
+    const max = Math.max(1, Math.round(Number(columns)) || 1);
+    return Math.max(1, Math.min(span, max));
+}
+
 // Width of one tile: `size` cells plus the spacing between them, the
 // same formula GroupButton uses for baseWidth.
 function tileWidth(size, baseCellWidth, spacing) {
