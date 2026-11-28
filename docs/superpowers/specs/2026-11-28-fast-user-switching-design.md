@@ -11,14 +11,18 @@ terminate or replace the locked session.
 
 - Authentication for the second user happens in the already-patched SDDM greeter
   (free-form "Other user" name). No new PAM code is added to the shell.
-- The themed lock screen shows an always-visible, SDDM-style user list above the
-  password field, using the same visual language as the greeter (circular avatars,
-  highlighted current row, 58px rows). A "Switch user" button remains in the right
-  toolbar as a shortcut that focuses the password field. The list shows
-  existing seat0 sessions of other users (from `loginctl list-sessions --json=short`)
-  and normal accounts (from `getent passwd`, UID 1000–65533). Activating an existing
-  session uses `loginctl activate <session-id>`; choosing a user without a session
-  (or **Other user…**) calls `org.freedesktop.DisplayManager.Seat.SwitchToGreeter`
+- The themed lock screen shows a compact user picker above the password field,
+  modelled on the ii SDDM theme's `UserButton`: a pill with the current user's
+  avatar and name, opening a dropdown of accounts (42px rows, 26px avatars,
+  primary highlight, **Other user…** row). Clicking it never unlocks the session.
+  The `switch_account` button in the right toolbar toggles the same dropdown.
+  Accounts come from `scripts/switchuser/list-users.sh`, which follows SDDM's own
+  `[Users]` rules (`MinimumUid`, `MaximumUid`, `HideUsers`, `HideShells`) from
+  `/etc/sddm.conf` and `/etc/sddm.conf.d/*.conf`; with `lock.showAllAccounts` it
+  lists every account from `getent passwd` instead. Existing seat0 sessions come
+  from `loginctl list-sessions --json=short`. Activating an existing session uses
+  `loginctl activate <session-id>`; choosing a user without a session (or
+  **Other user…**) calls `org.freedesktop.DisplayManager.Seat.SwitchToGreeter`
   on the system D-Bus. If logind refuses activation, the greeter is used as fallback.
   Nothing here restarts SDDM or changes its configuration.
 - The `WlSessionLock` stays held, so returning to the session shows the lock screen
