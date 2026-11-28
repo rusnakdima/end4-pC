@@ -14,6 +14,10 @@ Singleton {
         return QuickTogglesJs.packRows(toggles, columns);
     }
 
+    function clampSize(size, columns) {
+        return QuickTogglesJs.clampSize(size, columns);
+    }
+
     function tileWidth(size, baseCellWidth, spacing) {
         return QuickTogglesJs.tileWidth(size, baseCellWidth, spacing);
     }

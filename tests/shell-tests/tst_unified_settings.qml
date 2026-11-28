@@ -4,6 +4,7 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
 
 TestCase {
     id: testCase
@@ -239,5 +240,17 @@ TestCase {
         verify(gauge !== null, "the battery gauge must be constructible");
         verify(gauge.percentageText === "42%", "the gauge must expose a formatted percentage");
         gauge.destroy();
+    }
+
+    function test_android_tile_resize_never_exceeds_grid_columns() {
+        // The Android shade's edit-mode resize handle changes a tile's span.
+        // That span must never exceed the grid's column count, otherwise a
+        // tile resized while columns were high overflows its row after the
+        // user reduces Columns. The shared geometry helper owns that clamp.
+        verify(typeof QuickToggles.clampSize === "function",
+            "the quick-toggle geometry helper must expose a size clamp for edit-mode resize");
+        compare(QuickToggles.clampSize(0, 5), 1, "an invalid span must fall back to one column");
+        compare(QuickToggles.clampSize(2, 5), 2, "a valid span must be preserved");
+        compare(QuickToggles.clampSize(4, 2), 2, "a span larger than the grid must be clamped to its columns");
     }
 }
