@@ -9,18 +9,19 @@ import qs.modules.common.widgets
 import qs.services
 
 /**
- * Always-visible user list for the themed lock screen, styled after the
- * user list in the SDDM greeter.
+ * Compact user picker for the themed lock screen, styled after the ii SDDM
+ * theme's UserButton: a pill showing the current user, opening a dropdown of
+ * all available accounts.
  *
- * Clicking an existing session asks logind to activate it (the current
- * session stays locked and untouched). Clicking a user that has no session
- * asks SDDM for its greeter, where that user can authenticate. Nothing here
- * ever unlocks the current session.
+ * Selecting an account that already has a session asks logind to activate it;
+ * selecting a new account asks SDDM for its greeter. The current session is
+ * never unlocked on this path.
  */
-Rectangle {
+Item {
     id: root
     signal ownUserClicked()
 
+    property bool popupOpen: false
     property string statusMessage: ""
 
     property var sessions: []
@@ -29,164 +30,25 @@ Rectangle {
 
     readonly property string seatPath: "/org/freedesktop/DisplayManager/Seat0"
     readonly property string seatInterface: "org.freedesktop.DisplayManager.Seat"
+    readonly property string otherUserLabel: Translation.tr("Other user…")
+    readonly property int rowHeight: 42
 
-    implicitWidth: 360
-    implicitHeight: Math.min(contentColumn.implicitHeight + 16, 520)
-    radius: Appearance.rounding.normal
-    color: Appearance.colors.colLayer1
-    border.width: 1
-    border.color: Appearance.colors.colOutlineVariant
+    implicitWidth: 200
+    implicitHeight: 42
 
-    // Rounded 48px avatar, like the user list in the SDDM greeter theme.
-    component UserPicture: Item {
-        id: picture
-        required property string userName
-        implicitWidth: 48
-        implicitHeight: 48
-
-        Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: faceImage.status === Image.Ready
-                ? Appearance.colors.colSurfaceContainerHighest
-                : Appearance.colors.colPrimaryContainer
-
-            Image {
-                id: faceImage
-                anchors.fill: parent
-                source: "file:///home/" + picture.userName + "/.face"
-                sourceSize.width: width * 2
-                sourceSize.height: height * 2
-                fillMode: Image.PreserveAspectCrop
-                cache: false
-                visible: status === Image.Ready
-                layer.enabled: true
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: faceImage.width
-                        height: faceImage.height
-                        radius: faceImage.width / 2
-                    }
-                }
-            }
-
-            MaterialSymbol {
-                anchors.centerIn: parent
-                text: "account_circle"
-                iconSize: 30
-                fill: 1
-                color: Appearance.colors.colOnPrimaryContainer
-                visible: faceImage.status !== Image.Ready
-            }
-        }
+    function togglePopup() {
+        root.popupOpen = !root.popupOpen;
     }
 
-    // One SDDM-style row: 58px tall, circular avatar, subtle press animation.
-    component UserRow: Item {
-        id: row
-        required property string userName
-        property string subtitle: ""
-        property bool selected: false
-        property bool isOther: false
-        signal clicked()
+    function closePopup() {
+        root.popupOpen = false;
+    }
 
-        Layout.fillWidth: true
-        implicitHeight: 58
-
-        Rectangle {
-            anchors.fill: parent
-            radius: Appearance.rounding.small
-            color: row.selected
-                ? Appearance.colors.colPrimaryContainer
-                : (rowMouse.containsMouse ? Appearance.colors.colLayer2Hover : "transparent")
-
-            Behavior on color {
-                ColorAnimation { duration: 120 }
-            }
+    function sessionFor(userName) {
+        for (const session of root.sessions) {
+            if (session.user === userName) return session;
         }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.margins: 5
-            spacing: 12
-
-            Item {
-                Layout.preferredWidth: 48
-                Layout.preferredHeight: 48
-                UserPicture {
-                    anchors.fill: parent
-                    userName: row.userName
-                    visible: !row.isOther
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: width / 2
-                    color: Appearance.colors.colPrimaryContainer
-                    visible: row.isOther
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        text: "person_add"
-                        iconSize: 26
-                        fill: 1
-                        color: Appearance.colors.colOnPrimaryContainer
-                    }
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-                StyledText {
-                    Layout.fillWidth: true
-                    text: row.userName
-                    elide: Text.ElideRight
-                    font.pixelSize: Appearance.font.pixelSize.normal
-                    font.weight: Font.Medium
-                    color: row.selected
-                        ? Appearance.colors.colOnPrimaryContainer
-                        : Appearance.colors.colOnSurface
-                }
-                StyledText {
-                    Layout.fillWidth: true
-                    visible: row.subtitle.length > 0
-                    text: row.subtitle
-                    elide: Text.ElideRight
-                    font.pixelSize: Appearance.font.pixelSize.smaller
-                    color: row.selected
-                        ? Appearance.colors.colOnPrimaryContainer
-                        : Appearance.colors.colOnSurfaceVariant
-                }
-            }
-
-            MaterialSymbol {
-                Layout.alignment: Qt.AlignVCenter
-                visible: row.selected
-                text: "arrow_right_alt"
-                iconSize: 18
-                fill: 1
-                color: Appearance.colors.colOnPrimaryContainer
-            }
-        }
-
-        MouseArea {
-            id: rowMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: row.clicked()
-        }
-
-        transform: Scale {
-            origin.x: row.width / 2
-            origin.y: row.height / 2
-            xScale: rowMouse.pressed ? 0.98 : 1
-            yScale: rowMouse.pressed ? 0.98 : 1
-            Behavior on xScale {
-                NumberAnimation { duration: 120; easing.type: Easing.OutQuad }
-            }
-            Behavior on yScale {
-                NumberAnimation { duration: 120; easing.type: Easing.OutBack }
-            }
-        }
+        return null;
     }
 
     function refresh() {
@@ -211,6 +73,133 @@ Rectangle {
         });
     }
 
+    function selectUser(userName) {
+        root.closePopup();
+        if (userName === SystemInfo.username) {
+            root.ownUserClicked();
+            return;
+        }
+        const session = root.sessionFor(userName);
+        if (session !== null) {
+            root.activateSession(session.session, userName);
+            return;
+        }
+        root.switchToGreeter();
+    }
+
+    // Round avatar with the same look as the ii SDDM theme.
+    component UserPicture: Item {
+        id: picture
+        required property string userName
+        required property real avatarSize
+
+        implicitWidth: avatarSize
+        implicitHeight: avatarSize
+
+        Rectangle {
+            anchors.fill: parent
+            radius: width / 2
+            color: faceImage.status === Image.Ready
+                ? Appearance.colors.colSurfaceContainerHighest
+                : Appearance.colors.colOnSurfaceVariant
+
+            Image {
+                id: faceImage
+                anchors.fill: parent
+                source: "file:///home/" + picture.userName + "/.face"
+                sourceSize.width: width * 2
+                sourceSize.height: height * 2
+                fillMode: Image.PreserveAspectCrop
+                cache: false
+                visible: status === Image.Ready
+                layer.enabled: true
+                layer.effect: OpacityMask {
+                    maskSource: Rectangle {
+                        width: faceImage.width
+                        height: faceImage.height
+                        radius: faceImage.width / 2
+                    }
+                }
+            }
+
+            MaterialSymbol {
+                anchors.centerIn: parent
+                text: picture.userName === root.otherUserLabel ? "person_add" : "account_circle"
+                iconSize: picture.avatarSize * 0.62
+                fill: 1
+                color: Appearance.colors.colSurfaceContainer
+                visible: faceImage.status !== Image.Ready
+            }
+        }
+    }
+
+    // ii SDDM theme row: 42px tall, round avatar, primary highlight.
+    component UserRow: Item {
+        id: rowItem
+        required property string userName
+        property string subtitle: ""
+        property bool selected: false
+        property bool isOther: false
+        signal clicked()
+
+        Layout.fillWidth: true
+        implicitHeight: root.rowHeight
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: rowItem.selected
+                ? Appearance.colors.colPrimary
+                : (rowMouse.containsMouse ? Appearance.colors.colPrimaryContainerHover
+                                          : Appearance.colors.colPrimaryContainer)
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            spacing: 10
+
+            UserPicture {
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                avatarSize: 26
+                userName: rowItem.userName
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                StyledText {
+                    Layout.fillWidth: true
+                    text: rowItem.userName
+                    elide: Text.ElideRight
+                    font.pixelSize: Appearance.font.pixelSize.normal
+                    color: rowItem.selected
+                        ? Appearance.colors.colOnPrimary
+                        : Appearance.colors.colOnPrimaryContainer
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: rowItem.subtitle.length > 0
+                    text: rowItem.subtitle
+                    elide: Text.ElideRight
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: rowItem.selected
+                        ? Appearance.colors.colOnPrimary
+                        : Appearance.colors.colOnPrimaryContainer
+                }
+            }
+        }
+
+        MouseArea {
+            id: rowMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: rowItem.clicked()
+        }
+    }
+
     StdioCollector {
         id: sessionBuffer
         property string output: ""
@@ -223,7 +212,7 @@ Rectangle {
         onExited: {
             try {
                 const list = JSON.parse(sessionBuffer.output);
-                root.sessions = list.filter(s => s.seat === "seat0" && s.user !== SystemInfo.username);
+                root.sessions = list.filter(s => s.seat === "seat0");
             } catch (error) {
                 root.sessions = [];
                 console.warn("Switch user: could not read sessions", error);
@@ -239,7 +228,8 @@ Rectangle {
     Process {
         id: userProc
         command: ["bash", "-c",
-            "getent passwd | awk -F: '$3 >= 1000 && $3 < 65534 && $7 !~ /(nologin|false)$/ { print $1 }'"]
+            Quickshell.shellPath("scripts/switchuser/list-users.sh") +
+                (Config.options.lock.showAllAccounts ? " true" : "")]
         stdout: userBuffer
         onExited: {
             const names = userBuffer.output.split("\n").map(s => s.trim()).filter(s => s.length > 0);
@@ -280,62 +270,115 @@ Rectangle {
         onTriggered: root.refresh()
     }
 
-    Flickable {
+    // The pill: current user + chevron, styled like the ii SDDM theme.
+    Rectangle {
+        id: pill
         anchors.fill: parent
-        anchors.margins: 8
-        contentWidth: width
-        contentHeight: contentColumn.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
+        radius: Appearance.rounding.full
+        color: pillMouse.containsMouse
+            ? Appearance.colors.colSurfaceContainerHighest
+            : Appearance.colors.colSurfaceContainer
+    }
 
-        ColumnLayout {
-            id: contentColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            spacing: 6
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        spacing: 8
 
-            Repeater {
-                model: root.sessions
-                delegate: UserRow {
-                    required property var modelData
-                    userName: modelData.user
-                    subtitle: (modelData.tty ? modelData.tty + " · " : "") + Translation.tr("Return to this session")
-                    onClicked: root.activateSession(modelData.session, modelData.user)
-                }
-            }
+        UserPicture {
+            Layout.preferredWidth: 24
+            Layout.preferredHeight: 24
+            avatarSize: 24
+            userName: SystemInfo.username
+        }
 
-            Repeater {
-                model: root.users
-                delegate: UserRow {
-                    required property string modelData
-                    userName: modelData
-                    subtitle: modelData === SystemInfo.username ? Translation.tr("current") : ""
-                    selected: modelData === SystemInfo.username
-                    onClicked: {
-                        if (modelData === SystemInfo.username) {
-                            root.ownUserClicked();
-                            return;
+        StyledText {
+            Layout.fillWidth: true
+            text: SystemInfo.username
+            elide: Text.ElideRight
+            font.pixelSize: Appearance.font.pixelSize.normal
+            color: Appearance.colors.colOnSurfaceVariant
+        }
+
+        MaterialSymbol {
+            text: root.popupOpen ? "keyboard_arrow_up" : "keyboard_arrow_down"
+            iconSize: 18
+            fill: 1
+            color: Appearance.colors.colOnSurfaceVariant
+        }
+    }
+
+    MouseArea {
+        id: pillMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        onClicked: root.togglePopup()
+    }
+
+    // Dropdown, mirroring the ii SDDM theme's user popup.
+    Rectangle {
+        id: popup
+        visible: root.popupOpen
+        z: 2
+        width: Math.max(root.width, 240)
+        height: Math.min((root.users.length + 1) * (root.rowHeight + 6) + 12, 420)
+        anchors {
+            bottom: root.top
+            bottomMargin: 6
+            left: root.left
+        }
+        radius: 16
+        color: Appearance.colors.colPrimaryContainer
+
+        Flickable {
+            anchors.fill: parent
+            anchors.margins: 6
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: width
+            contentHeight: rowsColumn.implicitHeight
+
+            ColumnLayout {
+                id: rowsColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                spacing: 6
+
+                Repeater {
+                    model: root.users
+                    delegate: UserRow {
+                        required property string modelData
+                        userName: modelData
+                        selected: modelData === SystemInfo.username
+                        subtitle: {
+                            if (modelData === SystemInfo.username) return Translation.tr("current");
+                            const session = root.sessionFor(modelData);
+                            return session !== null
+                                ? (session.tty ? session.tty + " · " : "") + Translation.tr("Return to this session")
+                                : "";
                         }
-                        // No session for this user yet: let the greeter
-                        // authenticate them and start their own session.
+                        onClicked: root.selectUser(modelData)
+                    }
+                }
+
+                UserRow {
+                    userName: root.otherUserLabel
+                    isOther: true
+                    onClicked: {
+                        root.closePopup();
                         root.switchToGreeter();
                     }
                 }
-            }
 
-            UserRow {
-                userName: Translation.tr("Other user…")
-                isOther: true
-                onClicked: root.switchToGreeter()
-            }
-
-            StyledText {
-                Layout.fillWidth: true
-                visible: root.statusMessage.length > 0
-                wrapMode: Text.Wrap
-                text: root.statusMessage
-                font.pixelSize: Appearance.font.pixelSize.smaller
-                color: Appearance.colors.colError
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: root.statusMessage.length > 0
+                    wrapMode: Text.Wrap
+                    text: root.statusMessage
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: Appearance.colors.colError
+                }
             }
         }
     }

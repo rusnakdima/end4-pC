@@ -239,6 +239,13 @@ ContentPage {
                     onCheckedChanged: { Config.options.lock.showSwitchUser = checked }
                 }
                 ConfigSwitch {
+                    buttonIcon: "group"
+                    enabled: Config.options.lock.showSwitchUser
+                    text: Translation.tr("Show all accounts")
+                    checked: Config.options.lock.showAllAccounts
+                    onCheckedChanged: { Config.options.lock.showAllAccounts = checked }
+                }
+                ConfigSwitch {
                     buttonIcon: "music_note"
                     enabled: Config.options.lock.showToolbars
                     text: Translation.tr("Show media player info")

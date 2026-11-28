@@ -858,6 +858,7 @@ Singleton {
                 property bool showMedia: true
                 property bool showToolbars: true
                 property bool showSwitchUser: true
+                property bool showAllAccounts: false
                 property JsonObject blur: JsonObject {
                     property bool enable: true
                     property real radius: 100
@@ -1111,7 +1112,6 @@ Singleton {
 
                 property JsonObject quickSliders: JsonObject {
                     property bool enable: true
-                    property bool showMic: false
                     property bool showVolume: true
                     property bool showBrightness: true
                     property bool showKeyboardBrightness: false
