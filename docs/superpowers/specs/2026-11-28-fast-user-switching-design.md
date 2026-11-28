@@ -11,8 +11,10 @@ terminate or replace the locked session.
 
 - Authentication for the second user happens in the already-patched SDDM greeter
   (free-form "Other user" name). No new PAM code is added to the shell.
-- The themed lock screen gets a "Switch user" button in its right toolbar. Clicking
-  it opens a small user list instead of switching immediately. The list shows
+- The themed lock screen shows an always-visible, SDDM-style user list above the
+  password field, using the same visual language as the greeter (circular avatars,
+  highlighted current row, 58px rows). A "Switch user" button remains in the right
+  toolbar as a shortcut that focuses the password field. The list shows
   existing seat0 sessions of other users (from `loginctl list-sessions --json=short`)
   and normal accounts (from `getent passwd`, UID 1000–65533). Activating an existing
   session uses `loginctl activate <session-id>`; choosing a user without a session
