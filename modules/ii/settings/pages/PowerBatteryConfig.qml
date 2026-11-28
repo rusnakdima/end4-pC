@@ -145,5 +145,29 @@ ContentPage {
                 }
             }
         }
+
+        ContentSection {
+            sectionId: "battery-style"
+            title: "Battery style"
+            icon: "battery_full"
+                ConfigComboBox {
+                    Layout.fillWidth: true
+                    buttonIcon: "style"
+                    text: Translation.tr("Battery style")
+                    fieldWidth: 220
+                    fixedWidth: true
+                    currentValue: Config.options.bar.battery.style
+                    onSelected: newValue => { Config.options.bar.battery.style = newValue }
+                    model: [
+                        { displayName: "Android", value: "bar" },
+                        { displayName: "iOS", value: "ios" },
+                        { displayName: "macOS", value: "macos" },
+                        { displayName: "Windows", value: "windows" },
+                        { displayName: Translation.tr("Ring"), value: "ring" },
+                        { displayName: Translation.tr("Icon"), value: "icon" },
+                        { displayName: Translation.tr("Number"), value: "number" }
+                    ]
+                }
+        }
     }
 }

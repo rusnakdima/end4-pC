@@ -7,6 +7,7 @@ import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.waffle.looks
 import qs.modules.waffle.actionCenter
+import qs.modules.common.widgets
 
 FooterRectangle {
 
@@ -28,9 +29,10 @@ FooterRectangle {
                     icon: WIcons.batteryIcon
                 }
             }
-            WText {
+            BatteryGauge {
                 anchors.verticalCenter: parent.verticalCenter
-                text: `${Math.round(Battery.percentage * 100) || 0}%`
+                value: Battery.percentage || 0
+                charging: Battery.isPluggedIn || false
             }
         }
     }
