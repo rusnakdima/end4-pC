@@ -49,6 +49,7 @@ Scope {
     Process {
         id: switchUserProc
         function switchToGreeter() {
+            console.log("[Lock] Switch user: asking SDDM for the greeter");
             exec({
                 command: ["dbus-send", "--system", "--dest=org.freedesktop.DisplayManager",
                           "/org/freedesktop/DisplayManager/Seat0",

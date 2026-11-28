@@ -12,12 +12,14 @@ import qs.modules.common.panels.lock
 import qs.modules.ii.bar as Bar
 import Quickshell
 import Quickshell.Services.SystemTray
+import "."
 
 MouseArea {
     id: root
     required property LockContext context
     property bool active: false
     property bool showInputField: active || context.currentText.length > 0
+    property bool userListOpen: false
     readonly property bool requirePasswordToPower: Config.options.lock.security.requirePasswordToPower
     readonly property MprisPlayer activePlayer: {
         const preferred = Config.options.bar.media.preferredPlayer.trim().toLowerCase()
@@ -42,6 +44,12 @@ MouseArea {
         target: context
         function onShouldReFocus() {
             forceFieldFocus();
+        }
+    }
+    Connections {
+        target: GlobalStates
+        function onScreenLockedChanged() {
+            if (!GlobalStates.screenLocked) root.userListOpen = false;
         }
     }
     hoverEnabled: true
@@ -81,9 +89,14 @@ MouseArea {
         if (event.key === Qt.Key_Control) {
             root.ctrlHeld = true;
         }
+        if (event.key === Qt.Key_Escape && root.userListOpen) {
+            root.userListOpen = false;
+            forceFieldFocus();
+            return;
+        }
         if (event.key === Qt.Key_Escape) { // Esc to clear
             root.context.currentText = "";
-        } 
+        }
         forceFieldFocus();
     }
     Keys.onReleased: event => {
@@ -300,6 +313,19 @@ MouseArea {
                 }
                 color: confirmButton.enabled ? Appearance.colors.colOnPrimary : Appearance.colors.colSubtext
             }
+        }
+    }
+
+    // Windows-style user list, opened by the switch_account button.
+    // Sits above the password island and never unlocks this session.
+    UserListPopup {
+        id: userListPopup
+        visible: root.userListOpen
+        z: 3
+        anchors {
+            horizontalCenter: mainIsland.horizontalCenter
+            bottom: mainIsland.top
+            bottomMargin: 12
         }
     }
 
@@ -527,11 +553,12 @@ MouseArea {
             text: "dark_mode"
         }
 
-        PasswordGuardedIconToolbarButton {
+        IconToolbarButton {
             id: switchUserButton
             visible: Config.options.lock.showSwitchUser
+            toggled: root.userListOpen
             text: "switch_account"
-            targetAction: LockContext.ActionEnum.SwitchUser
+            onClicked: root.userListOpen = !root.userListOpen
         }
 
         PasswordGuardedIconToolbarButton {
