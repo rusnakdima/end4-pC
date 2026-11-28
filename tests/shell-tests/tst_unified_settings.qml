@@ -253,4 +253,21 @@ TestCase {
         compare(QuickToggles.clampSize(2, 5), 2, "a valid span must be preserved");
         compare(QuickToggles.clampSize(4, 2), 2, "a span larger than the grid must be clamped to its columns");
     }
+
+    function test_narrow_back_opens_sidebar_without_page() {
+        const c = testCase.content;
+        c.width = 600;
+        c.openPage("wifi");
+        c.back();
+        verify(c.selectedPageId === "", "narrow Back must clear the current page");
+        verify(c.sidebarVisible, "narrow Back must open the sidebar instead of loading profile");
+        c.width = 1200;
+    }
+
+    function test_search_highlights_the_active_result() {
+        const sidebar = testCase.content.sidebarItem;
+        testCase.content.searchFieldItem.text = "wifi";
+        verify(sidebar.highlightedPageId === "wifi", "active search result must be highlighted");
+        testCase.content.searchFieldItem.text = "";
+    }
 }

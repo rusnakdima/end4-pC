@@ -323,4 +323,20 @@ ContentPage {
             }
         }
     }
+
+        ContentSection {
+            sectionId: "dock-tooltips"
+            title: "Tooltips & cycling"
+            icon: "settings"
+            ColumnLayout {
+                ConfigSwitch {
+                    text: Translation.tr("Show tooltips")
+                    option: Config.options.dock.showTooltips
+                }
+                ConfigSwitch {
+                    text: Translation.tr("Scroll to cycle windows")
+                    option: Config.options.dock.scrollToCycleWindows
+                }
+            }
+        }
 }
