@@ -12,7 +12,7 @@ import qs.modules.waffle.looks
 Scope {
     id: root
 
-    property var focusedScreen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name)
+    property var focusedScreen: WM.focusedScreen
     property string currentIndicator: "volume"
     property var indicators: [
         {
@@ -84,26 +84,10 @@ Scope {
         }
         sourceComponent: PanelWindow {
             id: panelWindow
-
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
-            Item {
-                anchors.fill: parent
-                focus: true
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Escape) {
-                        GlobalStates.osdVolumeOpen = false;
-                        GlobalStates.osdBrightnessOpen = false;
-                        event.accepted = true;
-                    }
-                }
-            }
-
-            Connections {
-                target: root
-                function onFocusedScreenChanged() {
-                    osdRoot.screen = root.focusedScreen;
-                }
-            }
+            // Bind at creation so the freshly spawned OSD is already on the
+            // focused monitor (the old change-only handler fired too late).
+            screen: WM.focusedScreen
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
             color: "transparent"
             exclusiveZone: 0

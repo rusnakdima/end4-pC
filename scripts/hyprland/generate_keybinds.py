@@ -164,6 +164,7 @@ def render_bind(b, commands, exec_mode='bridge'):
             'command': d.get('command', ''),
             'description': b.get('description', '') or b.get('label', '') or b.get('id', ''),
             'category': b.get('category', ''),
+            'repeatable': d.get('repeatable', False),
         }
     opts = dict(b.get('options') or {})
     if b.get('description'):

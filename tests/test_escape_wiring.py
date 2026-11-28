@@ -45,11 +45,16 @@ class EscapeWiringTest(unittest.TestCase):
         self.assertIn("Qt.Key_Escape", escape_branch(FILES["overlay"]))
         self.assertIn("root.close()", escape_branch(FILES["overlay"]))
 
-    def test_osd_escape_closes_both_families(self):
+    def test_osd_never_takes_keyboard_focus(self):
+        # The OSD is a passive, timer-dismissed overlay. If it grabs keyboard
+        # focus it unfocuses the user's active window, so it must be None and
+        # must not contain a focus-grabbing child Item.
         for key in ("osd_ii", "osd_waffle"):
             with self.subTest(key=key):
-                self.assertIn("Qt.Key_Escape", escape_branch(FILES[key]))
-                self.assertIn("= false", escape_branch(FILES[key]))
+                text = FILES[key].read_text()
+                self.assertIn("WlrKeyboardFocus.None", text)
+                self.assertNotIn("WlrKeyboardFocus.OnDemand", text)
+                self.assertNotIn("focus: true", text)
 
     def test_sidebar_escape_closes_via_onClosed(self):
         for key in ("action", "notifications"):
@@ -63,7 +68,7 @@ class EscapeWiringTest(unittest.TestCase):
         self.assertNotIn("\n            return;", branch)
 
     def test_escape_keys_are_attached_to_items_not_windows(self):
-        for key in ("desktop", "osd_ii", "osd_waffle", "action", "notifications"):
+        for key in ("desktop", "action", "notifications"):
             with self.subTest(key=key):
                 depths = keys_depths_relative_to_window(FILES[key])
                 self.assertTrue(depths, "expected a Keys.onPressed handler")

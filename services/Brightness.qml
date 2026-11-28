@@ -34,15 +34,13 @@ Singleton {
             return;
         }
 
-        const focusedName = Hyprland.focusedMonitor.name;
-        const monitor = monitors.find(m => focusedName === m.screen.name);
+        const monitor = getMonitorForScreen(WM.focusedScreen);
         if (monitor)
             monitor.setBrightness(monitor.brightness + 0.05);
     }
 
     function decreaseBrightness(): void {
-        const focusedName = Hyprland.focusedMonitor.name;
-        const monitor = monitors.find(m => focusedName === m.screen.name);
+        const monitor = getMonitorForScreen(WM.focusedScreen);
         if (monitor && monitor.brightness > 0) 
             monitor.setBrightness(monitor.brightness - 0.05);
         // if brightness is 0, then decrease gamma
@@ -62,10 +60,26 @@ Singleton {
     }
     reloadableId: "brightness"
 
+    // connector -> sysfs backlight device name. Lets each screen's internal
+    // backlight be addressed with `brightnessctl -d` instead of one global
+    // write that changes every backlight at once.
+    property var backlightDevices: ({})
+    property bool backlightDevicesReady: false
+    property bool ddcDetectDone: false
 
     onMonitorsChanged: {
         ddcMonitors = [];
+        root.backlightDevices = ({});
+        root.backlightDevicesReady = false;
+        root.ddcDetectDone = false;
         ddcProc.running = true;
+        backlightDeviceProc.running = true;
+    }
+
+    // Both detections must finish before monitors pick DDC vs sysfs backlight.
+    function maybeInitialize(): void {
+        if (root.ddcDetectDone && root.backlightDevicesReady)
+            initializeMonitor(0);
     }
 
     function initializeMonitor(i: int): void {
@@ -75,7 +89,24 @@ Singleton {
     }
 
     function ddcDetectFinished(): void {
-        initializeMonitor(0);
+        root.ddcDetectDone = true;
+        root.maybeInitialize();
+    }
+
+    Process {
+        id: backlightDeviceProc
+
+        command: ["python3", Quickshell.shellPath("scripts/brightness/backlight_devices.py")]
+        stdout: SplitParser {
+            onRead: data => {
+                const fields = data.trim().split(" ");
+                if (fields.length === 2) root.backlightDevices[fields[0]] = fields[1];
+            }
+        }
+        onExited: {
+            root.backlightDevicesReady = true;
+            root.maybeInitialize();
+        }
     }
 
     Process {
@@ -128,7 +159,7 @@ Singleton {
             }
         }
         onMultipliedBrightnessChanged: {
-            if (monitor.animationEnabled) syncBrightness();
+            if (monitor.animateChanges) syncBrightness();
             else setTimer.restart();
         }
 
@@ -137,7 +168,13 @@ Singleton {
             const match = root.ddcMonitors.find(m => m.name === screen.name && !root.monitors.slice(0, root.monitors.indexOf(this)).some(mon => mon.busNum === m.busNum));
             isDdc = !!match;
             busNum = match?.busNum ?? "";
-            initProc.command = isDdc ? ["ddcutil", "-b", busNum, "getvcp", "10", "--brief"] : ["sh", "-c", `echo "a b c $(brightnessctl g) $(brightnessctl m)"`];
+            const device = root.backlightDevices[screen.name];
+            const read = device
+                ? `brightnessctl -d ${device}`
+                : "brightnessctl --class backlight";
+            initProc.command = isDdc
+                ? ["ddcutil", "-b", busNum, "getvcp", "10", "--brief"]
+                : ["sh", "-c", `echo "a b c $(${read} g) $(${read} m)"`];
             initProc.running = true;
         }
 
@@ -173,7 +210,10 @@ Singleton {
                 const valuePercentNumber = Math.floor(brightnessValue * 100);
                 let valuePercent = `${valuePercentNumber}%`;
                 if (valuePercentNumber == 0) valuePercent = "1"; // Prevent fully black
-                setProc.exec(["brightnessctl", "--class", "backlight", "s", valuePercent, "--quiet"])
+                const device = root.backlightDevices[screen.name];
+                setProc.exec(device
+                    ? ["brightnessctl", "-d", device, "s", valuePercent, "--quiet"]
+                    : ["brightnessctl", "--class", "backlight", "s", valuePercent, "--quiet"])
             }
         }
 
@@ -684,11 +724,11 @@ Singleton {
         target: "brightness"
 
         function increment() {
-            onPressed: root.increaseBrightness()
+            root.increaseBrightness()
         }
 
         function decrement() {
-            onPressed: root.decreaseBrightness()
+            root.decreaseBrightness()
         }
     }
 

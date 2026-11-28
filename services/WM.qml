@@ -50,6 +50,17 @@ Singleton {
     readonly property var monitors: backend?.monitors ?? []
     readonly property var focusedMonitor: backend?.focusedMonitor ?? null
 
+    // Single compositor-aware entry point for screen zones. Both backends
+    // expose focusedMonitor.name (Hyprland: Hyprland.focusedMonitor, Niri:
+    // resolved from the focused workspace output). Falls back to the first
+    // screen when no monitor is focused or the name has no ShellScreen yet.
+    readonly property var focusedScreen: {
+        const name = root.focusedMonitor?.name ?? null;
+        return Quickshell.screens.find(s => s.name === name)
+            ?? Quickshell.screens[0]
+            ?? null;
+    }
+
     function focusWindow(id) { backend?.focusWindow(id) }
     function focusMonitor(name) { backend?.focusMonitor(name) }
     function closeWindow(id) { backend?.closeWindow(id) }

@@ -15,11 +15,12 @@ class HoldRepeatWiringTest(unittest.TestCase):
     def setUpClass(cls):
         cls.text = SERVICE.read_text()
 
-    def test_repeatable_ids_are_only_the_four_xf86_brightness_volume_bridges(self):
-        self.assertIn("repeatableIds", self.text)
+    def test_repeatable_ids_are_derived_from_command_metadata(self):
+        line = next(l for l in self.text.splitlines() if "repeatableIds" in l and "readonly" in l)
         for cid in ("bind-19", "bind-20", "bind-21", "bind-22"):
-            self.assertIn('"' + cid + '"', self.text)
-        self.assertNotIn('"media-8"', self.text.split("repeatableIds", 1)[1].split("]", 1)[0])
+            self.assertIn('"' + cid + '"', line)
+        self.assertIn("Object.keys(root.commands)", line)
+        self.assertIn("repeatable === true", line)
 
     def test_repeat_stops_on_pressed_false_and_released(self):
         self.assertIn("onPressedChanged", self.text)
