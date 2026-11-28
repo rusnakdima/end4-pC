@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
 import qs.modules.common
@@ -8,7 +9,7 @@ import qs.modules.common.widgets
 import qs.services
 
 /**
- * Windows-style user list for the themed lock screen.
+ * Windows/SDDM-style user list for the themed lock screen.
  *
  * Clicking an existing session asks logind to activate it (the current
  * session stays locked and untouched). Clicking a user that has no session
@@ -27,12 +28,155 @@ Rectangle {
     readonly property string seatPath: "/org/freedesktop/DisplayManager/Seat0"
     readonly property string seatInterface: "org.freedesktop.DisplayManager.Seat"
 
-    implicitWidth: 340
-    implicitHeight: Math.min(contentColumn.implicitHeight + 20, 420)
+    implicitWidth: 360
+    implicitHeight: Math.min(contentColumn.implicitHeight + 16, 520)
     radius: Appearance.rounding.normal
     color: Appearance.colors.colLayer1
     border.width: 1
     border.color: Appearance.colors.colOutlineVariant
+
+    // Rounded 48px avatar, like the user list in the SDDM greeter theme.
+    component UserPicture: Item {
+        id: picture
+        required property string userName
+        implicitWidth: 48
+        implicitHeight: 48
+
+        Rectangle {
+            anchors.fill: parent
+            radius: width / 2
+            color: faceImage.status === Image.Ready
+                ? Appearance.colors.colSurfaceContainerHighest
+                : Appearance.colors.colPrimaryContainer
+
+            Image {
+                id: faceImage
+                anchors.fill: parent
+                source: "file:///home/" + picture.userName + "/.face"
+                sourceSize.width: width * 2
+                sourceSize.height: height * 2
+                fillMode: Image.PreserveAspectCrop
+                cache: false
+                visible: status === Image.Ready
+                layer.enabled: true
+                layer.effect: OpacityMask {
+                    maskSource: Rectangle {
+                        width: faceImage.width
+                        height: faceImage.height
+                        radius: faceImage.width / 2
+                    }
+                }
+            }
+
+            MaterialSymbol {
+                anchors.centerIn: parent
+                text: "account_circle"
+                iconSize: 30
+                fill: 1
+                color: Appearance.colors.colOnPrimaryContainer
+                visible: faceImage.status !== Image.Ready
+            }
+        }
+    }
+
+    // One SDDM-style row: 58px tall, circular avatar, subtle press animation.
+    component UserRow: Item {
+        id: row
+        required property string userName
+        property string subtitle: ""
+        property bool selected: false
+        property bool isOther: false
+        signal clicked()
+
+        Layout.fillWidth: true
+        implicitHeight: 58
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Appearance.rounding.small
+            color: row.selected
+                ? Appearance.colors.colPrimaryContainer
+                : (rowMouse.containsMouse ? Appearance.colors.colLayer2Hover : "transparent")
+
+            Behavior on color {
+                ColorAnimation { duration: 120 }
+            }
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 5
+            spacing: 12
+
+            Item {
+                Layout.preferredWidth: 48
+                Layout.preferredHeight: 48
+                UserPicture {
+                    anchors.fill: parent
+                    userName: row.userName
+                    visible: !row.isOther
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: Appearance.colors.colPrimaryContainer
+                    visible: row.isOther
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        text: "person_add"
+                        iconSize: 26
+                        fill: 1
+                        color: Appearance.colors.colOnPrimaryContainer
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                StyledText {
+                    Layout.fillWidth: true
+                    text: row.userName
+                    elide: Text.ElideRight
+                    font.pixelSize: Appearance.font.pixelSize.normal
+                    font.weight: Font.Medium
+                    color: row.selected
+                        ? Appearance.colors.colOnPrimaryContainer
+                        : Appearance.colors.colOnSurface
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: row.subtitle.length > 0
+                    text: row.subtitle
+                    elide: Text.ElideRight
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: row.selected
+                        ? Appearance.colors.colOnPrimaryContainer
+                        : Appearance.colors.colOnSurfaceVariant
+                }
+            }
+        }
+
+        MouseArea {
+            id: rowMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: row.clicked()
+        }
+
+        transform: Scale {
+            origin.x: row.width / 2
+            origin.y: row.height / 2
+            xScale: rowMouse.pressed ? 0.98 : 1
+            yScale: rowMouse.pressed ? 0.98 : 1
+            Behavior on xScale {
+                NumberAnimation { duration: 120; easing.type: Easing.OutQuad }
+            }
+            Behavior on yScale {
+                NumberAnimation { duration: 120; easing.type: Easing.OutBack }
+            }
+        }
+    }
 
     function refresh() {
         sessionBuffer.output = "";
@@ -133,7 +277,7 @@ Rectangle {
 
     Flickable {
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: 8
         contentWidth: width
         contentHeight: contentColumn.implicitHeight
         clip: true
@@ -147,6 +291,7 @@ Rectangle {
 
             RowLayout {
                 Layout.fillWidth: true
+                Layout.preferredHeight: 32
                 spacing: 8
                 MaterialSymbol {
                     fill: 1
@@ -175,54 +320,23 @@ Rectangle {
 
             Repeater {
                 model: root.sessions
-                delegate: RippleButton {
+                delegate: UserRow {
                     required property var modelData
-                    Layout.fillWidth: true
-                    implicitHeight: 44
-                    buttonRadius: Appearance.rounding.small
-                    colBackground: "transparent"
-                    colBackgroundHover: Appearance.colors.colLayer2Hover
+                    userName: modelData.user
+                    subtitle: (modelData.tty ? modelData.tty + " · " : "") + Translation.tr("Return to this session")
                     onClicked: root.activateSession(modelData.session, modelData.user)
-                    contentItem: RowLayout {
-                        spacing: 10
-                        MaterialSymbol {
-                            fill: 1
-                            text: "terminal"
-                            iconSize: Appearance.font.pixelSize.large
-                            color: Appearance.colors.colOnSurfaceVariant
-                        }
-                        Column {
-                            Layout.fillWidth: true
-                            StyledText {
-                                width: parent.width
-                                elide: Text.ElideRight
-                                text: modelData.user + (modelData.tty ? " · " + modelData.tty : "")
-                                color: Appearance.colors.colOnSurface
-                            }
-                            StyledText {
-                                width: parent.width
-                                elide: Text.ElideRight
-                                text: Translation.tr("Return to this session")
-                                font.pixelSize: Appearance.font.pixelSize.smaller
-                                color: Appearance.colors.colOnSurfaceVariant
-                            }
-                        }
-                    }
                 }
             }
 
             Repeater {
                 model: root.users
-                delegate: RippleButton {
+                delegate: UserRow {
                     required property string modelData
-                    readonly property bool isCurrent: modelData === SystemInfo.username
-                    Layout.fillWidth: true
-                    implicitHeight: 44
-                    buttonRadius: Appearance.rounding.small
-                    colBackground: "transparent"
-                    colBackgroundHover: Appearance.colors.colLayer2Hover
+                    userName: modelData
+                    subtitle: modelData === SystemInfo.username ? Translation.tr("current") : ""
+                    selected: modelData === SystemInfo.username
                     onClicked: {
-                        if (isCurrent) {
+                        if (modelData === SystemInfo.username) {
                             root.open = false;
                             return;
                         }
@@ -230,45 +344,13 @@ Rectangle {
                         // authenticate them and start their own session.
                         root.switchToGreeter();
                     }
-                    contentItem: RowLayout {
-                        spacing: 10
-                        MaterialSymbol {
-                            fill: 1
-                            text: "account_circle"
-                            iconSize: Appearance.font.pixelSize.large
-                            color: Appearance.colors.colOnSurfaceVariant
-                        }
-                        StyledText {
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: modelData + (isCurrent ? " · " + Translation.tr("current") : "")
-                            color: Appearance.colors.colOnSurface
-                        }
-                    }
                 }
             }
 
-            RippleButton {
-                Layout.fillWidth: true
-                implicitHeight: 44
-                buttonRadius: Appearance.rounding.small
-                colBackground: "transparent"
-                colBackgroundHover: Appearance.colors.colLayer2Hover
+            UserRow {
+                userName: Translation.tr("Other user…")
+                isOther: true
                 onClicked: root.switchToGreeter()
-                contentItem: RowLayout {
-                    spacing: 10
-                    MaterialSymbol {
-                        fill: 1
-                        text: "person_add"
-                        iconSize: Appearance.font.pixelSize.large
-                        color: Appearance.colors.colOnSurfaceVariant
-                    }
-                    StyledText {
-                        Layout.fillWidth: true
-                        text: Translation.tr("Other user…")
-                        color: Appearance.colors.colOnSurface
-                    }
-                }
             }
 
             StyledText {
