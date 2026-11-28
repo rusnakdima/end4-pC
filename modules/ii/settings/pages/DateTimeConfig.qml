@@ -195,81 +195,87 @@ ContentPage {
                 }
             }
         }
-
         ContentSection {
-            icon: "language_japanese_kana"
-            shape: MaterialShape.Shape.Gem
-            title: Translation.tr("Language")
+            icon: "schedule"
+            shape: MaterialShape.Shape.Bun
+            title: Translation.tr("Clock & date")
+            Layout.fillWidth: true
 
             GroupedList {
+                Layout.fillWidth: true
+
+                ConfigSelectionArray {
+                    text: Translation.tr("Format")
+                    icon: "schedule"
+                    currentValue: StringUtils.removeSecondsFromFormat(DateTime.timeFormat)
+                    options: [
+                        { displayName: Translation.tr("24h"), icon: "schedule", value: "hh:mm" },
+                        { displayName: Translation.tr("12h am/pm"), icon: "schedule", value: "h:mm ap" },
+                        { displayName: Translation.tr("12h AM/PM"), icon: "schedule", value: "h:mm AP" }
+                    ]
+                    onSelected: newValue => {
+                        const is24Hour = !/ap/i.test(newValue);
+                        const expression = is24Hour ? "s/\\TIME12\\b/TIME/" : "s/\\TIME\\b/TIME12/";
+                        Quickshell.execDetached(["bash", "-c",
+                            `sed -i '${expression}' '${FileUtils.trimFileProtocol(Directories.config)}/hypr/hyprlock.conf'`]);
+                        Config.options.time.format = StringUtils.setFormatSeconds(newValue, Config.options.time.secondPrecision);
+                    }
+                }
+                ConfigSwitch {
+                    buttonIcon: "pace"
+                    text: Translation.tr("Show seconds")
+                    checked: Config.options.time.secondPrecision
+                    onCheckedChanged: {
+                        Config.options.time.format = StringUtils.setFormatSeconds(DateTime.timeFormat, checked);
+                        Config.options.time.secondPrecision = checked;
+                    }
+                }
+                ConfigSwitch {
+                    buttonIcon: "date_range"
+                    text: Translation.tr("Show date")
+                    checked: Config.options.time.showDate
+                    onCheckedChanged: Config.options.time.showDate = checked
+                }
+                ConfigTextArea {
+                    Layout.fillWidth: true
+                    buttonIcon: "scoreboard"
+                    text: Translation.tr("Clock String Format")
+                    placeholderText: Translation.tr("Clock String Format")
+                    value: DateTime.timeFormat
+                    onValueChanged: Config.options.time.format = value
+                }
                 ConfigComboBox {
                     Layout.fillWidth: true
-                    buttonIcon: "language"
-                    text: Translation.tr("Interface Language")
+                    buttonIcon: "date_range"
+                    text: Translation.tr("Presets")
                     fieldWidth: 240
-                    model: [
-                        { displayName: Translation.tr("Auto (System)"), value: "auto" },
-                        ...Translation.allAvailableLanguages.map(lang => ({ displayName: lang, value: lang }))
-                    ]
-                    currentValue: Config.options.language.ui
-                    onSelected: newValue => {
-                        Config.options.language.ui = newValue;
+                    currentValue: Config.options.time.dateFormat
+                    model: {
+                        const current = Config.options.time.dateFormat;
+                        const presets = page.dateFormatPresets;
+                        const choices = current !== "" && presets.indexOf(current) === -1
+                            ? [current, ...presets] : presets;
+                        return choices.map(pattern => ({ displayName: pattern, value: pattern }));
                     }
+                    onSelected: newValue => Config.options.time.dateFormat = newValue
                 }
-
-                ColumnLayout {
-                    id: translationCol
+                ConfigTextArea {
                     Layout.fillWidth: true
-                    spacing: 8
-
-                    ConfigTextArea {
-                        id: localeField
-                        Layout.fillWidth: true
-                        buttonIcon: "translate"
-                        text: Translation.tr("Locale code")
-                        placeholderText: Translation.tr("e.g. fr_FR, de_DE, zh_CN...")
-                        value: Config.options.language.ui === "auto" ? Qt.locale().name : Config.options.language.ui
-                    }
-
-                    RippleButtonWithIcon {
-                        id: generateTranslationBtn
-                        Layout.fillWidth: false
-                        Layout.alignment: Qt.AlignRight
-                        Layout.preferredHeight: 50
-                        Layout.rightMargin: 8
-                        nerdIcon: ""
-                        enabled: !translationProc.running || (translationProc.locale !== localeField.value.trim())
-                        mainText: enabled ? Translation.tr("Generate\nTypically takes 2 minutes") : Translation.tr("Generating...\nDon't close this window!")
-                        onClicked: {
-                            translationProc.locale = localeField.value.trim();
-                            translationProc.running = false;
-                            translationProc.running = true;
-                        }
-                    }
+                    buttonIcon: "calendar_month"
+                    text: Translation.tr("Date String Format")
+                    placeholderText: Translation.tr("Date String Format")
+                    value: Config.options.time.dateFormat
+                    onValueChanged: Config.options.time.dateFormat = value
                 }
-            }
-        }
-
-        ContentSection {
-            icon: "work_alert"
-            shape: MaterialShape.Shape.PuffyDiamond
-            title: Translation.tr("Policies")
-            GroupedList {
-                ConfigSwitch {
-                    buttonIcon: "assignment"
-                    text: Translation.tr("Hide clipboard images copied from sussy sources")
-                    checked: Config.options.workSafety.enable.clipboard
-                    onCheckedChanged: {
-                        Config.options.workSafety.enable.clipboard = checked;
-                    }
-                }
-                ConfigSwitch {
-                    buttonIcon: "wallpaper"
-                    text: Translation.tr("Hide sussy/anime wallpapers")
-                    checked: Config.options.workSafety.enable.wallpaper
-                    onCheckedChanged: {
-                        Config.options.workSafety.enable.wallpaper = checked;
-                    }
+                ConfigSelectionArray {
+                    text: Translation.tr("First day of week")
+                    icon: "calendar_view_week"
+                    currentValue: String(Config.options.time.firstDayOfWeek)
+                    options: [
+                        { displayName: Translation.tr("Monday"), icon: "calendar_view_week", value: "0" },
+                        { displayName: Translation.tr("Sunday"), icon: "calendar_view_week", value: "6" }
+                    ]
+                    onSelected: newValue => Config.options.time.firstDayOfWeek = Number(newValue)
                 }
             }
         }

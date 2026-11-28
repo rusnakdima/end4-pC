@@ -213,7 +213,7 @@ ColumnLayout {
 
             Item {
                 Layout.fillWidth: true
-                clip: true
+                clip: root.collapsed
                 implicitHeight: root.collapsed ? 0 : sectionContent.implicitHeight
 
                 Behavior on implicitHeight {
