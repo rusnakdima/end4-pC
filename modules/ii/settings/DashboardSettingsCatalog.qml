@@ -453,7 +453,6 @@ QtObject {
                 { type: "toggle", key: "interface:Right Sidebar/Enable", title: Translation.tr("Quick sliders"), icon: "tune" },
                 { type: "toggle", key: "interface:Brightness", title: Translation.tr("Brightness slider"), icon: "brightness_6" },
                 { type: "toggle", key: "interface:Volume", title: Translation.tr("Volume slider"), icon: "volume_up" },
-                { type: "toggle", key: "interface:Microphone", title: Translation.tr("Mic slider"), icon: "mic" },
                 { type: "toggle", key: "interface:Keyboard Brightness", title: Translation.tr("Keyboard slider"), icon: "keyboard" }
             ]
         },

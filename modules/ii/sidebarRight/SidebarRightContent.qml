@@ -210,7 +210,7 @@ Item {
         const sidebar = Config.options.sidebar
         switch (key) {
         case "sliders":
-            return sidebar.quickSliders.enable && (sidebar.quickSliders.showMic || sidebar.quickSliders.showVolume || sidebar.quickSliders.showBrightness || sidebar.quickSliders.showKeyboardBrightness)
+            return sidebar.quickSliders.enable
         case "media":
             return root.activePlayer !== null && sidebar.mediaPlayer
         case "bottom":

@@ -535,16 +535,6 @@ ContentPage {
                         }
                     }
 
-                    ConfigSwitch {
-                        buttonIcon: "mic"
-                        text: Translation.tr("Microphone")
-                        enabled: Config.options.sidebar.quickSliders.enable
-                        checked: Config.options.sidebar.quickSliders.showMic
-                        onCheckedChanged: {
-                            Config.options.sidebar.quickSliders.showMic = checked;
-                        }
-                    }
-
                     // Label and control key have to match exactly:
                     // SettingsQuickControls.find() resolves a search hit as
                     // `pageId:section/subsection/label`.
