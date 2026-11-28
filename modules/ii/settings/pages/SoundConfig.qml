@@ -27,7 +27,6 @@ ContentPage {
                 }
             }
         }
-
         ContentSection {
             icon: "hearing"
             shape: MaterialShape.Shape.Bun
@@ -65,24 +64,10 @@ ContentPage {
                 }
             }
         }
-
-        ContentSection {
-            icon: "volume_up"
-            shape: MaterialShape.Shape.Circle
-            title: Translation.tr("Sound")
-            GroupedList {
-                RippleButton {
-                    Layout.fillWidth: true
-                    buttonText: Translation.tr("Open Sound settings")
-                    icon.name: "volume_up"
-                    onClicked: GlobalStates.openSettingsAt("sound", "", "", "")
-                }
-            }
-        }
         ContentSection {
             icon: "notification_sound"
             shape: MaterialShape.Shape.Clover8Leaf
-            title: Translation.tr("Sounds")
+            title: Translation.tr("Sound effects")
             GroupedList {
                 ConfigSwitch {
                     buttonIcon: "battery_android_full"

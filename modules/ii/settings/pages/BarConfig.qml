@@ -187,44 +187,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
-        ContentSection {
-            icon: "splitscreen_add"
-            shape: MaterialShape.Shape.Cookie6Sided
-            title: Translation.tr("Bar layout")
-            hint: Translation.tr("Right-click a widget to open its settings (not every widget has settings here)")
-            hintIcon: "info"
-
-            GroupedList {
-                LayoutSection {
-                    sectionTitle: barOptions.vertical ? Translation.tr("Top") : Translation.tr("Left")
-                    layout: barOptions.layouts.leftLayout
-                    availableWidgets: page.availableFor("left")
-                    getWidgetName: page.getWidgetName
-                    onUpdate: list => barOptions.layouts.leftLayout = list
-                    onWidgetContextRequested: id => page.openWidgetSettings(id)
-                }
-
-                LayoutSection {
-                    sectionTitle: Translation.tr("Center")
-                    layout: barOptions.layouts.middleLayout
-                    availableWidgets: page.availableFor("middle")
-                    getWidgetName: page.getWidgetName
-                    onUpdate: list => barOptions.layouts.middleLayout = list
-                    onWidgetContextRequested: id => page.openWidgetSettings(id)
-                }
-
-                LayoutSection {
-                    sectionTitle: barOptions.vertical ? Translation.tr("Bottom") : Translation.tr("Right")
-                    layout: barOptions.layouts.rightLayout
-                    availableWidgets: page.availableFor("right")
-                    getWidgetName: page.getWidgetName
-                    onUpdate: list => barOptions.layouts.rightLayout = list
-                    onWidgetContextRequested: id => page.openWidgetSettings(id)
-                }
-            }
-        }
-
         ContentSection {
             icon: "pivot_table_chart"
             shape: MaterialShape.Shape.Gem
@@ -363,7 +325,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
         ContentSection {
             icon: "notifications"
             shape: MaterialShape.Shape.Bun
@@ -413,7 +374,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
         ContentSection {
             shape: MaterialShape.Shape.Square
             icon: "inbox_customize"
@@ -432,8 +392,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
-
         ContentSection {
             icon: "vertical_align_center"
             shape: MaterialShape.Shape.Diamond
@@ -466,8 +424,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
-
         ContentSection {
             shape: MaterialShape.Shape.Cookie12Sided
             icon: "steppers"; title: Translation.tr("Workspaces")
@@ -536,7 +492,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
         ContentSection {
             icon: "battery_android_full"
             title: Translation.tr("Battery indicator")
@@ -575,7 +530,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
         ContentSection {
             icon: "empty_dashboard"
             shape: MaterialShape.Shape.Burst
@@ -654,7 +608,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
         ContentSection {
             icon: "neurology"
             title: Translation.tr("AI Usage")
@@ -674,7 +627,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
         ContentSection {
             icon: "music_note"
             shape: MaterialShape.Shape.Sunny
@@ -730,7 +682,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
         ContentSection {
             shape: MaterialShape.Shape.Clover8Leaf
             icon: "keyboard"
@@ -778,7 +729,6 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
-
         ContentSection {
             shape: MaterialShape.Shape.Puffy
             icon: "tooltip"; title: Translation.tr("Tooltips")

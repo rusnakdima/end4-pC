@@ -89,7 +89,6 @@ ContentPage {
                 }
             }
         }
-
         ContentSection {
             icon: "vpn_key"
             shape: MaterialShape.Shape.Bun
@@ -125,7 +124,6 @@ ContentPage {
                 }
             }
         }
-
         ContentSection {
             icon: "router"
             shape: MaterialShape.Shape.Bun
@@ -151,11 +149,10 @@ ContentPage {
                 }
             }
         }
-
         ContentSection {
             icon: "cell_tower"
             shape: MaterialShape.Shape.PixelCircle
-            title: Translation.tr("Networking")
+            title: Translation.tr("User agent")
 
             MaterialTextArea {
                 Layout.fillWidth: true
