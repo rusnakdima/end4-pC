@@ -89,6 +89,33 @@ Singleton {
     function writeLockState(locked: bool): void {
         lockStateFile.setText(locked ? root.lockStateSession : " ")
     }
+
+    // The OSD is a transient overlay: dismiss every other shell panel when it
+    // appears so it is never buried under an open menu, sidebar or overview.
+    // OSD flags, bar state and keybind-capture state are deliberately kept.
+    function closePanels(): void {
+        root.advancedPasteOpen = false
+        root.imagePreviewOpen = false
+        root.peekOpen = false
+        root.barStyleEditorOpen = false
+        root.crosshairOpen = false
+        root.equalizerOpen = false
+        root.sidebarLeftOpen = false
+        root.sidebarRightOpen = false
+        root.waffleSidebarLeftOpen = false
+        root.waffleSidebarRightOpen = false
+        root.mediaControlsOpen = false
+        root.settingsOpen = false
+        root.oskOpen = false
+        root.overlayOpen = false
+        root.overviewOpen = false
+        root.windowSwitcherOpen = false
+        root.regionSelectorOpen = false
+        root.searchOpen = false
+        root.screenTranslatorOpen = false
+        root.sessionOpen = false
+        root.wallpaperSelectorOpen = false
+    }
     FileView {
         id: lockStateFile
         path: root.lockStatePath
