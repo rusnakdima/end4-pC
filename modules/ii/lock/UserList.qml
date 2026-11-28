@@ -9,7 +9,8 @@ import qs.modules.common.widgets
 import qs.services
 
 /**
- * Windows/SDDM-style user list for the themed lock screen.
+ * Always-visible user list for the themed lock screen, styled after the
+ * user list in the SDDM greeter.
  *
  * Clicking an existing session asks logind to activate it (the current
  * session stays locked and untouched). Clicking a user that has no session
@@ -18,7 +19,8 @@ import qs.services
  */
 Rectangle {
     id: root
-    property bool open: false
+    signal ownUserClicked()
+
     property string statusMessage: ""
 
     property var sessions: []
@@ -155,6 +157,15 @@ Rectangle {
                         : Appearance.colors.colOnSurfaceVariant
                 }
             }
+
+            MaterialSymbol {
+                Layout.alignment: Qt.AlignVCenter
+                visible: row.selected
+                text: "arrow_right_alt"
+                iconSize: 18
+                fill: 1
+                color: Appearance.colors.colOnPrimaryContainer
+            }
         }
 
         MouseArea {
@@ -247,7 +258,6 @@ Rectangle {
         onExited: (exitCode) => {
             if (exitCode === 0) {
                 root.statusMessage = "";
-                root.open = false;
                 return;
             }
             const detail = actionErrorBuffer.output.trim();
@@ -261,17 +271,12 @@ Rectangle {
         }
     }
 
-    Connections {
-        target: root
-        function onOpenChanged() {
-            if (root.open) root.refresh();
-        }
-    }
+    Component.onCompleted: root.refresh()
 
     Timer {
         interval: 5000
         repeat: true
-        running: root.open
+        running: root.visible
         onTriggered: root.refresh()
     }
 
@@ -288,35 +293,6 @@ Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             spacing: 6
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 32
-                spacing: 8
-                MaterialSymbol {
-                    fill: 1
-                    text: "switch_account"
-                    iconSize: Appearance.font.pixelSize.large
-                    color: Appearance.colors.colPrimary
-                }
-                StyledText {
-                    Layout.fillWidth: true
-                    text: Translation.tr("Switch user")
-                    font.pixelSize: Appearance.font.pixelSize.normal
-                    font.weight: Font.Medium
-                    color: Appearance.colors.colOnSurface
-                }
-                MaterialSymbol {
-                    fill: 0
-                    text: "close"
-                    iconSize: Appearance.font.pixelSize.normal
-                    color: Appearance.colors.colOnSurfaceVariant
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: root.open = false
-                    }
-                }
-            }
 
             Repeater {
                 model: root.sessions
@@ -337,7 +313,7 @@ Rectangle {
                     selected: modelData === SystemInfo.username
                     onClicked: {
                         if (modelData === SystemInfo.username) {
-                            root.open = false;
+                            root.ownUserClicked();
                             return;
                         }
                         // No session for this user yet: let the greeter
