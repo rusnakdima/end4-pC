@@ -19,7 +19,6 @@ MouseArea {
     required property LockContext context
     property bool active: false
     property bool showInputField: active || context.currentText.length > 0
-    property bool userListOpen: false
     readonly property bool requirePasswordToPower: Config.options.lock.security.requirePasswordToPower
     readonly property MprisPlayer activePlayer: {
         const preferred = Config.options.bar.media.preferredPlayer.trim().toLowerCase()
@@ -44,12 +43,6 @@ MouseArea {
         target: context
         function onShouldReFocus() {
             forceFieldFocus();
-        }
-    }
-    Connections {
-        target: GlobalStates
-        function onScreenLockedChanged() {
-            if (!GlobalStates.screenLocked) root.userListOpen = false;
         }
     }
     hoverEnabled: true
@@ -88,11 +81,6 @@ MouseArea {
         root.context.resetClearTimer();
         if (event.key === Qt.Key_Control) {
             root.ctrlHeld = true;
-        }
-        if (event.key === Qt.Key_Escape && root.userListOpen) {
-            root.userListOpen = false;
-            forceFieldFocus();
-            return;
         }
         if (event.key === Qt.Key_Escape) { // Esc to clear
             root.context.currentText = "";
@@ -316,17 +304,18 @@ MouseArea {
         }
     }
 
-    // Windows-style user list, opened by the switch_account button.
-    // Sits above the password island and never unlocks this session.
-    UserListPopup {
-        id: userListPopup
-        visible: root.userListOpen
+    // SDDM-style user list, always visible above the password island.
+    // Nothing here ever unlocks the current session.
+    UserList {
+        id: userList
+        visible: Config.options.lock.showSwitchUser
         z: 3
         anchors {
             horizontalCenter: mainIsland.horizontalCenter
             bottom: mainIsland.top
             bottomMargin: 12
         }
+        onOwnUserClicked: root.forceFieldFocus()
     }
 
     // Left toolbar
@@ -556,9 +545,8 @@ MouseArea {
         IconToolbarButton {
             id: switchUserButton
             visible: Config.options.lock.showSwitchUser
-            toggled: root.userListOpen
             text: "switch_account"
-            onClicked: root.userListOpen = !root.userListOpen
+            onClicked: root.forceFieldFocus()
         }
 
         PasswordGuardedIconToolbarButton {
