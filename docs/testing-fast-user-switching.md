@@ -1,10 +1,10 @@
 # Testing fast user switching
 
-The themed lock screen has a **Switch user** button (`switch_account`) in the
-right toolbar, between sleep and power. It opens a small user list. Picking a
-user either activates their existing session or asks SDDM for its greeter, so
-you can log in as that user. Your locked session is never unlocked and its apps
-keep running.
+The themed lock screen shows an SDDM-style user list above the password field.
+Picking a user either activates their existing session or asks SDDM for its
+greeter, so you can log in as that user. Your locked session is never unlocked
+and its apps keep running. A **Switch user** button (`switch_account`) in the
+right toolbar is kept as a shortcut that focuses the password field.
 
 ## Before you start
 
@@ -20,26 +20,24 @@ keep running.
   (`useradd -m otheruser` and set a password). The list reads real accounts
   with UID 1000–65533.
 
-## Test 1 — open the user list
+## Test 1 — view the user list
 
 1. Lock the screen (Super+L, or the lock icon in the bar).
-2. Click the **switch_account** icon in the right toolbar. The password field
-   does not need to be filled.
-3. A panel appears above the password field. It refreshes every 5 seconds and
-   shows:
+2. The user list is already visible above the password field. It refreshes
+   every 5 seconds and shows:
    - existing seat0 sessions of other users (click to activate that session);
-   - all normal users on the system (click to open the SDDM greeter for that
-     user);
+   - all normal users on the system, with your own row highlighted (clicking
+     your own row focuses the password field; clicking another user opens the
+     SDDM greeter for that user);
    - **Other user…**, which always opens the SDDM greeter.
-4. Press **Escape** or click the icon again to close the panel. Unlock
-   normally with your password.
+3. Unlock normally with your password.
 
-**Expected:** opening and closing the list does not unlock the session, and
-your apps are untouched.
+**Expected:** simply seeing the list does not unlock the session, and your
+apps are untouched.
 
 ## Test 2 — switch to another user
 
-1. Open the user list as above and choose a user other than your own, or
+1. In the always-visible user list, choose a user other than your own, or
    **Other user…**.
 2. SDDM's greeter appears (on another virtual terminal). Log in with that
    user's name and password. The greeter has a free-form "Other user" field.
@@ -54,12 +52,12 @@ state. Nothing was logged out.
 
 ## If something goes wrong
 
-- **No panel appears:** check `lock.showSwitchUser` and that you are on the
+- **No user list appears:** check `lock.showSwitchUser` and that you are on the
   Quickshell lock screen, not hyprlock.
-- **Panel is empty apart from Other user…:** only your own account exists on
+- **The list is empty apart from Other user…:** only your own account exists on
   the machine, or `getent passwd` has no other UID ≥ 1000 account with a real
   shell.
-- **A row reports an error:** the panel shows the command's message in red.
+- **A row reports an error:** the list shows the command's message in red.
   For an existing session, activation falls back to the greeter automatically.
 - **Greeter does not appear:** check SDDM is active and that
   `dbus-send --system --dest=org.freedesktop.DisplayManager
