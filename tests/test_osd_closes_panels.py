@@ -23,16 +23,17 @@ def function_body(text, name):
     raise AssertionError("unbalanced braces for " + name)
 
 
+SIDEBAR_FLAGS = ["sidebarLeftOpen", "sidebarRightOpen", "waffleSidebarLeftOpen", "waffleSidebarRightOpen"]
+
 PANEL_FLAGS = [
     "advancedPasteOpen", "imagePreviewOpen", "peekOpen", "barStyleEditorOpen",
-    "crosshairOpen", "equalizerOpen", "sidebarLeftOpen", "sidebarRightOpen",
-    "waffleSidebarLeftOpen", "waffleSidebarRightOpen", "mediaControlsOpen",
+    "crosshairOpen", "equalizerOpen", "mediaControlsOpen",
     "settingsOpen", "oskOpen", "overlayOpen", "overviewOpen",
     "windowSwitcherOpen", "regionSelectorOpen", "searchOpen",
     "screenTranslatorOpen", "sessionOpen", "wallpaperSelectorOpen",
 ]
 
-KEEP_FLAGS = ["osdVolumeOpen", "osdBrightnessOpen", "barOpen", "barHidden", "keybindCaptureArmed"]
+KEEP_FLAGS = ["osdVolumeOpen", "osdBrightnessOpen", "barOpen", "barHidden", "keybindCaptureArmed"] + SIDEBAR_FLAGS
 
 
 class OsdClosesPanelsTest(unittest.TestCase):
@@ -48,7 +49,7 @@ class OsdClosesPanelsTest(unittest.TestCase):
             with self.subTest(flag=flag):
                 self.assertIn(flag + " = false", body)
 
-    def test_close_panels_keeps_osd_and_bar_state(self):
+    def test_close_panels_keeps_osd_bar_and_sidebars(self):
         body = function_body(self.global_states, "closePanels")
         for flag in KEEP_FLAGS:
             with self.subTest(flag=flag):
