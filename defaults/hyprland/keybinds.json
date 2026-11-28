@@ -670,7 +670,8 @@
    },
    "dispatch": {
     "kind": "command",
-    "command": "qs -c $qsConfig ipc call brightness increment || brightnessctl s 5%+"
+    "command": "qs -c $qsConfig ipc call brightness increment",
+    "repeatable": true
    },
    "code": "hl.bind(\"XF86MonBrightnessUp\", hl.dsp.global(\"quickshell:runCommand:bind-19\"), { locked = true })"
   },
@@ -688,7 +689,8 @@
    },
    "dispatch": {
     "kind": "command",
-    "command": "qs -c $qsConfig ipc call brightness decrement || brightnessctl s 5%-"
+    "command": "qs -c $qsConfig ipc call brightness decrement",
+    "repeatable": true
    },
    "code": "hl.bind(\"XF86MonBrightnessDown\", hl.dsp.global(\"quickshell:runCommand:bind-20\"), { locked = true })"
   },
@@ -706,7 +708,8 @@
    },
    "dispatch": {
     "kind": "command",
-    "command": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+ -l 1.5"
+    "command": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+ -l 1.5",
+    "repeatable": true
    },
    "code": "hl.bind(\"XF86AudioRaiseVolume\", hl.dsp.global(\"quickshell:runCommand:bind-21\"), { locked = true })"
   },
@@ -724,7 +727,8 @@
    },
    "dispatch": {
     "kind": "command",
-    "command": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-"
+    "command": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-",
+    "repeatable": true
    },
    "code": "hl.bind(\"XF86AudioLowerVolume\", hl.dsp.global(\"quickshell:runCommand:bind-22\"), { locked = true })"
   },

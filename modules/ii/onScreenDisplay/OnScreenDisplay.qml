@@ -13,7 +13,7 @@ import Quickshell.Hyprland
 Scope {
     id: root
     property string protectionMessage: ""
-    property var focusedScreen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name)
+    property var focusedScreen: WM.focusedScreen
 
     property string currentIndicator: "volume"
     onCurrentIndicatorChanged: GlobalStates.osdIndicatorType = currentIndicator
@@ -99,28 +99,14 @@ Scope {
 
         sourceComponent: PanelWindow {
             id: osdRoot
+            // Bind at creation: a window spawned for a key press must already
+            // be on the focused screen before the change handler could fire.
+            screen: WM.focusedScreen
             color: "transparent"
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
-            // Escape dismisses the OSD without changing the displayed value.
-            // Keys belong on an Item, not on the PanelWindow QObject.
-            Item {
-                anchors.fill: parent
-                focus: true
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Escape) {
-                        GlobalStates.osdVolumeOpen = false;
-                        GlobalStates.osdBrightnessOpen = false;
-                        event.accepted = true;
-                    }
-                }
-            }
-
-            Connections {
-                target: root
-                function onFocusedScreenChanged() {
-                    osdRoot.screen = root.focusedScreen;
-                }
-            }
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            // The OSD is passive and auto-dismisses on a timer; it must never
+            // grab keyboard focus, otherwise spawning it unfocuses the user's
+            // active window.
 
             WlrLayershell.namespace: "quickshell:onScreenDisplay"
             WlrLayershell.layer: WlrLayer.Overlay

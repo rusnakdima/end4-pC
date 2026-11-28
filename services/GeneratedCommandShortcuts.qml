@@ -48,7 +48,9 @@ Singleton {
         ? [] : root.shortcutIds
 
     // Small step commands that should keep stepping while the key is held.
-    readonly property var repeatableIds: ["bind-19", "bind-20", "bind-21", "bind-22"]
+    // Comes from catalog metadata so re-ordering binds cannot silently drop a
+    // repeatable key when its generated id changes.
+    readonly property var repeatableIds: [...new Set(["bind-19", "bind-20", "bind-21", "bind-22", ...Object.keys(root.commands).filter(id => root.commands[id]?.repeatable === true)])].sort()
     property string heldRepeatId: ""
 
     Timer {
@@ -66,7 +68,13 @@ Singleton {
         interval: 100
         repeat: true
         running: false
-        onTriggered: root.runCommand(root.heldRepeatId)
+        onTriggered: {
+            if (root.heldRepeatId === "") {
+                repeatTimer.stop();
+                return;
+            }
+            root.runCommand(root.heldRepeatId)
+        }
     }
 
     // Capture mode destroys the delegates before they can emit released().
@@ -193,7 +201,8 @@ Singleton {
             parsed[id] = {
                 command: entry.command,
                 description: typeof entry.description === "string" ? entry.description : "",
-                category: typeof entry.category === "string" ? entry.category : ""
+                category: typeof entry.category === "string" ? entry.category : "",
+                repeatable: entry.repeatable === true
             };
         }
         const signature = JSON.stringify(parsed);
