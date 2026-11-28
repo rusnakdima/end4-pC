@@ -1,10 +1,11 @@
 # Testing fast user switching
 
-The themed lock screen shows an SDDM-style user list above the password field.
-Picking a user either activates their existing session or asks SDDM for its
-greeter, so you can log in as that user. Your locked session is never unlocked
-and its apps keep running. A **Switch user** button (`switch_account`) in the
-right toolbar is kept as a shortcut that focuses the password field.
+The themed lock screen shows a compact user picker above the password field,
+modelled on the ii SDDM theme's `UserButton`: a pill with your avatar and name.
+Clicking it opens a dropdown of accounts. Picking a user either activates their
+existing session or asks SDDM for its greeter, so you can log in as that user.
+Your locked session is never unlocked and its apps keep running. A **Switch
+user** button (`switch_account`) in the right toolbar toggles the same dropdown.
 
 ## Before you start
 
@@ -13,31 +14,35 @@ right toolbar is kept as a shortcut that focuses the password field.
 - Check `ReuseSession` in `/etc/sddm.conf` or `/etc/sddm.conf.d/*.conf`: it must
   not be `true`.
 - This is the **Quickshell** lock screen. With `lock.useHyprlock` enabled the
-  themed lock screen (and this button) is not used.
-- The button can be hidden with **Settings → Dock & Lock → Lock screen → Show
+  themed lock screen (and this picker) is not used.
+- The picker can be hidden with **Settings → Dock & Lock → Lock screen → Show
   Switch user button** (`lock.showSwitchUser`, default `true`).
-- To test logging in as a genuinely different user, that user must exist
-  (`useradd -m otheruser` and set a password). The list reads real accounts
-  with UID 1000–65533.
+- Accounts are listed following SDDM's own rules (`MinimumUid`, `MaximumUid`,
+  `HideUsers`, `HideShells`). If your account is hidden by those rules, enable
+  **Settings → Dock & Lock → Lock screen → Show all accounts**
+  (`lock.showAllAccounts`) to list every account from `getent passwd`, including
+  accounts with a `nologin` shell or a UID outside SDDM's range.
 
 ## Test 1 — view the user list
 
 1. Lock the screen (Super+L, or the lock icon in the bar).
-2. The user list is already visible above the password field. It refreshes
-   every 5 seconds and shows:
-   - existing seat0 sessions of other users (click to activate that session);
-   - all normal users on the system, with your own row highlighted (clicking
-     your own row focuses the password field; clicking another user opens the
-     SDDM greeter for that user);
+2. Click the user pill above the password field (or the `switch_account` icon in
+   the right toolbar). The dropdown refreshes every 5 seconds while open and
+   shows:
+   - accounts allowed by SDDM's rules, or all accounts if **Show all accounts**
+     is enabled;
+   - existing seat0 sessions, labelled with their TTY and
+     **Return to this session**;
    - **Other user…**, which always opens the SDDM greeter.
-3. Unlock normally with your password.
+3. Click your own row to close the dropdown and focus the password field, or
+   press Escape / click outside to close it.
 
-**Expected:** simply seeing the list does not unlock the session, and your
-apps are untouched.
+**Expected:** opening the list does not unlock the session, and your apps are
+untouched.
 
 ## Test 2 — switch to another user
 
-1. In the always-visible user list, choose a user other than your own, or
+1. Open the user dropdown and choose a user other than your own, or
    **Other user…**.
 2. SDDM's greeter appears (on another virtual terminal). Log in with that
    user's name and password. The greeter has a free-form "Other user" field.
@@ -52,11 +57,12 @@ state. Nothing was logged out.
 
 ## If something goes wrong
 
-- **No user list appears:** check `lock.showSwitchUser` and that you are on the
+- **No user picker appears:** check `lock.showSwitchUser` and that you are on the
   Quickshell lock screen, not hyprlock.
+- **A user is missing:** check SDDM's `MinimumUid`/`MaximumUid`/`HideUsers`/
+  `HideShells` in `/etc/sddm.conf.d/*.conf`, then enable **Show all accounts**.
 - **The list is empty apart from Other user…:** only your own account exists on
-  the machine, or `getent passwd` has no other UID ≥ 1000 account with a real
-  shell.
+  the machine, or `getent passwd` has no other accounts.
 - **A row reports an error:** the list shows the command's message in red.
   For an existing session, activation falls back to the greeter automatically.
 - **Greeter does not appear:** check SDDM is active and that
