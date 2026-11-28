@@ -43,6 +43,23 @@ Scope {
         })
     }
 
+    // Ask SDDM to bring up its greeter. This deliberately leaves the current
+    // session locked: the user's apps keep running on their own VT and the
+    // WlSessionLock is still held when they come back.
+    Process {
+        id: switchUserProc
+        function switchToGreeter() {
+            exec({
+                command: ["dbus-send", "--system", "--dest=org.freedesktop.DisplayManager",
+                          "/org/freedesktop/DisplayManager/Seat0",
+                          "org.freedesktop.DisplayManager.Seat.SwitchToGreeter"]
+            })
+        }
+        onExited: (exitCode) => {
+            if (exitCode !== 0) console.warn("Switch user: SDDM greeter request failed", exitCode)
+        }
+    }
+
     // This stores all the information shared between the lock surfaces on each screen.
     // https://github.com/quickshell-mirror/quickshell-examples/tree/master/lockscreen
     LockContext {
@@ -59,6 +76,12 @@ Scope {
         }
 
         onUnlocked: (targetAction) => {
+            // Hand off to SDDM without unlocking: the session stays locked and
+            // its apps keep running, so the user can come back to them later.
+            if (targetAction === LockContext.ActionEnum.SwitchUser) {
+                switchUserProc.switchToGreeter();
+                return;
+            }
             // Perform the target action if it's not just unlocking
             if (targetAction == LockContext.ActionEnum.Poweroff) {
                 Session.poweroff();

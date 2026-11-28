@@ -294,6 +294,8 @@ MouseArea {
                         return "power_settings_new";
                     } else if (root.context.targetAction === LockContext.ActionEnum.Reboot) {
                         return "restart_alt";
+                    } else if (root.context.targetAction === LockContext.ActionEnum.SwitchUser) {
+                        return "switch_account";
                     }
                 }
                 color: confirmButton.enabled ? Appearance.colors.colOnPrimary : Appearance.colors.colSubtext
@@ -523,6 +525,13 @@ MouseArea {
             id: sleepButton
             onClicked: Session.suspend()
             text: "dark_mode"
+        }
+
+        PasswordGuardedIconToolbarButton {
+            id: switchUserButton
+            visible: Config.options.lock.showSwitchUser
+            text: "switch_account"
+            targetAction: LockContext.ActionEnum.SwitchUser
         }
 
         PasswordGuardedIconToolbarButton {
