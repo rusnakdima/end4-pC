@@ -1,7 +1,9 @@
 import QtQuick
 import QtTest
 import qs
+import qs.services
 import qs.modules.common
+import qs.modules.common.widgets
 
 TestCase {
     id: testCase
@@ -36,102 +38,197 @@ TestCase {
         GlobalStates.currentPageInstance = testCase.savedPageInstance;
     }
 
-    function test_toolbar_has_visible_search_and_both_panel_toggles() {
-        verify(testCase.content.searchFieldItem.visible, "search field must be visible in every layout");
-        verify(testCase.content.categoryListPaneItem.visible, "category panel starts visible");
-        verify(testCase.content.pageListPane.visible, "page list starts visible");
-        testCase.content.toggleCategoryPanel();
-        verify(!testCase.content.categoryListPaneItem.visible, "category panel must collapse");
-        testCase.content.toggleCategoryPanel();
-        verify(testCase.content.categoryListPaneItem.visible, "category panel must expand again");
-        testCase.content.togglePageListPanel();
-        verify(!testCase.content.pageListPane.visible, "page list must collapse");
-    }
-
-    function test_content_pane_is_never_clipped_when_width_shrinks() {
-        for (const width of [1200, 900, 700, 520]) {
-            testCase.content.width = width;
-            wait(50);
-            const pane = testCase.content.contentPaneItem;
-            verify(pane.width > 0, "content pane must have width at " + width);
-            verify(pane.x + pane.width <= width + 1, "content pane x=" + pane.x + " w=" + pane.width + " at " + width);
-            verify(pane.width >= testCase.content.minimumContentWidth - 1,
-                "width=" + width + " root=" + testCase.content.width + " pane=" + pane.width +
-                " autoPage=" + testCase.content.autoPageListCollapsed + " autoCat=" + testCase.content.autoCategoryCollapsed +
-                " listVis=" + testCase.content.pageListPane.visible + " listW=" + testCase.content.pageListPane.width +
-                " catW=" + testCase.content.categoryListPaneItem.width);
+    function test_sidebar_lists_every_group_and_the_profile_row() {
+        const sidebar = testCase.content.sidebarItem;
+        verify(sidebar !== undefined && sidebar !== null, "the shell must expose a sidebar item");
+        verify(testCase.content.searchFieldItem.visible, "the search field lives in the sidebar and must be visible");
+        for (const group of SettingsPages.groups) {
+            verify(sidebar.hasGroup(group), "sidebar is missing the group row for " + group);
         }
+        verify(sidebar.hasPage("profile"), "the profile row must be reachable from the sidebar");
     }
 
-    function test_auto_collapse_restores_user_choice_when_widened() {
-        testCase.content.width = 520;
-        verify(!testCase.content.categoryListPaneItem.visible, "narrow width auto-collapses the rail");
-        testCase.content.width = 1200;
-        verify(testCase.content.categoryListPaneItem.visible, "widening restores the user's choice");
+    function test_chevron_reveals_network_children() {
+        const sidebar = testCase.content.sidebarItem;
+        verify(sidebar.pageVisible("wifi"), "network children start expanded by default");
+        for (const child of SettingsPages.childrenOf("network")) {
+            verify(sidebar.pageVisible(child.id), "network child must be visible by default: " + child.id);
+        }
+        sidebar.collapseGroup("network");
+        verify(!sidebar.pageVisible("wifi"), "collapsing network must hide its children");
+        sidebar.expandGroup("network");
+        verify(sidebar.pageVisible("wifi"), "expanding network must reveal its children again");
     }
 
-    function test_narrow_mode_uses_back_and_breadcrumb() {
-        testCase.content.width = 520;
+    function test_search_filters_nav_items_and_accepts_the_first_result() {
+        const sidebar = testCase.content.sidebarItem;
+        verify(typeof sidebar.visiblePageIds === "function", "the sidebar must expose search results");
+        verify(typeof sidebar.selectFirstSearchResult === "function", "the sidebar must accept a search result");
+
+        const field = testCase.content.searchFieldItem;
+        field.text = "wifi";
+        const ids = sidebar.visiblePageIds();
+        verify(ids.indexOf("wifi") !== -1, "wifi must appear in the filtered nav results");
+        verify(ids.indexOf("profile") === -1, "profile must be filtered out by the query");
+        verify(sidebar.pageVisible("wifi"), "the matching child row must be visible while searching");
+
+        sidebar.selectFirstSearchResult();
+        compare(testCase.content.selectedPageId, "wifi", "accepting a result navigates to that page");
+
+        field.text = "";
+    }
+
+    function test_open_page_selects_the_page_and_loads_its_content() {
         testCase.content.openPage("wifi");
-        verify(testCase.content.backButtonItem.visible, "narrow mode needs a back button");
-        verify(testCase.content.breadcrumbItem.visible, "narrow mode needs a breadcrumb");
-        testCase.content.back();
-        compare(testCase.content.selectedPageId, "");
-        testCase.content.width = 1200;
-        wait(50);
-        verify(testCase.content.pageListPane.visible, "back returns to the page list");
+        compare(testCase.content.selectedPageId, "wifi");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        verify(testCase.content.contentLoader.item.forceWidth !== undefined,
+            "the loaded page must be a ContentPage");
     }
 
-    function test_live_style_change_reapplies_preset() {
-        Config.options.settings.style = "minimal";
-        tryCompare(testCase.content, "categoryIconsOnly", true, 1000);
-        Config.options.settings.style = "default";
-        tryCompare(testCase.content, "categoryIconsOnly", false, 1000);
+    function test_default_page_loads_content_on_creation() {
+        testCase.content.destroy();
+        testCase.content = makeContent(1200);
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        verify(testCase.content.selectedPageId.length > 0, "a fresh shell must select a default page");
+    }
+
+    function test_narrow_ctrl_k_opens_sidebar_and_focuses_search() {
+        testCase.content.width = 520;
+        wait(50);
+        testCase.content.focusSearch();
+        verify(testCase.content.sidebarVisible, "focusSearch must reveal the narrow sidebar");
+        tryVerify(() => testCase.content.searchFieldItem !== null && testCase.content.searchFieldItem.visible, 2000);
+    }
+
+    function test_narrow_window_hides_sidebar_until_toggled_without_clipping_content() {
+        testCase.content.width = 520;
+        wait(50);
+        verify(!testCase.content.sidebarVisible, "a narrow window starts with the sidebar hidden");
+        const pane = testCase.content.contentPaneItem;
+        verify(pane.width >= testCase.content.minimumContentWidth - 1,
+            "content keeps a usable width at 520: " + pane.width);
+        verify(pane.x + pane.width <= 520 + 1, "content must not overflow the window");
+        testCase.content.toggleSidebar();
+        verify(testCase.content.sidebarVisible, "toggleSidebar opens the narrow overlay");
+        verify(pane.width >= testCase.content.minimumContentWidth - 1,
+            "the overlay must not shrink the content pane: " + pane.width);
     }
 
     function test_compatibility_surface_for_tab_handling() {
         verify(testCase.content.pages.length >= 20, "the flat page model must be available");
         verify(testCase.content.currentPage >= 0 && testCase.content.currentPage < testCase.content.pages.length);
-        verify(testCase.content.showingProfile === false);
-    }
-
-    function test_narrow_page_open_hides_all_side_panes() {
-        testCase.content.width = 520;
-        testCase.content.openPage("wifi");
-        wait(100);
-        verify(!testCase.content.categoryListPaneItem.visible, "category rail must hide when a page is open on a narrow window");
-        verify(!testCase.content.pageListPane.visible, "page list must hide when a page is open on a narrow window");
-        testCase.content.back();
-        wait(50);
-        // Very narrow windows keep all side panes hidden, KDE-style.
-        verify(!testCase.content.categoryListPaneItem.visible, "category rail stays hidden at very narrow width");
-        verify(!testCase.content.pageListPane.visible, "page list stays hidden at very narrow width");
-        testCase.content.width = 900;
-        wait(50);
-        verify(testCase.content.categoryListPaneItem.visible, "widening restores the category rail");
-        verify(testCase.content.pageListPane.visible, "widening restores the page list");
-    }
-
-    function test_loaded_page_compresses_to_the_content_pane() {
-        testCase.content.width = 520;
-        testCase.content.openPage("wifi");
-        const pane = testCase.content.contentPaneItem;
-        tryVerify(() => testCase.content.contentLoader.item !== null, 2000);
-        wait(100);
-        const page = testCase.content.contentLoader.item;
-        verify(page.baseWidth <= pane.width - 20,
-            "baseWidth=" + page.baseWidth + " paneWidth=" + pane.width +
-            " loaderWidth=" + testCase.content.contentLoader.width);
-    }
-
-    function test_side_panes_are_opaque() {
-        compare(testCase.content.categoryListPaneItem.color.a, 1, "category rail must not let content show through");
-        compare(testCase.content.pageListPane.color.a, 1, "page list must not let content show through");
+        verify(testCase.content.showingProfile === false, "profile is a normal page, not a separate view");
+        verify(typeof testCase.content.focusSearch === "function", "Ctrl+K needs focusSearch()");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
     }
 
     function test_content_pane_is_opaque_and_themed() {
         const pane = testCase.content.contentPaneItem;
         compare(pane.color.a, 1, "content pane must not let the desktop show through");
         compare(String(pane.color), String(Appearance.colors.colLayer0Base), "content pane must use a themed opaque surface");
+    }
+
+    function test_search_row_stays_a_single_row() {
+        const sidebar = testCase.content.sidebarItem;
+        verify(sidebar.searchRow !== undefined && sidebar.searchRow !== null,
+            "the sidebar must expose its search row for geometry checks");
+        verify(sidebar.searchRow.height <= 48,
+            "the search row must stay one row tall, got " + sidebar.searchRow.height);
+        verify(testCase.content.searchFieldItem.height <= 48,
+            "the search field must not stretch to the full sidebar height, got " + testCase.content.searchFieldItem.height);
+    }
+
+    function test_page_content_starts_at_the_top_left_of_its_pane() {
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        verify(page.contentColumnItem !== undefined && page.contentColumnItem !== null,
+            "the page must expose its content column for geometry checks");
+        verify(page.contentColumnItem.x <= 24,
+            "content must start at the left edge, got x=" + page.contentColumnItem.x);
+        verify(page.contentColumnItem.y <= 24,
+            "content must start at the top edge, got y=" + page.contentColumnItem.y);
+    }
+
+    function test_page_content_is_at_the_absolute_top_of_the_content_pane() {
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        const pane = testCase.content.contentPaneItem;
+        const pos = page.contentColumnItem.mapToItem(pane, 0, 0);
+        const flick = page.flickableItem;
+        const diag = " [diag contentY=" + flick.contentY
+            + " flickH=" + flick.height + " flickContentH=" + flick.contentHeight
+            + " contentItemY=" + flick.contentItem.y
+            + " pageY=" + page.y + " pageHeight=" + page.height
+            + " columnY=" + page.contentColumnItem.y
+            + " mapToPage=" + page.contentColumnItem.mapToItem(page, 0, 0).y
+            + " mapToFlick=" + page.contentColumnItem.mapToItem(flick, 0, 0).y
+            + " parentY=" + (page.parent ? page.parent.y : -1)
+            + " grandY=" + (page.parent && page.parent.parent ? page.parent.parent.y : -1)
+            + " rowH=" + (page.parent && page.parent.parent ? page.parent.parent.children[0].height : -1)
+            + " loaderH=" + (page.parent ? page.parent.height : -1)
+            + " paneY=" + pane.y + "]";
+        verify(pos.y <= 60,
+            "content must start near the top of the content pane, got absolute y=" + pos.y + diag);
+        verify(pos.x <= 60,
+            "content must start near the left of the content pane, got absolute x=" + pos.x);
+    }
+
+    function test_sidebar_group_blocks_show_sub_items_by_default() {
+        tryVerify(() => testCase.content.sidebarItem !== null, 3000);
+        const sidebar = testCase.content.sidebarItem;
+        verify(sidebar.navSections !== undefined, "the sidebar must expose navigation sections");
+        verify(sidebar.navSections.length >= 4, "the sidebar must have several navigation groups");
+        verify(sidebar.groupHeaderItems !== undefined && sidebar.groupHeaderItems.length > 0,
+            "the sidebar must expose section headers for inspection");
+        for (const header of sidebar.groupHeaderItems) {
+            verify(header.visible, "section headers must be visible in the nav list");
+        }
+        verify(sidebar.pageVisible("wifi"), "sub-items must be visible without expanding anything");
+        verify(sidebar.pageVisible("quick"), "pages in other sections must be visible by default");
+        sidebar.collapseSection("connectivity");
+        verify(!sidebar.pageVisible("wifi"), "collapsing a section must hide its sub-items");
+        sidebar.expandSection("connectivity");
+        verify(sidebar.pageVisible("wifi"), "expanding a section must reveal its sub-items again");
+    }
+
+    function test_about_page_refreshes_system_info_when_opened() {
+        SystemInfo.kernelVersion = "";
+        testCase.content.openPage("about");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        tryVerify(() => SystemInfo.kernelVersion.length > 0, 3000);
+    }
+
+    function test_multiline_button_reserves_enough_height() {
+        const button = Qt.createQmlObject(
+            'import QtQuick\nimport qs.modules.common.widgets\nRippleButton { width: 260; buttonText: "2026-11-27T17:08:00-hsbfan-reset.png\nsecond line" }',
+            testCase, "multilineButton.qml");
+        verify(button !== null, "the test button must be created");
+        tryVerify(() => button.contentItem !== null, 1000);
+        verify(button.implicitHeight >= button.contentItem.implicitHeight + 12,
+            "a multiline button must reserve enough height, implicit=" + button.implicitHeight
+            + " content=" + button.contentItem.implicitHeight);
+        button.destroy();
+    }
+
+    function test_search_finds_date_time_pane() {
+        const sidebar = testCase.content.sidebarItem;
+        verify(sidebar.matchesQuery(SettingsPages.byId("date-time"), "clock"),
+            "searching clock must find the new date and time pane");
+        testCase.content.searchFieldItem.text = "clock";
+        verify(sidebar.visiblePageIds().indexOf("date-time") !== -1,
+            "date and time must appear in live search results for clock");
+        testCase.content.searchFieldItem.text = "";
+    }
+
+    function test_relocated_panes_are_searchable() {
+        const sidebar = testCase.content.sidebarItem;
+        for (const id of ["language-region", "privacy-security", "accessibility"]) {
+            verify(SettingsPages.byId(id) !== null, id + " must be registered");
+        }
+        verify(sidebar.matchesQuery(SettingsPages.byId("privacy-security"), "policies"),
+            "privacy pane must be findable by its relocated content keyword");
+        verify(sidebar.matchesQuery(SettingsPages.byId("spotlight"), "search"),
+            "spotlight must be findable by its relocated Search section");
     }
 }

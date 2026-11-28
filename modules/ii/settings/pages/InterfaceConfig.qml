@@ -494,45 +494,11 @@ ContentPage {
             ContentSubsection {
                 title: Translation.tr("Quick toggles")
                 GroupedList {
-                    ConfigSelectionArray {
-                        text: Translation.tr("Style")
-                        icon: "toggle_on"
-                        Layout.fillWidth: false
-                        currentValue: Config.options.sidebar.quickToggles.style
-                        onSelected: newValue => {
-                            Config.options.sidebar.quickToggles.style = newValue;
-                        }
-                        options: [
-                            {
-                                displayName: Translation.tr("Classic"),
-                                icon: "password_2",
-                                value: "classic"
-                            },
-                            {
-                                displayName: Translation.tr("Android"),
-                                icon: "action_key",
-                                value: "android"
-                            }
-                        ]
-                    }
-                    ConfigSpinBox {
-                        id: quickToggleColumnsBox
-                        enabled: Config.options.sidebar.quickToggles.style === "android"
-                        icon: "add_column_left"
-                        text: Translation.tr("Columns")
-                        value: Config.options.sidebar.quickToggles.android.columns
-                        from: 1
-                        to: 8
-                        stepSize: 1
-                        onValueChanged: {
-                            if (value === Config.options.sidebar.quickToggles.android.columns) return;
-                            Config.options.sidebar.quickToggles.android.columns = value;
-                        }
-                        ConfigBinding {
-                            target: quickToggleColumnsBox
-                            property: "value"
-                            value: Config.options.sidebar.quickToggles.android.columns
-                        }
+                    RippleButton {
+                        Layout.fillWidth: true
+                        buttonText: Translation.tr("Open Control Center settings")
+                        icon.name: "dashboard_customize"
+                        onClicked: GlobalStates.openSettingsAt("control-center", "", "", "")
                     }
                 }
             }

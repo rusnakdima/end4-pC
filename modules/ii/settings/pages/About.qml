@@ -14,6 +14,8 @@ ContentPage {
     bottomContentPadding: 35
     property bool isMinimal: Config.options.settings.style === "minimal"
 
+    Component.onCompleted: SystemInfo.refresh()
+
     function runSystemUpdate() { DotsUpdater.runSystemUpdate() }
 
     function runUpdateDots() { DotsUpdater.runUpdateDots() }
@@ -98,6 +100,34 @@ ContentPage {
                         }
                     }
                 }
+
+        ContentSection {
+            icon: "deployed_code_update"
+            title: Translation.tr("System updates (Arch only)")
+
+            GroupedList {
+                ConfigSwitch {
+                    buttonIcon: "update"
+                    text: Translation.tr("Enable update checks")
+                    checked: Config.options.updates.enableCheck
+                    onCheckedChanged: {
+                        Config.options.updates.enableCheck = checked;
+                    }
+                }
+
+                ConfigSpinBox {
+                    icon: "av_timer"
+                    text: Translation.tr("Check interval (mins)")
+                    value: Config.options.updates.checkInterval
+                    from: 60
+                    to: 1440
+                    stepSize: 60
+                    onValueChanged: {
+                        Config.options.updates.checkInterval = value;
+                    }
+                }
+            }
+        }
             }
             RowLayout {
                 Layout.alignment: Qt.AlignBottom | Qt.AlignRight

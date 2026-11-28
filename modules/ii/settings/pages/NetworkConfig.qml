@@ -1,0 +1,171 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import qs
+import qs.services
+import qs.modules.common
+import qs.modules.common.widgets
+
+ContentPage {
+    id: page
+    forceWidth: true
+
+    function vpnConnect(uuid) {
+        if (Vpn.available && uuid) Vpn.connectTo(uuid);
+    }
+
+    function hotspotToggle() {
+        Hotspot.toggle();
+    }
+
+    function openChild(id) {
+        GlobalStates.openSettingsAt(id, "", "", "");
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        spacing: 20
+
+        ContentSection {
+            icon: "public"
+            shape: MaterialShape.Shape.Bun
+            title: Translation.tr("Network")
+            Layout.fillWidth: true
+
+            GroupedList {
+                Layout.fillWidth: true
+
+                ConfigRow {
+                    StyledText { text: Translation.tr("Connection") }
+                    StyledText {
+                        text: Network.networkName || (Network.ethernet ? Translation.tr("Ethernet") : Translation.tr("Not connected"))
+                        color: Appearance.m3colors.m3onSurfaceVariant
+                    }
+                }
+                ConfigRow {
+                    StyledText { text: Translation.tr("IP address") }
+                    StyledText {
+                        text: Network.ipAddress || "—"
+                        color: Appearance.m3colors.m3onSurfaceVariant
+                    }
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Edit connections…")
+                    icon.name: "edit"
+                    onClicked: Quickshell.execDetached(["nm-connection-editor"])
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Wi-Fi")
+                    icon.name: "wifi"
+                    onClicked: page.openChild("wifi")
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Remote access (VNC)")
+                    icon.name: "link"
+                    onClicked: page.openChild("vnc")
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Cast")
+                    icon.name: "devices"
+                    onClicked: page.openChild("cast")
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Projection")
+                    icon.name: "devices"
+                    visible: SettingsPages.byId("projection") !== null
+                    onClicked: page.openChild("projection")
+                }
+                ConfigTextArea {
+                    Layout.fillWidth: true
+                    text: Translation.tr("Network user agent")
+                    value: Config.options.networking.userAgent
+                    onValueChanged: Config.options.networking.userAgent = value
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "vpn_key"
+            shape: MaterialShape.Shape.Bun
+            title: Translation.tr("VPN")
+            Layout.fillWidth: true
+
+            GroupedList {
+                Layout.fillWidth: true
+
+                ConfigSwitch {
+                    buttonIcon: "vpn_key"
+                    text: Translation.tr("Connect")
+                    checked: Vpn.connected
+                    enabled: Vpn.available && !Vpn.busy
+                    onCheckedChanged: Vpn.toggle()
+                }
+                Repeater {
+                    model: Vpn.profiles
+                    RippleButton {
+                        Layout.fillWidth: true
+                        required property var modelData
+                        buttonText: modelData.name || modelData.uuid
+                        icon.name: "public"
+                        onClicked: page.vpnConnect(modelData.uuid)
+                    }
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Import VPN configuration…")
+                    icon.name: "content_copy"
+                    enabled: Vpn.available && !Vpn.busy
+                    onClicked: Vpn.pickAndImport()
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "router"
+            shape: MaterialShape.Shape.Bun
+            title: Translation.tr("Hotspot")
+            Layout.fillWidth: true
+
+            GroupedList {
+                Layout.fillWidth: true
+
+                ConfigSwitch {
+                    buttonIcon: "router"
+                    text: Translation.tr("Start hotspot")
+                    checked: Hotspot.active
+                    enabled: Hotspot.supported && !Hotspot.busy
+                    onCheckedChanged: page.hotspotToggle()
+                }
+                ConfigRow {
+                    StyledText { text: Translation.tr("Clients") }
+                    StyledText {
+                        text: Hotspot.clients
+                        color: Appearance.m3colors.m3onSurfaceVariant
+                    }
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "cell_tower"
+            shape: MaterialShape.Shape.PixelCircle
+            title: Translation.tr("Networking")
+
+            MaterialTextArea {
+                Layout.fillWidth: true
+                placeholderText: Translation.tr("User agent (for services that require it)")
+                text: networkOptions.userAgent
+                wrapMode: TextEdit.Wrap
+                onTextChanged: {
+                    networkOptions.userAgent = text;
+                }
+            }
+        }
+    }
+}
