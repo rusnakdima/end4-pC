@@ -1,0 +1,97 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import qs.services
+import qs.modules.common
+import qs.modules.common.widgets
+
+ContentPage {
+    id: page
+    forceWidth: true
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        spacing: 20
+
+        ContentSection {
+            icon: "notifications"
+            shape: MaterialShape.Shape.Bun
+            title: Translation.tr("Notifications")
+            Layout.fillWidth: true
+
+            GroupedList {
+                Layout.fillWidth: true
+
+                ConfigSelectionArray {
+                    text: Translation.tr("Position")
+                    icon: "north_east"
+                    currentValue: Config.options.notifications.position
+                    options: [
+                        { displayName: Translation.tr("Top left"), icon: "north_west", value: "top_left" },
+                        { displayName: Translation.tr("Top center"), icon: "north", value: "top_center" },
+                        { displayName: Translation.tr("Top right"), icon: "north_east", value: "top_right" },
+                        { displayName: Translation.tr("Bottom left"), icon: "south_west", value: "bottom_left" },
+                        { displayName: Translation.tr("Bottom center"), icon: "south", value: "bottom_center" },
+                        { displayName: Translation.tr("Bottom right"), icon: "south_east", value: "bottom_right" }
+                    ]
+                    onSelected: newValue => Config.options.notifications.position = newValue
+                }
+
+                ConfigSpinBox {
+                    text: Translation.tr("Timeout (seconds)")
+                    value: Config.options.notifications.timeout
+                    from: 1
+                    to: 120
+                    onValueChanged: Config.options.notifications.timeout = value
+                }
+
+                ConfigSwitch {
+                    buttonIcon: "notifications_none"
+                    text: Translation.tr("Show unread count in the bar")
+                    checked: Config.options.bar.indicators.notifications.showUnreadCount
+                    onCheckedChanged: Config.options.bar.indicators.notifications.showUnreadCount = checked
+                }
+
+                ConfigSwitch {
+                    buttonIcon: "auto_delete"
+                    text: Translation.tr("Stop notification daemons that conflict with the shell")
+                    checked: Config.options.conflictKiller.autoKillNotificationDaemons
+                    onCheckedChanged: Config.options.conflictKiller.autoKillNotificationDaemons = checked
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "notifications_none"
+            shape: MaterialShape.Shape.Bun
+            title: Translation.tr("Do Not Disturb")
+            Layout.fillWidth: true
+
+            GroupedList {
+                Layout.fillWidth: true
+
+                ConfigSwitch {
+                    buttonIcon: "notifications_off"
+                    text: Translation.tr("Silence notifications")
+                    checked: Notifications.silent
+                    onCheckedChanged: Notifications.silent = checked
+                }
+
+                RippleButton {
+                    Layout.fillWidth: true
+                    icon.name:"done_all"
+                    text: Translation.tr("Mark all as read")
+                    onClicked: Notifications.markAllRead()
+                }
+
+                RippleButton {
+                    Layout.fillWidth: true
+                    icon.name:"delete_sweep"
+                    text: Translation.tr("Dismiss all notifications")
+                    onClicked: Notifications.discardAllNotifications()
+                }
+            }
+        }
+    }
+}

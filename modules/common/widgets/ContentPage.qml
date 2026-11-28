@@ -17,6 +17,8 @@ Item {
     default property alias data: contentColumn.data
 
     implicitWidth: contentColumn.implicitWidth
+    readonly property Item contentColumnItem: contentColumn
+    readonly property Flickable flickableItem: flickable
 
     // =========================================================
     // Inner Flickable
@@ -32,7 +34,7 @@ Item {
             width: root.forceWidth ? root.baseWidth : Math.max(root.baseWidth, implicitWidth)
             anchors {
                 top: parent.top
-                horizontalCenter: parent.horizontalCenter
+                left: parent.left
                 margins: 20
             }
             spacing: 30

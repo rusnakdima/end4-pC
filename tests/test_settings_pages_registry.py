@@ -33,3 +33,85 @@ class SettingsPagesRegistryTest(unittest.TestCase):
         self.assertIn("Wi-Fi", text)
         self.assertIn("Bluetooth", text)
         self.assertIn("settingsTarget", text)
+
+    def page_lines(self):
+        return [line for line in self.source.splitlines() if 'id: "' in line and "file:" in line]
+
+    def test_every_page_has_a_group_and_an_order(self):
+        for line in self.page_lines():
+            self.assertRegex(line, r'group: "[a-z-]+"', line)
+            self.assertRegex(line, r'order: \d+', line)
+
+    def test_sidebar_groups_are_declared(self):
+        self.assertIn("readonly property var groups:", self.source)
+        for group in ("profile", "sound", "network", "notifications", "menu-bar",
+                      "control-center", "spotlight", "config-backups", "connectivity"):
+            self.assertIn('"%s"' % group, self.source.split("readonly property var groups:")[1].split("]")[0])
+
+    def test_new_page_ids_are_registered(self):
+        ids = []
+        for line in self.page_lines():
+            ids.append(line.split('id: "')[1].split('"')[0])
+        for page_id in ("profile", "sound", "network", "notifications", "menu-bar",
+                        "control-center", "spotlight", "config-backups"):
+            self.assertEqual(ids.count(page_id), 1, page_id)
+
+    def test_existing_page_ids_still_exist_once(self):
+        ids = []
+        for line in self.page_lines():
+            ids.append(line.split('id: "')[1].split('"')[0])
+        for page_id in ("quick", "appearance", "desktop", "bar", "interface", "docklock",
+                        "tools", "advanced-paste", "general", "default-apps", "keyboard",
+                        "wifi", "bluetooth", "services", "vnc", "cast", "about",
+                        "hyprland-displays", "hyprland-layout", "hyprland-input",
+                        "hyprland-decoration", "hyprland-behaviour", "hyprland-startup",
+                        "projection", "niri-displays", "niri-layout", "niri-input", "niri-decoration"):
+            self.assertEqual(ids.count(page_id), 1, page_id)
+
+    def test_network_children_are_marked_with_their_parent(self):
+        by_id = {}
+        for line in self.page_lines():
+            page_id = line.split('id: "')[1].split('"')[0]
+            by_id[page_id] = line
+        for child in ("wifi", "vnc", "cast", "projection"):
+            self.assertIn('parentId: "network"', by_id[child], child)
+        self.assertIn('group: "connectivity"', by_id["wifi"])
+
+    def test_group_and_child_helpers_exist(self):
+        self.assertIn("function pagesInGroup(group)", self.source)
+        self.assertIn("function childrenOf(id)", self.source)
+
+    def test_moved_options_live_in_exactly_one_page(self):
+        moved = (
+            "Config.options.audio.protection",
+            "Config.options.notifications.timeout",
+            "Config.options.bar.indicators.notifications.showUnreadCount",
+            "Config.options.launcher",
+            "Config.options.sidebar.quickToggles",
+            "Config.options.time.format",
+            "Config.options.time.secondPrecision",
+            "Config.options.time.showDate",
+            "Config.options.time.dateFormat",
+            "Config.options.time.firstDayOfWeek",
+            "Config.options.bar.autoHide.enable",
+            "Config.options.bar.media.alwaysVisible",
+            "Config.options.bar.media.onlyTitle",
+            "Config.options.bar.tooltips.enable",
+            "Config.options.bar.tooltips.clickToShow",
+            "Config.options.bar.tooltips.style",
+            "Config.options.notifications.position",
+            "Config.options.networking.userAgent",
+            "Config.options.search.engineBaseUrl",
+            "Config.options.search.prefix.webSearch",
+            "Config.options.search.prefix.clipboard",
+            "Config.options.search.sloppy",
+            "Config.options.search.clipboardPreviewPopup",
+        )
+        for option in moved:
+            with self.subTest(option=option):
+                owners = [
+                    path.name
+                    for path in sorted(PAGES.glob("*.qml"))
+                    if option in path.read_text()
+                ]
+                self.assertEqual(len(owners), 1, "%s found in %s" % (option, owners))

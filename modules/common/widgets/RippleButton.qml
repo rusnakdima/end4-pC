@@ -10,6 +10,7 @@ import QtQuick.Controls
  */
 Button {
     id: root
+    implicitHeight: Math.max(30, (contentItem ? contentItem.implicitHeight : 0) + 12)
     property bool toggled
     property string buttonText
     property bool pointingHandCursor: true
