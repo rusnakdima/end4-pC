@@ -503,4 +503,14 @@ ContentPage {
             }
         }
     }
+
+        ContentSection {
+            sectionId: "glass-widgets"
+            title: "Glass widgets"
+            icon: "blur_on"
+            ConfigSwitch {
+                text: Translation.tr("Enable glass widgets")
+                option: Config.options.background.widgets.glass.enable
+            }
+        }
 }

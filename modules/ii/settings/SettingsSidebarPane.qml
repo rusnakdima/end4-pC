@@ -19,6 +19,9 @@ Rectangle {
     property bool compact: false
     property var expandedGroups: []
     property int activeResultIndex: 0
+    readonly property string highlightedPageId: root.searchQuery
+        ? (root.visiblePageIds()[root.activeResultIndex] ?? "")
+        : ""
 
     readonly property int paneWidth: root.compact ? 232 : 264
     readonly property string searchQuery: searchInput.text.trim().toLowerCase()
@@ -48,7 +51,7 @@ Rectangle {
         { id: "connectivity", title: QT_TR_NOOP("Connectivity"), groups: ["connectivity", "network", "sound", "notifications"] },
         { id: "appearance", title: QT_TR_NOOP("Appearance"), groups: ["appearance", "displays", "menu-bar", "control-center"] },
         { id: "desktop", title: QT_TR_NOOP("Desktop & Dock"), groups: ["desktop"] },
-        { id: "system", title: QT_TR_NOOP("System"), groups: ["advanced", "general", "system", "keyboard", "spotlight", "config-backups"] },
+        { id: "system", title: QT_TR_NOOP("System"), groups: ["advanced", "general", "system", "keyboard", "spotlight"] },
         { id: "about", title: QT_TR_NOOP("About"), groups: ["about"] }
     ]
     property var expandedSections: []

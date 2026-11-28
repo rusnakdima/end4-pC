@@ -67,7 +67,8 @@ Item {
 
     function back() {
         root.selectedPageId = "";
-        root.ensureWidePage();
+        if (root.narrow) root.userSidebarOpen = true;
+        else ensureWidePage();
     }
 
     function goToTarget(target) {

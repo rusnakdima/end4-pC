@@ -23,21 +23,21 @@ Singleton {
     // top-level pane plus drill-down children (`parentId`).
     readonly property var groups: [
         "profile",
+        "config-backups",
         "connectivity",
         "network",
         "sound",
         "notifications",
         "appearance",
-        "desktop",
         "displays",
         "menu-bar",
         "control-center",
-        "spotlight",
-        "keyboard",
+        "desktop",
+        "advanced",
         "general",
         "system",
-        "advanced",
-        "config-backups",
+        "keyboard",
+        "spotlight",
         "about"
     ]
 

@@ -147,8 +147,7 @@ ContentPage {
         }
 
         ContentSection {
-            sectionId: "battery-style"
-            title: "Battery style"
+                title: "Battery style"
             icon: "battery_full"
                 ConfigComboBox {
                     Layout.fillWidth: true
