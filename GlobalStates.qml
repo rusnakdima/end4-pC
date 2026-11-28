@@ -100,10 +100,6 @@ Singleton {
         root.barStyleEditorOpen = false
         root.crosshairOpen = false
         root.equalizerOpen = false
-        root.sidebarLeftOpen = false
-        root.sidebarRightOpen = false
-        root.waffleSidebarLeftOpen = false
-        root.waffleSidebarRightOpen = false
         root.mediaControlsOpen = false
         root.settingsOpen = false
         root.oskOpen = false
