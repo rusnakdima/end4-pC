@@ -857,6 +857,7 @@ Singleton {
                 property bool showWidgets: false
                 property bool showMedia: true
                 property bool showToolbars: true
+                property bool showSwitchUser: true
                 property JsonObject blur: JsonObject {
                     property bool enable: true
                     property real radius: 100
