@@ -45,9 +45,16 @@ MouseArea {
             forceFieldFocus();
         }
     }
+    Connections {
+        target: GlobalStates
+        function onScreenLockedChanged() {
+            if (!GlobalStates.screenLocked) userList.closePopup();
+        }
+    }
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton
     onPressed: mouse => {
+        userList.closePopup();
         forceFieldFocus();
     }
     onPositionChanged: mouse => {
@@ -81,6 +88,10 @@ MouseArea {
         root.context.resetClearTimer();
         if (event.key === Qt.Key_Control) {
             root.ctrlHeld = true;
+        }
+        if (event.key === Qt.Key_Escape && userList.popupOpen) {
+            userList.closePopup();
+            return;
         }
         if (event.key === Qt.Key_Escape) { // Esc to clear
             root.context.currentText = "";
@@ -304,20 +315,6 @@ MouseArea {
         }
     }
 
-    // SDDM-style user list, always visible above the password island.
-    // Nothing here ever unlocks the current session.
-    UserList {
-        id: userList
-        visible: Config.options.lock.showSwitchUser
-        z: 3
-        anchors {
-            horizontalCenter: mainIsland.horizontalCenter
-            bottom: mainIsland.top
-            bottomMargin: 12
-        }
-        onOwnUserClicked: root.forceFieldFocus()
-    }
-
     // Left toolbar
     Toolbar {
         id: leftIsland
@@ -334,12 +331,15 @@ MouseArea {
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
 
-        // Username
-        IconAndTextPair {
+        // SDDM-style user dropdown. Selecting another user keeps this
+        // session locked and hands authentication to the SDDM greeter.
+        UserList {
+            id: userList
             Layout.leftMargin: 8
-            icon: "account_circle"
-            visible: !Config.options.lock.showMedia || MprisController.activePlayer === null
-            text: SystemInfo.username
+            Layout.alignment: Qt.AlignVCenter
+            visible: Config.options.lock.showSwitchUser
+            z: 3
+            onOwnUserClicked: root.forceFieldFocus()
         }
 
         // Media player info 
