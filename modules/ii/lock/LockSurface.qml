@@ -318,6 +318,9 @@ MouseArea {
     // Left toolbar
     Toolbar {
         id: leftIsland
+        // Above the centered wallpaper hit area (z: 1), so the user dropdown
+        // can receive clicks even when it opens over the screen centre.
+        z: 2
         colBackground: root.toolbarColor
         glass: true
         glassFullscreen: true
