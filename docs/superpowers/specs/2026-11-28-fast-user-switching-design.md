@@ -11,18 +11,21 @@ terminate or replace the locked session.
 
 - Authentication for the second user happens in the already-patched SDDM greeter
   (free-form "Other user" name). No new PAM code is added to the shell.
-- The themed lock screen gets a "Switch user" button in its right toolbar. It asks
-  SDDM to show the greeter by calling `org.freedesktop.DisplayManager.Seat.SwitchToGreeter`
-  on the system D-Bus. It does **not** restart SDDM, change SDDM configuration, or
-  unlock the current session.
+- The themed lock screen gets a "Switch user" button in its right toolbar. Clicking
+  it opens a small user list instead of switching immediately. The list shows
+  existing seat0 sessions of other users (from `loginctl list-sessions --json=short`)
+  and normal accounts (from `getent passwd`, UID 1000–65533). Activating an existing
+  session uses `loginctl activate <session-id>`; choosing a user without a session
+  (or **Other user…**) calls `org.freedesktop.DisplayManager.Seat.SwitchToGreeter`
+  on the system D-Bus. If logind refuses activation, the greeter is used as fallback.
+  Nothing here restarts SDDM or changes its configuration.
 - The `WlSessionLock` stays held, so returning to the session shows the lock screen
   again. Return is via the greeter's session list or `loginctl activate <session-id>`.
 - SDDM creates a new VT for the new Wayland session, so the original session's
   processes keep running. Verify `ReuseSession=true` is not enabled on the target
   machine; that option is broken for multiple sessions upstream.
-- The button uses the existing password-guarded toolbar-button pattern: with the
-  default `requirePasswordToPower: false` it switches in one click; when that
-  security option is enabled, the current user's password arms the action.
+- Opening the list requires no password: it never unlocks anything. The original
+  guarded `ActionEnum.SwitchUser` path remains in `LockScreen.qml` as a fallback.
 - A config option `lock.showSwitchUser` (default true) controls visibility, exposed
   in Settings → Dock & Lock. Strings go through `Translation.tr`.
 - With `lock.useHyprlock: true` the themed lock screen is not shown, so this button
