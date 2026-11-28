@@ -264,7 +264,6 @@ Singleton {
         "interface:Right Sidebar/Enable": root.optionSwitch("sidebar.quickSliders.enable"),
         "interface:Brightness": root.optionSwitch("sidebar.quickSliders.showBrightness"),
         "interface:Volume": root.optionSwitch("sidebar.quickSliders.showVolume"),
-        "interface:Microphone": root.optionSwitch("sidebar.quickSliders.showMic"),
         "interface:Keyboard Brightness": root.optionSwitch("sidebar.quickSliders.showKeyboardBrightness"),
         "interface:Keyboard Brightness/Up": root.spin(
             () => Brightness.kbMonitor.brightness,

@@ -109,7 +109,6 @@ Rectangle {
         Loader {
             anchors { left: parent.left; right: parent.right }
             visible: active && !root.collapsed
-            active: Config.options.sidebar.quickSliders.showMic
             sourceComponent: QuickSlider {
                 materialSymbol: "mic"
                 value: Audio.source?.audio?.volume ?? 0
