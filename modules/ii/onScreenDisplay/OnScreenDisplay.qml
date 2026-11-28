@@ -33,6 +33,7 @@ Scope {
     ]
 
     function triggerOsd() {
+        GlobalStates.closePanels();
         GlobalStates.osdVolumeOpen = true;
         osdTimeout.restart();
     }
