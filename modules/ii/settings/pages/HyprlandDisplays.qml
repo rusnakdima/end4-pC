@@ -24,7 +24,7 @@ ContentPage {
         ContentSection {
             icon: "monitor"
             shape: MaterialShape.Shape.ClamShell
-            title: Translation.tr("Displays")
+            title: Translation.tr("Hyprland displays")
             visible: monitorConfig.monitors.length > 0
 
             MonitorCanvas {

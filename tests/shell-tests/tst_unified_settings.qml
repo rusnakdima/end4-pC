@@ -270,4 +270,15 @@ TestCase {
         verify(sidebar.highlightedPageId === "wifi", "active search result must be highlighted");
         testCase.content.searchFieldItem.text = "";
     }
+
+    function test_content_section_expanded_height() {
+        const component = Qt.createComponent("modules/common/widgets/ContentSection.qml");
+        verify(component.status === Component.Ready, "ContentSection must compile");
+        const section = component.createObject(testCase, { width: 300, title: "Gauge test" });
+        verify(section !== null, "ContentSection must be constructible");
+        verify(section.contentWrapperItem !== undefined, "ContentSection must expose its wrapper");
+        verify(!section.contentWrapperItem.clip, "expanded content must not be clipped");
+        tryVerify(() => section.contentWrapperItem.height >= section.sectionContentItem.implicitHeight - 2, 2000);
+        section.destroy();
+    }
 }

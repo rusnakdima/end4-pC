@@ -22,7 +22,7 @@ ContentPage {
         ContentSection {
             icon: "trackpad_input"
             shape: MaterialShape.Shape.Pentagon
-            title: Translation.tr("Input")
+            title: Translation.tr("Hyprland input")
 
             ContentSubsection {
                 title: Translation.tr("Keyboard")
@@ -229,7 +229,7 @@ ContentPage {
         ContentSection {
             icon: "mouse"
             shape: MaterialShape.Shape.Cookie9Sided
-            title: Translation.tr("Cursor")
+            title: Translation.tr("Hyprland cursor")
 
             GroupedList {
                 HyprOptionSelection {

@@ -794,7 +794,7 @@ ContentPage {
         ContentSection {
             icon: "keyboard"
             shape: MaterialShape.Shape.Ghostish
-            title: Translation.tr("Input")
+            title: Translation.tr("Remote input")
 
             ColumnLayout {
                 Layout.fillWidth: true
@@ -1357,7 +1357,7 @@ ContentPage {
         ContentSection {
             icon: "terminal"
             shape: MaterialShape.Shape.Square
-            title: Translation.tr("Diagnostics")
+            title: Translation.tr("VNC diagnostics")
 
             ColumnLayout {
                 Layout.fillWidth: true

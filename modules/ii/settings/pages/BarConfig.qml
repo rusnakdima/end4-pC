@@ -328,7 +328,7 @@ readonly property var notificationOptions: Config.options.notifications
         ContentSection {
             icon: "notifications"
             shape: MaterialShape.Shape.Bun
-            title: Translation.tr("Notifications")
+            title: Translation.tr("Notification badge")
             
             GroupedList {
                 ConfigComboBox { // too much items for configselectionarray - I know it's not the best place to put this but I can change it later
