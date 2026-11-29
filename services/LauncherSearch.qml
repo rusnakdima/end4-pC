@@ -9,6 +9,7 @@ import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import "../modules/common/functions/LauncherCompletion.js" as LauncherCompletion
 import ".."
 
 Singleton {
@@ -23,6 +24,16 @@ Singleton {
     // results binding creates a binding loop.
     property var resultStats: ({ objectsCreated: 0, computations: 0, lastQuery: null })
 
+    // Tab completions are a small, independent stream: at most five commands
+    // or paths, computed from the token being typed rather than the whole
+    // search. Both launcher surfaces read the same list and call the same API.
+    property int completionLimit: 5
+    property var completions: []
+    property bool completionActive: false
+    property string completionBaseQuery: ""
+    property int completionIndex: 0
+    property bool internalCompletionUpdate: false
+
     Timer {
         id: resultQueryTimer
         interval: 200
@@ -30,7 +41,80 @@ Singleton {
         onTriggered: root.resultQuery = root.query
     }
 
-    onQueryChanged: resultQueryTimer.restart()
+    Timer {
+        id: completionTimer
+        interval: 40
+        repeat: false
+        onTriggered: completionProc.search(root.query)
+    }
+
+    Process {
+        id: completionProc
+        function search(q) {
+            completionProc.running = false;
+            completionProc.command = ["python3", root.helperScriptPath, "complete", q];
+            completionProc.running = true;
+        }
+        stdout: SplitParser {
+            onRead: data => {
+                try {
+                    // While cycling, keep the original list so every Tab
+                    // replaces text from the same base query.
+                    if (!root.completionActive)
+                        root.setCompletions(JSON.parse(data));
+                } catch (e) {
+                    if (!root.completionActive)
+                        root.setCompletions([]);
+                }
+            }
+        }
+    }
+
+    onQueryChanged: {
+        resultQueryTimer.restart();
+        if (!root.internalCompletionUpdate) {
+            root.resetCompletion();
+            completionTimer.stop();
+            if (Config.options.search.enableCompletions && root.query.length > 0)
+                completionTimer.restart();
+            else
+                root.setCompletions([]);
+        }
+    }
+
+    function setCompletions(data) {
+        root.completions = (data ?? []).slice(0, root.completionLimit);
+    }
+
+    function resetCompletion() {
+        root.completionActive = false;
+        root.completionBaseQuery = "";
+        root.completionIndex = 0;
+    }
+
+    function acceptCompletion(index = -1) {
+        if (root.completions.length === 0)
+            return root.query;
+
+        if (!root.completionActive)
+            root.completionBaseQuery = root.query;
+
+        if (index < 0) {
+            if (!root.completionActive)
+                root.completionIndex = 0;
+            else
+                root.completionIndex = (root.completionIndex + 1) % root.completions.length;
+        } else {
+            root.completionIndex = Math.max(0, Math.min(index, root.completions.length - 1));
+        }
+        root.completionActive = true;
+
+        const next = LauncherCompletion.replaceToken(root.completionBaseQuery, root.completions[root.completionIndex]);
+        root.internalCompletionUpdate = true;
+        root.query = next;
+        root.internalCompletionUpdate = false;
+        return next;
+    }
 
     function ensurePrefix(prefix) {
         if ([Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.symbols, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch,].some(i => root.query.startsWith(i))) {
