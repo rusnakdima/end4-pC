@@ -28,13 +28,12 @@ Scope {
     ]
 
     function triggerBrightnessOsd() {
-        GlobalStates.closePanels();
+        // Purely visual: never close panels or touch focus.
         root.currentIndicator = "brightness";
         GlobalStates.osdBrightnessOpen = true;
     }
 
     function triggerVolumeOSD() {
-        GlobalStates.closePanels();
         root.currentIndicator = "volume";
         GlobalStates.osdVolumeOpen = true;
     }

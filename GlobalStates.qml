@@ -90,9 +90,8 @@ Singleton {
         lockStateFile.setText(locked ? root.lockStateSession : " ")
     }
 
-    // The OSD is a transient overlay: dismiss every other shell panel when it
-    // appears so it is never buried under an open menu, sidebar or overview.
-    // OSD flags, bar state and keybind-capture state are deliberately kept.
+    // Generic helper: dismiss every panel. Not called by the OSD, which is a
+    // purely visual overlay and must leave panels and focus alone.
     function closePanels(): void {
         root.advancedPasteOpen = false
         root.imagePreviewOpen = false

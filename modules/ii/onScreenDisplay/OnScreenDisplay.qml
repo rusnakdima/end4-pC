@@ -33,7 +33,7 @@ Scope {
     ]
 
     function triggerOsd() {
-        GlobalStates.closePanels();
+        // Purely visual: never close panels or touch focus.
         GlobalStates.osdVolumeOpen = true;
         osdTimeout.restart();
     }
