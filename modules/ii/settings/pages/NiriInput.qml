@@ -22,7 +22,7 @@ ContentPage {
         ContentSection {
             icon: "trackpad_input"
             shape: MaterialShape.Shape.Pentagon
-            title: Translation.tr("Input")
+            title: Translation.tr("Niri input")
 
             ContentSubsection {
                 title: Translation.tr("Keyboard")
@@ -173,7 +173,7 @@ ContentPage {
         ContentSection {
             icon: "mouse"
             shape: MaterialShape.Shape.Arrow
-            title: Translation.tr("Cursor")
+            title: Translation.tr("Niri cursor")
             GroupedList {
                 ConfigComboBox {
                     buttonIcon: "mouse"

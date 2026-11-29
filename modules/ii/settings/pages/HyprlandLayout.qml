@@ -22,7 +22,7 @@ ContentPage {
         ContentSection {
             icon: "auto_awesome_mosaic"
             shape: MaterialShape.Shape.Gem
-            title: Translation.tr("Layout")
+            title: Translation.tr("Hyprland layout")
 
             GroupedList {
                 ConfigSelectionArray {

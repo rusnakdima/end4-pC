@@ -25,7 +25,7 @@ ContentPage {
         ContentSection {
             icon: "deblur"
             shape: MaterialShape.Shape.PixelCircle
-            title: Translation.tr("Visual & Aesthetics")
+            title: Translation.tr("Hyprland visuals")
 
             GroupedList {
                 ConfigSpinBox {
@@ -266,7 +266,7 @@ ContentPage {
         ContentSection {
             icon: "animation"
             shape: MaterialShape.Shape.Oval
-            title: Translation.tr("Animations")
+            title: Translation.tr("Hyprland animations")
             GroupedList {
                 ConfigSwitch {
                     buttonIcon: "check"

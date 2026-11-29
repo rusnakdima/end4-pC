@@ -42,3 +42,31 @@ if __name__ == '__main__':
         fn()
         print(fn.__name__, 'OK')
     print('AUDIT_FIX_STATIC_OK')
+
+
+def test_duplicate_titles_are_qualified():
+    import re
+    from pathlib import Path
+    pages = Path("modules/ii/settings/pages")
+    owners = {}
+    missing_icon = []
+    for path in sorted(pages.glob("*.qml")):
+        text = path.read_text()
+        for line in text.splitlines():
+            if re.search(r"ContentSection\s*\{", line):
+                start = text.index(line)
+                chunk = text[start:start + 500]
+                title = re.search(r"title:\s*(?:Translation\.tr\()?\"([^\"]+)\"", chunk)
+                icon = re.search(r"icon:\s*(?:Translation\.tr\()?\"([^\"]+)\"", chunk)
+                if title:
+                    owners.setdefault(title.group(1), []).append(path.name)
+                if not icon:
+                    missing_icon.append(path.name)
+    assert not missing_icon, "ContentSection blocks without icon: " + str(missing_icon)
+    qualifiers = ("hyprland", "niri", "cast", "vnc", "badge", "remote")
+    ambiguous = {
+        title: files for title, files in owners.items()
+        if len(files) > 1 and not any(q in title.lower() for q in qualifiers)
+    }
+    assert not ambiguous, "ambiguous duplicate titles: " + str(ambiguous)
+    print("QUALIFIED_DUPLICATES_OK")

@@ -595,7 +595,7 @@ ContentPage {
         ContentSection {
             icon: "terminal"
             shape: MaterialShape.Shape.Square
-            title: Translation.tr("Diagnostics")
+            title: Translation.tr("Cast diagnostics")
 
             ColumnLayout {
                 Layout.fillWidth: true

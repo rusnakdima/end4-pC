@@ -22,7 +22,7 @@ ContentPage {
         ContentSection {
             icon: "deblur"
             shape: MaterialShape.Shape.PixelCircle
-            title: Translation.tr("Visual & Aesthetics")
+            title: Translation.tr("Niri visuals")
 
             GroupedList {
                 ConfigSpinBox {
@@ -178,7 +178,7 @@ ContentPage {
         ContentSection {
             icon: "animation"
             shape: MaterialShape.Shape.Oval
-            title: Translation.tr("Animations")
+            title: Translation.tr("Niri animations")
             GroupedList {
                 ConfigSwitch {
                     buttonIcon: "check"

@@ -8,6 +8,8 @@ import qs.modules.common.functions
 
 ColumnLayout {
     id: root
+    readonly property Item contentWrapperItem: contentWrapper
+    readonly property ColumnLayout sectionContentItem: sectionContent
     property var shape: MaterialShape.Shape.Clover4Leaf
     property string title
     property string icon: ""
@@ -212,6 +214,7 @@ ColumnLayout {
             }
 
             Item {
+                id: contentWrapper
                 Layout.fillWidth: true
                 clip: root.collapsed
                 implicitHeight: root.collapsed ? 0 : sectionContent.implicitHeight
