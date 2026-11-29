@@ -447,6 +447,129 @@ def search_files(raw_query: str) -> list[dict]:
     return results[:12]
 
 
+# Executable names keyed by the PATH string they were scanned from. Launcher
+# completions fire on every keystroke, so rescanning PATH each time is wasteful.
+_COMPLETION_PATH_CACHE: dict[str, list[str]] = {}
+
+
+def _path_executables() -> list[str]:
+    path_value = os.environ.get("PATH", "")
+    cached = _COMPLETION_PATH_CACHE.get(path_value)
+    if cached is not None:
+        return cached
+
+    names: set[str] = set()
+    for directory in path_value.split(os.pathsep):
+        if not directory:
+            continue
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_file() and os.access(entry.path, os.X_OK):
+                            names.add(entry.name)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+    result = sorted(names)
+    _COMPLETION_PATH_CACHE[path_value] = result
+    return result
+
+
+def _complete_commands(token: str) -> list[dict]:
+    low = token.lower()
+    return [
+        {"text": name, "display": name, "kind": "command"}
+        for name in _path_executables()
+        if name != token and name.lower().startswith(low)
+    ]
+
+
+def _complete_paths(token: str) -> list[dict]:
+    if token.startswith("~/"):
+        expanded = os.path.join(HOME, token[2:])
+    elif token.startswith("~"):
+        expanded = os.path.join(HOME, token[1:])
+    elif token.startswith("./"):
+        expanded = os.path.join(os.getcwd(), token[2:])
+    elif token.startswith("."):
+        expanded = os.path.join(os.getcwd(), token[1:])
+    else:
+        expanded = token
+
+    if token in ("~", "~/", ".", "./") or token.endswith("/"):
+        parent, partial = expanded, ""
+    else:
+        parent, partial = os.path.dirname(expanded) or "/", os.path.basename(expanded)
+    low = partial.lower()
+
+    def label(abs_path: str) -> str:
+        if token.startswith("~"):
+            rel = os.path.relpath(abs_path, HOME)
+            return "~/" + rel if rel != "." else "~"
+        if token.startswith("."):
+            rel = os.path.relpath(abs_path, os.getcwd())
+            return "./" + rel if rel != "." else "."
+        return abs_path
+
+    suggestions: list[dict] = []
+    try:
+        children = sorted(os.listdir(parent))
+    except OSError:
+        return suggestions
+
+    for child in children:
+        if child.startswith(".") and not low.startswith("."):
+            continue
+        if not child.lower().startswith(low):
+            continue
+        abs_path = os.path.join(parent, child)
+        is_dir = os.path.isdir(abs_path)
+        text = label(abs_path) + ("/" if is_dir else "")
+        suggestions.append({"text": text, "display": text, "kind": "path"})
+
+    suggestions.sort(key=lambda item: (not item["text"].endswith("/"), item["text"].lower()))
+    return suggestions
+
+
+def complete(query: str, limit: int = 5) -> dict:
+    """Return up to `limit` command/path completions for the current input token."""
+    text = str(query)
+    if not text:
+        return {"token": "", "start": 0, "end": 0, "prefix": "", "suggestions": []}
+
+    whitespace = re.search(r"\s+(\S*)$", text)
+    if whitespace is not None:
+        start = whitespace.start(1)
+        token = whitespace.group(1)
+    else:
+        start = 0
+        token = text
+
+    prefix = ""
+    if token.startswith("$"):
+        prefix = "$"
+        start += 1
+        token = token[1:]
+
+    if token == "":
+        suggestions = []
+    elif token.startswith(("/", "~", ".")) or "/" in token:
+        suggestions = _complete_paths(token)
+    else:
+        suggestions = _complete_commands(token)
+
+    return {
+        "token": token,
+        "start": start,
+        "end": len(text),
+        "prefix": prefix,
+        "suggestions": suggestions[:limit],
+    }
+
+
 def open_in_file_manager(target: str) -> None:
     target = target.strip()
     if not os.path.exists(target):
@@ -773,7 +896,9 @@ def main() -> None:
     arg2 = sys.argv[3] if len(sys.argv) > 3 else ""
     arg3 = sys.argv[4] if len(sys.argv) > 4 else ""
 
-    if cmd == "file-search":
+    if cmd == "complete":
+        print(json.dumps(complete(arg), ensure_ascii=False))
+    elif cmd == "file-search":
         print(json.dumps(search_files(arg), ensure_ascii=False))
     elif cmd == "file-open":
         open_in_file_manager(arg)
