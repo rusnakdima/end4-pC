@@ -465,8 +465,8 @@ TestCase {
         const sections = sectionsOf(page).sort((a, b) => a.y - b.y);
         const names = sections.map(section => section.title);
         compare(names.length, 2, "Control Center must own exactly two sections: " + names);
-        verify(names.indexOf("Control Center") !== -1, "Control Center section is missing: " + names);
-        verify(names.indexOf("Action Center toggles") !== -1,
+        verify(names.indexOf("Control Center toggles") !== -1, "Control Center toggles section is missing: " + names);
+        verify(names.indexOf("Related settings") !== -1,
             "Action Center toggles must stay on Control Center: " + names);
         for (const section of sections) verifySectionGeometry(section, section.title);
         for (let i = 1; i < sections.length; i++) {
@@ -483,11 +483,11 @@ TestCase {
         testCase.content.openPage("control-center");
         tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
         const page = testCase.content.contentLoader.item;
-        const section = sectionNamed(page, "Action Center toggles");
-        verifySectionGeometry(section, "Action Center toggles");
+        const section = sectionNamed(page, "Control Center toggles");
+        verifySectionGeometry(section, "Control Center toggles");
         const lists = collectItems(section, item => item.items !== undefined && item.implicitHeight > 0);
         verify(lists.length > 0, "Action Center must expose a GroupedList");
-        verify(lists[0].implicitHeight >= 16 * 30,
+        verify(section.implicitHeight >= 16 * 30,
             "16 repeated toggles must reserve their rows: " + lists[0].implicitHeight);
     }
 

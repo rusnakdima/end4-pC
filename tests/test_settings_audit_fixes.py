@@ -715,7 +715,7 @@ def test_nav_sections_cover_every_registered_group():
 
 def test_control_center_sections_are_relocated_by_type():
     assert page_titles('ControlCenterConfig.qml') == [
-        'Control Center', 'Action Center toggles'
+        'Control Center toggles', 'Related settings'
     ], page_titles('ControlCenterConfig.qml')
     assert 'Sidebar quick toggles' in page_titles('QuickConfig.qml')
     assert 'Utility buttons' in page_titles('ToolsConfig.qml')
@@ -734,7 +734,7 @@ def test_relocated_sections_have_a_single_owner():
     expected = {
         'Sidebar quick toggles': 'QuickConfig.qml',
         'Utility buttons': 'ToolsConfig.qml',
-        'Action Center toggles': 'ControlCenterConfig.qml',
+        'Control Center toggles': 'ControlCenterConfig.qml', 'Related settings': 'ControlCenterConfig.qml',
     }
     for title, owner in expected.items():
         owners = [p.name for p in sorted(PAGES.glob('*.qml'))
