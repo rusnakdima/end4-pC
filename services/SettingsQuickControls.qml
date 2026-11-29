@@ -501,7 +501,7 @@ Singleton {
 
         "services:Use Levenshtein distance-based algorithm instead of fuzzy": root.toggle(() => Config.options.search.sloppy, v => Config.options.search.sloppy = v),
         "services:Show clipboard preview popups": root.optionSwitch("search.clipboardPreviewPopup"),
-        "services:Enable update checks": root.toggle(() => Config.options.updates.enableCheck, v => Config.options.updates.enableCheck = v),
+        "about:System updates (Arch only)/Enable update checks": root.toggle(() => Config.options.updates.enableCheck, v => Config.options.updates.enableCheck = v),
         "services:Enable GPS based location": root.toggle(() => Config.options.bar.weather.enableGPS, v => Config.options.bar.weather.enableGPS = v),
         "services:Fahrenheit unit": root.toggle(() => Config.options.bar.weather.useUSCS, v => Config.options.bar.weather.useUSCS = v),
 
@@ -516,7 +516,7 @@ Singleton {
 
         "services:Total duration timeout (s)": root.spin(() => Config.options.musicRecognition.timeout, v => Config.options.musicRecognition.timeout = v, 10, 100, 2),
         "services:Polling interval (s)": root.spin(() => Config.options.musicRecognition.interval, v => Config.options.musicRecognition.interval = v, 2, 10, 1),
-        "services:Check interval (mins)": root.spin(() => Config.options.updates.checkInterval, v => Config.options.updates.checkInterval = v, 60, 1440, 60),
+        "about:System updates (Arch only)/Check interval (mins)": root.spin(() => Config.options.updates.checkInterval, v => Config.options.updates.checkInterval = v, 60, 1440, 60),
         "services:Polling interval (m)": root.spin(() => Config.options.bar.weather.fetchInterval, v => Config.options.bar.weather.fetchInterval = v, 5, 50, 5),
 
         "hyprland:Numlock by default": hyprSwitch(() => root.hypr.input.numlock, v => root.hypr.input.numlock = v, "input:numlock_by_default"),

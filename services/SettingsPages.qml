@@ -23,7 +23,6 @@ Singleton {
     // top-level pane plus drill-down children (`parentId`).
     readonly property var groups: [
         "profile",
-        "config-backups",
         "connectivity",
         "network",
         "sound",
@@ -38,6 +37,7 @@ Singleton {
         "system",
         "keyboard",
         "spotlight",
+        "config-backups",
         "about"
     ]
 

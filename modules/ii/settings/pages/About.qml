@@ -28,7 +28,7 @@ ContentPage {
         Layout.rightMargin: !isMinimal ? 16 : 0
 
         radius: 24
-        color: Appearance.colors.colLayer1
+        color: Appearance.colors.colLayer1Base
 
         RowLayout {
             anchors.top: parent.top
@@ -100,34 +100,6 @@ ContentPage {
                         }
                     }
                 }
-
-        ContentSection {
-            icon: "deployed_code_update"
-            title: Translation.tr("System updates (Arch only)")
-
-            GroupedList {
-                ConfigSwitch {
-                    buttonIcon: "update"
-                    text: Translation.tr("Enable update checks")
-                    checked: Config.options.updates.enableCheck
-                    onCheckedChanged: {
-                        Config.options.updates.enableCheck = checked;
-                    }
-                }
-
-                ConfigSpinBox {
-                    icon: "av_timer"
-                    text: Translation.tr("Check interval (mins)")
-                    value: Config.options.updates.checkInterval
-                    from: 60
-                    to: 1440
-                    stepSize: 60
-                    onValueChanged: {
-                        Config.options.updates.checkInterval = value;
-                    }
-                }
-            }
-        }
             }
             RowLayout {
                 Layout.alignment: Qt.AlignBottom | Qt.AlignRight
@@ -145,6 +117,34 @@ ContentPage {
                         leftPadding: 10
                         rightPadding: 10
                     }
+                }
+            }
+        }
+    }
+
+    ContentSection {
+        icon: "deployed_code_update"
+        title: Translation.tr("System updates (Arch only)")
+
+        GroupedList {
+            ConfigSwitch {
+                buttonIcon: "update"
+                text: Translation.tr("Enable update checks")
+                checked: Config.options.updates.enableCheck
+                onCheckedChanged: {
+                    Config.options.updates.enableCheck = checked;
+                }
+            }
+
+            ConfigSpinBox {
+                icon: "av_timer"
+                text: Translation.tr("Check interval (mins)")
+                value: Config.options.updates.checkInterval
+                from: 60
+                to: 1440
+                stepSize: 60
+                onValueChanged: {
+                    Config.options.updates.checkInterval = value;
                 }
             }
         }

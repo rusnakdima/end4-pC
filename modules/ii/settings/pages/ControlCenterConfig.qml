@@ -9,6 +9,15 @@ ContentPage {
     id: page
     forceWidth: true
 
+    // Utility buttons moved here from BarConfig; keep the visibility helper
+    // local instead of reading BarConfig's `page` scope.
+    readonly property var barOptions: Config.options.bar
+    readonly property var usedWidgets: {
+        const layouts = barOptions.layouts ?? {};
+        return [...(layouts.leftLayout ?? []), ...(layouts.middleLayout ?? []), ...(layouts.rightLayout ?? [])];
+    }
+    function isUsed(id) { return page.usedWidgets.includes(id) }
+
     readonly property var sidebarToggleTypes: ["network", "bluetooth", "idleInhibitor", "mic", "audio", "nightLight", "liveWallpaper", "waydroid"]
     readonly property var actionToggleIds: ["network", "bluetooth", "easyEffects", "powerProfile", "idleInhibitor", "nightLight", "darkMode", "antiFlashbang", "cloudflareWarp", "mic", "musicRecognition", "notifications", "onScreenKeyboard", "gameMode", "screenSnip", "colorPicker"]
 

@@ -325,17 +325,36 @@ ContentPage {
     }
 
         ContentSection {
-            sectionId: "dock-tooltips"
-            title: "Tooltips & cycling"
+            title: Translation.tr("Tooltips & cycling")
             icon: "settings"
             ColumnLayout {
                 ConfigSwitch {
+                    id: showTooltipsSwitch
                     text: Translation.tr("Show tooltips")
-                    option: Config.options.dock.showTooltips
+                    checked: Config.options.dock.showTooltips
+                    onCheckedChanged: {
+                        if (checked === Config.options.dock.showTooltips) return;
+                        Config.options.dock.showTooltips = checked;
+                    }
+                    ConfigBinding {
+                        target: showTooltipsSwitch
+                        property: "checked"
+                        value: Config.options.dock.showTooltips
+                    }
                 }
                 ConfigSwitch {
+                    id: cycleWindowsSwitch
                     text: Translation.tr("Scroll to cycle windows")
-                    option: Config.options.dock.scrollToCycleWindows
+                    checked: Config.options.dock.scrollToCycleWindows
+                    onCheckedChanged: {
+                        if (checked === Config.options.dock.scrollToCycleWindows) return;
+                        Config.options.dock.scrollToCycleWindows = checked;
+                    }
+                    ConfigBinding {
+                        target: cycleWindowsSwitch
+                        property: "checked"
+                        value: Config.options.dock.scrollToCycleWindows
+                    }
                 }
             }
         }

@@ -19,6 +19,20 @@ ContentPage {
     baseWidth: !isMinimal ? 700 : 600
     bottomContentPadding: 35
 
+    // The Left sidebar button and Utility buttons sections were relocated out
+    // of BarConfig. Keep the visibility and icon-colour helpers local so this
+    // page no longer depends on BarConfig's `page` scope.
+    readonly property var barOptions: Config.options.bar
+    readonly property var usedWidgets: {
+        const layouts = barOptions.layouts ?? {};
+        return [...(layouts.leftLayout ?? []), ...(layouts.middleLayout ?? []), ...(layouts.rightLayout ?? [])];
+    }
+    function isUsed(id) { return page.usedWidgets.includes(id) }
+    readonly property color leftIconColor: {
+        const name = Config.options.custom.iconColor || "onLayer0"
+        return Appearance.colors[`col${name.charAt(0).toUpperCase()}${name.slice(1)}`] ?? Appearance.colors.colOnLayer0
+    }
+
     // The preview must be usable before the wallpaper decodes. The image is
     // already asynchronous; this flag only decides when the expensive glass
     // blur may be built.

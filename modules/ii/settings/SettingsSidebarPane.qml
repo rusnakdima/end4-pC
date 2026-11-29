@@ -26,32 +26,12 @@ Rectangle {
     readonly property int paneWidth: root.compact ? 232 : 264
     readonly property string searchQuery: searchInput.text.trim().toLowerCase()
 
-    readonly property var groupLabels: ({
-        profile: QT_TR_NOOP("Account"),
-        connectivity: QT_TR_NOOP("Connectivity"),
-        network: QT_TR_NOOP("Network"),
-        sound: QT_TR_NOOP("Sound"),
-        notifications: QT_TR_NOOP("Notifications"),
-        appearance: QT_TR_NOOP("Appearance"),
-        desktop: QT_TR_NOOP("Desktop & Dock"),
-        displays: QT_TR_NOOP("Displays"),
-        "menu-bar": QT_TR_NOOP("Menu Bar"),
-        "control-center": QT_TR_NOOP("Control Center"),
-        spotlight: QT_TR_NOOP("Spotlight"),
-        keyboard: QT_TR_NOOP("Keyboard"),
-        general: QT_TR_NOOP("General"),
-        system: QT_TR_NOOP("System"),
-        advanced: QT_TR_NOOP("Advanced"),
-        "config-backups": QT_TR_NOOP("Config & Backups"),
-        about: QT_TR_NOOP("About")
-    })
-
     readonly property var navSections: [
         { id: "account", title: QT_TR_NOOP("Account"), groups: ["profile"] },
         { id: "connectivity", title: QT_TR_NOOP("Connectivity"), groups: ["connectivity", "network", "sound", "notifications"] },
         { id: "appearance", title: QT_TR_NOOP("Appearance"), groups: ["appearance", "displays", "menu-bar", "control-center"] },
         { id: "desktop", title: QT_TR_NOOP("Desktop & Dock"), groups: ["desktop"] },
-        { id: "system", title: QT_TR_NOOP("System"), groups: ["advanced", "general", "system", "keyboard", "spotlight"] },
+        { id: "system", title: QT_TR_NOOP("System"), groups: ["advanced", "general", "system", "keyboard", "spotlight", "config-backups"] },
         { id: "about", title: QT_TR_NOOP("About"), groups: ["about"] }
     ]
     property var expandedSections: []
@@ -63,7 +43,6 @@ Rectangle {
 
     // The macOS-style nav is a flat list of panes: topic headers are kept in
     // the structure but hidden so only nav items are shown.
-    property bool showGroupHeaders: false
     property var groupHeaderItems: []
 
     color: Appearance.colors.colLayer1Base
@@ -332,9 +311,11 @@ Rectangle {
                                     height: 42
                                     buttonRadius: Appearance.rounding.small
                                     visible: root.pageVisible(pageData.id)
-                                    colBackground: root.selectedPageId === pageData.id
-                                        ? Appearance.colors.colPrimaryContainer
-                                        : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                                    colBackground: root.searchQuery && pageData.id === root.highlightedPageId
+                                        ? Appearance.colors.colSecondaryContainer
+                                        : (root.selectedPageId === pageData.id
+                                            ? Appearance.colors.colPrimaryContainer
+                                            : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7))
                                     onClicked: {
                                         if (hasChildren) root.toggleGroup(pageData.id);
                                         root.pageSelected(pageData.id);
@@ -347,6 +328,7 @@ Rectangle {
                                         MaterialSymbol {
                                             iconSize: 20
                                             text: pageData.icon ?? "settings"
+                                            rotation: pageData.iconRotation ?? 0
                                             color: Appearance.colors.colOnSurface
                                         }
 
@@ -375,9 +357,11 @@ Rectangle {
                                         height: 38
                                         visible: root.pageVisible(modelData.id)
                                         buttonRadius: Appearance.rounding.small
-                                        colBackground: root.selectedPageId === modelData.id
+                                        colBackground: root.searchQuery && modelData.id === root.highlightedPageId
                                             ? Appearance.colors.colSecondaryContainer
-                                            : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                                            : (root.selectedPageId === modelData.id
+                                                ? Appearance.colors.colSecondaryContainer
+                                                : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7))
                                         onClicked: root.pageSelected(modelData.id)
                                         contentItem: RowLayout {
                                             anchors.fill: parent

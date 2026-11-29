@@ -7,7 +7,7 @@ Item {
     default property list<Item> items
     property real bigRadius: Appearance.rounding.normal
     property real smallRadius: Appearance.rounding.unsharpenmore
-    property color bgcolor: Appearance.colors.colLayer1
+    property color bgcolor: Appearance.colors.colLayer1Base
     property real itemVerticalPadding: 24
     property bool glass: false
     Layout.fillWidth: true

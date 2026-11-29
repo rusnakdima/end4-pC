@@ -110,7 +110,7 @@ ContentPage {
         ContentSection {
             id: savedSection
             objectName: "wifiSavedSection"
-            icon: "bookmark_border"
+            icon: "bookmark"
             shape: MaterialShape.Shape.Ghostish
             title: Translation.tr("Saved networks")
 

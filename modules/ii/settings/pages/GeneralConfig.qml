@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import QtQuick.Layouts
 import qs
 import qs.services
@@ -10,33 +9,59 @@ import qs.modules.common.widgets
 
 ContentPage {
     id: page
-    readonly property var timeOptions: Config.options.time
     forceWidth: true
 
-    readonly property var dateFormatPresets: [
-        "ddd, dd/MM",
-        "dddd, dd MMMM yyyy",
-        "ddd, dd MMM yyyy",
-        "dd/MM/yyyy",
-        "dd.MM.yyyy",
-        "MM/dd/yyyy",
-        "MMM dd, yyyy",
-        "yyyy-MM-dd"
-    ]
-    
-    Process {
-        id: translationProc
-        property string locale: ""
-        command: [Directories.aiTranslationScriptPath, translationProc.locale]
-    }
+    // The time/date, language, privacy, accessibility and power controls that
+    // used to live here now own their own panes in the General group. Keep
+    // this page as the group's landing view so the `general` deep link and
+    // its sidebar row stay stable, and link to each relocated pane.
+    function openPane(id) { GlobalStates.openSettingsAt(id, "", "", ""); }
 
     ColumnLayout {
-        id: mainLayout 
-        Layout.fillWidth: true   
+        Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: 20
 
+        ContentSection {
+            icon: "tune"
+            shape: MaterialShape.Shape.Bun
+            title: Translation.tr("General")
+            Layout.fillWidth: true
 
+            GroupedList {
+                Layout.fillWidth: true
 
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Date & time")
+                    icon.name: "schedule"
+                    onClicked: page.openPane("date-time")
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Language & region")
+                    icon.name: "language"
+                    onClicked: page.openPane("language-region")
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Privacy & security")
+                    icon.name: "shield"
+                    onClicked: page.openPane("privacy-security")
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Accessibility")
+                    icon.name: "accessibility"
+                    onClicked: page.openPane("accessibility")
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Power & battery")
+                    icon.name: "power"
+                    onClicked: page.openPane("power-battery")
+                }
+            }
+        }
     }
 }

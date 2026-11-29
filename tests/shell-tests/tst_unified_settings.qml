@@ -281,4 +281,72 @@ TestCase {
         tryVerify(() => section.contentWrapperItem.height >= section.sectionContentItem.implicitHeight - 2, 2000);
         section.destroy();
     }
+
+    function test_config_backups_is_in_the_system_nav_section() {
+        const sidebar = testCase.content.sidebarItem;
+        const system = sidebar.navSections.find(section => section.id === "system");
+        verify(system !== undefined, "the System nav section must exist");
+        verify(system.groups.indexOf("config-backups") !== -1,
+            "Config & Backups must be reachable from the System nav section");
+    }
+
+    function test_about_system_updates_section_is_a_sibling_of_the_distro_card() {
+        testCase.content.openPage("about");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        const section = page._findItem(page.contentColumnItem,
+            item => item.title === "System updates (Arch only)");
+        verify(section !== null, "About must still expose the System updates section");
+        compare(section.parent, page.contentColumnItem,
+            "System updates must be a sibling of the distro card, not nested in it");
+    }
+
+    function test_general_page_has_meaningful_content() {
+        testCase.content.openPage("general");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        verify(typeof page.openPane === "function",
+            "the General landing page must link to its relocated panes");
+    }
+
+    function test_relocated_pages_own_their_helpers() {
+        for (const id of ["quick", "control-center"]) {
+            testCase.content.openPage(id);
+            tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+            const page = testCase.content.contentLoader.item;
+            verify(typeof page.isUsed === "function", id + " must define a local isUsed()");
+            verify(page.barOptions !== undefined, id + " must expose local barOptions");
+        }
+        testCase.content.openPage("network");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        verify(testCase.content.contentLoader.item.networkOptions !== undefined,
+            "Network must expose a local networkOptions property");
+    }
+
+    function test_all_audit_edited_pages_compile() {
+        for (const file of ["About.qml", "AppearanceConfig.qml", "DockLockConfig.qml",
+                            "GeneralConfig.qml", "BarConfig.qml", "ControlCenterConfig.qml",
+                            "QuickConfig.qml", "NetworkConfig.qml", "PowerBatteryConfig.qml",
+                            "ConfigBackupsConfig.qml", "NotificationsConfig.qml",
+                            "WifiConfig.qml", "MenuBarConfig.qml"]) {
+            const component = Qt.createComponent("modules/ii/settings/pages/" + file);
+            compare(component.status, Component.Ready,
+                file + " must compile: " + component.errorString());
+        }
+    }
+
+    function test_config_switch_toggles_without_overwriting_checked() {
+        const component = Qt.createComponent("modules/common/widgets/ConfigSwitch.qml");
+        compare(component.status, Component.Ready, "ConfigSwitch must compile: " + component.errorString());
+        const sw = component.createObject(testCase, { checked: false });
+        verify(sw !== null, "ConfigSwitch must be constructible");
+        verify(sw.checkable === true,
+            "ConfigSwitch must use the button's native checkable toggle");
+        let reported = null;
+        sw.userToggled.connect(value => { reported = value; });
+        sw.click();
+        compare(sw.checked, true, "a click must toggle the switch on");
+        compare(reported, true, "userToggled must report the new value");
+        sw.destroy();
+    }
 }

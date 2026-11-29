@@ -505,12 +505,21 @@ ContentPage {
     }
 
         ContentSection {
-            sectionId: "glass-widgets"
-            title: "Glass widgets"
+            title: Translation.tr("Glass widgets")
             icon: "blur_on"
             ConfigSwitch {
+                id: glassWidgetsSwitch
                 text: Translation.tr("Enable glass widgets")
-                option: Config.options.background.widgets.glass.enable
+                checked: Config.options.background.widgets.glass.enable
+                onCheckedChanged: {
+                    if (checked === Config.options.background.widgets.glass.enable) return;
+                    Config.options.background.widgets.glass.enable = checked;
+                }
+                ConfigBinding {
+                    target: glassWidgetsSwitch
+                    property: "checked"
+                    value: Config.options.background.widgets.glass.enable
+                }
             }
         }
 }

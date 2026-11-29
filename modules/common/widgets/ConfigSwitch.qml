@@ -18,10 +18,11 @@ RippleButton {
     implicitHeight: contentItem.implicitHeight + 8 
     font.pixelSize: Appearance.font.pixelSize.small
     
-    onClicked: {
-        checked = !checked
-        root.userToggled(root.checked)
-    }
+    // Let the button toggle `checked` through its own checkable handling so
+    // an external `checked: Config.options.x` binding is no longer overwritten
+    // by an imperative assignment here.
+    checkable: true
+    onClicked: root.userToggled(root.checked)
 
     contentItem: RowLayout {
         spacing: 10
@@ -45,7 +46,9 @@ RippleButton {
             down: root.down
             Layout.fillWidth: false
             checked: root.checked
-            onClicked: root.clicked()
+            // Route through click() so the same checkable toggle runs as for
+            // a click on the button body.
+            onClicked: root.click()
         }
     }
 }
