@@ -169,14 +169,14 @@ def test_general_page_is_repopulated():
     assert 'id: "general"' in registry
 
 
-def test_config_backups_is_in_the_system_nav_section():
+def test_config_backups_is_in_the_account_nav_section():
     sb = (ROOT / 'modules/ii/settings/SettingsSidebarPane.qml').read_text()
     nav = re.search(r'navSections:\s*\[(.*?)\n    \]', sb, re.S)
     assert nav
-    system = next(b for b in re.finditer(r'groups:\s*\[(.*?)\]', nav.group(1), re.S)
-                  if '"system"' in b.group(1))
-    assert '"config-backups"' in system.group(1), (
-        'config-backups must be reachable from the System nav section')
+    account = next(b for b in re.finditer(r'groups:\s*\[(.*?)\]', nav.group(1), re.S)
+                   if '"profile"' in b.group(1))
+    assert '"config-backups"' in account.group(1), (
+        'config-backups must be reachable from the Account nav section')
 
 
 def test_relocated_pages_declare_local_helpers():
@@ -184,9 +184,14 @@ def test_relocated_pages_declare_local_helpers():
     assert 'function isUsed(' in quick
     assert 'readonly property color leftIconColor' in quick
     assert 'readonly property var barOptions: Config.options.bar' in quick
+    assert 'function setSidebarToggleEnabled(' in quick
+    assert 'function moveSidebarToggle(' in quick
     control = (PAGES / 'ControlCenterConfig.qml').read_text()
     assert 'function isUsed(' in control
     assert 'readonly property var barOptions: Config.options.bar' in control
+    tools = (PAGES / 'ToolsConfig.qml').read_text()
+    assert 'function isUsed(' in tools
+    assert 'readonly property var barOptions: Config.options.bar' in tools
     network = (PAGES / 'NetworkConfig.qml').read_text()
     assert 'readonly property var networkOptions: Config.options.networking' in network
 
@@ -411,6 +416,154 @@ def test_power_battery_dead_declarations_are_removed():
         assert dead not in text, 'dead declaration still present: ' + dead
 
 
+# ---------------------------------------------------------------------------
+# Screenshot QA: rendering class, relocation and predictable navigation
+# ---------------------------------------------------------------------------
+
+EXPECTED_GROUPS = [
+    "profile", "config-backups",
+    "connectivity", "network", "sound", "notifications",
+    "appearance", "displays", "menu-bar", "control-center", "spotlight",
+    "desktop",
+    "advanced", "general", "system", "keyboard",
+    "about",
+]
+
+EXPECTED_NAV_SECTIONS = [
+    ("account", ["profile", "config-backups"]),
+    ("connectivity", ["connectivity", "network", "sound", "notifications"]),
+    ("appearance", ["appearance", "displays", "menu-bar", "control-center", "spotlight"]),
+    ("desktop", ["desktop"]),
+    ("system", ["advanced", "general", "system", "keyboard"]),
+    ("about", ["about"]),
+]
+
+INVALID_MATERIAL_SYMBOLS = {"notifications_none", "bookmark_border"}
+
+
+def nav_sections(text):
+    """Parse the ordered (id, groups) pairs from navSections."""
+    match = re.search(r'navSections:\s*\[(.*?)\n    \]', text, re.S)
+    assert match, 'navSections not found'
+    result = []
+    for block in re.finditer(
+        r'\{\s*id:\s*"([^"]+)",\s*title:\s*QT_TR_NOOP\("[^"]+"\),\s*groups:\s*\[([^\]]*)\]\s*\}',
+        match.group(1), re.S
+    ):
+        result.append((block.group(1), re.findall(r'"([^"]+)"', block.group(2))))
+    return result
+
+
+def page_titles(name):
+    """Return every ContentSection title declared by a page."""
+    result = []
+    for block in section_blocks(name):
+        match = re.search(r'title:\s*(?:Translation\.tr\(\s*)?"([^"]+)"', block)
+        if match:
+            result.append(match.group(1))
+    return result
+
+
+def test_registry_group_order_matches_nav_sections():
+    reg = (ROOT / 'services/SettingsPages.qml').read_text()
+    match = re.search(r'readonly property var groups:\s*\[(.*?)\]', reg, re.S)
+    assert match
+    assert re.findall(r'"([^"]+)"', match.group(1)) == EXPECTED_GROUPS
+
+
+def test_nav_sections_are_predictable():
+    sb = (ROOT / 'modules/ii/settings/SettingsSidebarPane.qml').read_text()
+    assert nav_sections(sb) == EXPECTED_NAV_SECTIONS
+    assert 'title: QT_TR_NOOP("Display & Appearance")' in sb
+
+
+def test_nav_sections_cover_every_registered_group():
+    reg = (ROOT / 'services/SettingsPages.qml').read_text()
+    match = re.search(r'readonly property var groups:\s*\[(.*?)\]', reg, re.S)
+    groups = re.findall(r'"([^"]+)"', match.group(1))
+    sb = (ROOT / 'modules/ii/settings/SettingsSidebarPane.qml').read_text()
+    covered = [group for _, section_groups in nav_sections(sb) for group in section_groups]
+    assert sorted(covered) == sorted(groups), (covered, groups)
+
+
+def test_control_center_sections_are_relocated_by_type():
+    assert page_titles('ControlCenterConfig.qml') == [
+        'Control Center', 'Action Center toggles'
+    ], page_titles('ControlCenterConfig.qml')
+    assert 'Sidebar quick toggles' in page_titles('QuickConfig.qml')
+    assert 'Utility buttons' in page_titles('ToolsConfig.qml')
+    assert 'Bar layout' not in page_titles('ControlCenterConfig.qml')
+
+
+def test_relocated_sections_have_a_single_owner():
+    expected = {
+        'Sidebar quick toggles': 'QuickConfig.qml',
+        'Utility buttons': 'ToolsConfig.qml',
+        'Action Center toggles': 'ControlCenterConfig.qml',
+    }
+    for title, owner in expected.items():
+        owners = [p.name for p in sorted(PAGES.glob('*.qml'))
+                  if title in page_titles(p.name)]
+        assert owners == [owner], (title, owners)
+
+
+def test_content_sections_are_not_nested():
+    for path in sorted(PAGES.glob('*.qml')):
+        for block in section_blocks(path.name):
+            body = block[block.index('{') + 1:-1]
+            assert not re.search(r'\bContentSection\s*\{', body), (
+                path.name + ' nests a ContentSection inside another ContentSection')
+
+
+def test_content_section_icons_are_valid_and_visible():
+    for path in sorted(PAGES.glob('*.qml')):
+        for block in section_blocks(path.name):
+            icon = re.search(r'^\s*icon:\s*"([^"]+)"', block, re.M)
+            assert icon, path.name + ' has a ContentSection without an icon'
+            assert icon.group(1) not in INVALID_MATERIAL_SYMBOLS, (
+                path.name + ' uses invalid icon ' + icon.group(1))
+    text = (WIDGETS / 'ContentSection.qml').read_text()
+    title_pos = text.index('text: root.title')
+    icon_start = text.rindex('MaterialShapeWrappedMaterialSymbol {', 0, title_pos)
+    icon_block = text[icon_start:title_pos]
+    assert 'visible: false' not in icon_block, 'section icon must stay visible'
+    assert 'iconSize:' in icon_block, 'section icon must have an explicit size'
+    notifications = (PAGES / 'NotificationsConfig.qml').read_text()
+    assert 'notifications_none' not in notifications
+
+
+def test_content_section_cards_are_opaque():
+    text = (WIDGETS / 'ContentSection.qml').read_text()
+    card_start = text.index('id: card')
+    fill = text[text.index('color: headerArea.containsMouse', card_start):text.index('border.width:', card_start)]
+    assert 'Appearance.colors.colLayer1Base' in fill, 'card fill must be opaque'
+    assert 'Appearance.colors.colLayer2Base' in fill, 'card hover fill must be opaque'
+    assert 'ColorUtils.transparentize' not in fill, 'card fill must not be translucent'
+    for name in ('NotificationsConfig.qml', 'ConfigBackupsConfig.qml',
+                 'ControlCenterConfig.qml', 'WifiConfig.qml'):
+        page = (PAGES / name).read_text()
+        assert 'color: Appearance.colors.colLayer1\n' not in page, (
+            name + ' still paints a translucent card')
+
+
+def test_empty_states_reserve_a_minimum_height_and_message():
+    wifi = (PAGES / 'WifiConfig.qml').read_text()
+    assert 'Layout.minimumHeight' in wifi, 'Wi-Fi empty state needs a minimum height'
+    assert 'No networks found' in wifi, 'Wi-Fi empty state needs a visible message'
+    assert 'Wi-Fi is off' in wifi, 'Wi-Fi-off state needs a visible message'
+    text = (WIDGETS / 'ContentSection.qml').read_text()
+    assert 'sectionContent.implicitHeight' in text
+    assert 'clip: root.collapsed' in text
+
+
+def test_grouped_list_rows_track_child_implicit_height():
+    text = (WIDGETS / 'GroupedList.qml').read_text()
+    assert 'function rowImplicitHeight(' in text
+    assert 'root.rowImplicitHeight(root.items[index])' in text
+    assert 'child.itemAt(i)' in text, 'Repeater delegates must contribute their height'
+    assert 'implicitHeight: col.implicitHeight' in text
+
+
 ALL_TESTS = [
     test_no_readonly_section_id_assignment,
     test_region_selector_single_owner,
@@ -422,7 +575,7 @@ ALL_TESTS = [
     test_invalid_option_switches_use_declarative_binding,
     test_about_updates_section_is_sibling_of_distro_card,
     test_general_page_is_repopulated,
-    test_config_backups_is_in_the_system_nav_section,
+    test_config_backups_is_in_the_account_nav_section,
     test_relocated_pages_declare_local_helpers,
     test_bar_deeplinks_route_to_relocated_panes,
     test_highlighted_search_row_uses_secondary_container,
@@ -444,6 +597,16 @@ ALL_TESTS = [
     test_narrow_loader_ignores_overlay_sidebar_width,
     test_search_navigation_scrolls_highlighted_row_into_view,
     test_power_battery_dead_declarations_are_removed,
+    test_registry_group_order_matches_nav_sections,
+    test_nav_sections_are_predictable,
+    test_nav_sections_cover_every_registered_group,
+    test_control_center_sections_are_relocated_by_type,
+    test_relocated_sections_have_a_single_owner,
+    test_content_sections_are_not_nested,
+    test_content_section_icons_are_valid_and_visible,
+    test_content_section_cards_are_opaque,
+    test_empty_states_reserve_a_minimum_height_and_message,
+    test_grouped_list_rows_track_child_implicit_height,
 ]
 
 if __name__ == '__main__':

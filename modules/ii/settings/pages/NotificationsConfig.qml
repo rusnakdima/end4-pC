@@ -47,7 +47,7 @@ ContentPage {
                 }
 
                 ConfigSwitch {
-                    buttonIcon: "notifications_none"
+                    buttonIcon: "markunread"
                     text: Translation.tr("Show unread count in the bar")
                     checked: Config.options.bar.indicators.notifications.showUnreadCount
                     onCheckedChanged: Config.options.bar.indicators.notifications.showUnreadCount = checked
@@ -80,15 +80,15 @@ ContentPage {
 
                 RippleButton {
                     Layout.fillWidth: true
-                    buttonIcon:"done_all"
-                    text: Translation.tr("Mark all as read")
+                    buttonIcon: "done_all"
+                    buttonText: Translation.tr("Mark all as read")
                     onClicked: Notifications.markAllRead()
                 }
 
                 RippleButton {
                     Layout.fillWidth: true
-                    buttonIcon:"delete_sweep"
-                    text: Translation.tr("Dismiss all notifications")
+                    buttonIcon: "delete_sweep"
+                    buttonText: Translation.tr("Dismiss all notifications")
                     onClicked: Notifications.discardAllNotifications()
                 }
             }

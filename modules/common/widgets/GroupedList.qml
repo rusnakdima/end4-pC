@@ -29,6 +29,24 @@ Item {
         return -1;
     }
 
+    // A Repeater has no useful implicitHeight of its own: its delegates are
+    // injected into contentArea, so summing them is the only way to reserve
+    // the row's height. Without this, every repeated control collapses into
+    // `itemVerticalPadding` and the delegates paint over the next row.
+    function rowImplicitHeight(child) {
+        if (!child) return 0;
+        if (child.implicitHeight > 0) return child.implicitHeight;
+        if (typeof child.count === "number" && typeof child.itemAt === "function") {
+            let total = 0;
+            for (let i = 0; i < child.count; i++) {
+                const delegate = child.itemAt(i);
+                if (delegate && delegate.visible !== false) total += delegate.implicitHeight;
+            }
+            return total;
+        }
+        return 0;
+    }
+
     ColumnLayout {
         id: col
         anchors.fill: parent
@@ -44,7 +62,8 @@ Item {
                 Layout.fillWidth: true
                 implicitHeight: rowHidden
                     ? 0
-                    : (root.items[index]?.implicitHeight ?? 0) + root.itemVerticalPadding
+                    : Math.max(contentArea.implicitHeight, root.rowImplicitHeight(root.items[index]))
+                        + root.itemVerticalPadding
                 color: rowHidden ? "transparent" : root.bgcolor
 
                 WindowGlass {

@@ -9,6 +9,14 @@ ContentPage {
     id: page
     forceWidth: true
 
+    // Utility buttons were relocated out of ControlCenterConfig; keep the
+    // visibility helper local instead of reading BarConfig's `page` scope.
+    readonly property var barOptions: Config.options.bar
+    readonly property var usedWidgets: {
+        const layouts = barOptions.layouts ?? {};
+        return [...(layouts.leftLayout ?? []), ...(layouts.middleLayout ?? []), ...(layouts.rightLayout ?? [])];
+    }
+    function isUsed(id) { return page.usedWidgets.includes(id) }
 
     ColumnLayout {
         id: mainLayout
@@ -322,6 +330,88 @@ ContentPage {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "buttons_alt"
+            shape: MaterialShape.Shape.SoftBurst
+            title: Translation.tr("Utility buttons")
+            Layout.fillWidth: true
+            visible: page.isUsed("utilButtons")
+
+            GroupedList {
+                Layout.fillWidth: true
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "screenshot_region"
+                        text: Translation.tr("Screen snip")
+                        checked: barOptions.utilButtons.showScreenSnip
+                        onCheckedChanged: { barOptions.utilButtons.showScreenSnip = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "colorize"
+                        text: Translation.tr("Color picker")
+                        checked: barOptions.utilButtons.showColorPicker
+                        onCheckedChanged: { barOptions.utilButtons.showColorPicker = checked }
+                    }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "keyboard"
+                        text: Translation.tr("Keyboard toggle")
+                        checked: barOptions.utilButtons.showKeyboardToggle
+                        onCheckedChanged: { barOptions.utilButtons.showKeyboardToggle = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "mic"
+                        text: Translation.tr("Mic toggle")
+                        checked: barOptions.utilButtons.showMicToggle
+                        onCheckedChanged: { barOptions.utilButtons.showMicToggle = checked }
+                    }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "dark_mode"
+                        text: Translation.tr("Dark/Light toggle")
+                        checked: barOptions.utilButtons.showDarkModeToggle
+                        onCheckedChanged: { barOptions.utilButtons.showDarkModeToggle = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "speed"
+                        text: Translation.tr("Performance Profile")
+                        checked: barOptions.utilButtons.showPerformanceProfileToggle
+                        onCheckedChanged: { barOptions.utilButtons.showPerformanceProfileToggle = checked }
+                    }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "screen_record"
+                        text: Translation.tr("Record Screen")
+                        checked: barOptions.utilButtons.showScreenRecord
+                        onCheckedChanged: { barOptions.utilButtons.showScreenRecord = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "speech_to_text"
+                        text: Translation.tr("Speech to Text")
+                        checked: barOptions.utilButtons.showSttToggle
+                        onCheckedChanged: { barOptions.utilButtons.showSttToggle = checked }
+                    }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "imagesmode"
+                        text: Translation.tr("Wallpapers Toggle")
+                        checked: barOptions.utilButtons.showWallpaperToggle
+                        onCheckedChanged: { barOptions.utilButtons.showWallpaperToggle = checked }
+                    }
+                    ConfigRowSpacer {}
                 }
             }
         }

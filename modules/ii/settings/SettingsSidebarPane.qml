@@ -27,11 +27,11 @@ Rectangle {
     readonly property string searchQuery: searchInput.text.trim().toLowerCase()
 
     readonly property var navSections: [
-        { id: "account", title: QT_TR_NOOP("Account"), groups: ["profile"] },
+        { id: "account", title: QT_TR_NOOP("Account"), groups: ["profile", "config-backups"] },
         { id: "connectivity", title: QT_TR_NOOP("Connectivity"), groups: ["connectivity", "network", "sound", "notifications"] },
-        { id: "appearance", title: QT_TR_NOOP("Appearance"), groups: ["appearance", "displays", "menu-bar", "control-center"] },
+        { id: "appearance", title: QT_TR_NOOP("Display & Appearance"), groups: ["appearance", "displays", "menu-bar", "control-center", "spotlight"] },
         { id: "desktop", title: QT_TR_NOOP("Desktop & Dock"), groups: ["desktop"] },
-        { id: "system", title: QT_TR_NOOP("System"), groups: ["advanced", "general", "system", "keyboard", "spotlight", "config-backups"] },
+        { id: "system", title: QT_TR_NOOP("System"), groups: ["advanced", "general", "system", "keyboard"] },
         { id: "about", title: QT_TR_NOOP("About"), groups: ["about"] }
     ]
     property var expandedSections: []

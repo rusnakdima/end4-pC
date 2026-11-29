@@ -28,6 +28,36 @@ ContentPage {
         return [...(layouts.leftLayout ?? []), ...(layouts.middleLayout ?? []), ...(layouts.rightLayout ?? [])];
     }
     function isUsed(id) { return page.usedWidgets.includes(id) }
+
+    // Sidebar quick toggles were relocated out of ControlCenterConfig.
+    readonly property var sidebarToggleTypes: ["network", "bluetooth", "idleInhibitor", "mic", "audio", "nightLight", "liveWallpaper", "waydroid"]
+
+    function setSidebarToggleEnabled(type, enabled) {
+        const toggles = Config.options.sidebar.quickToggles.android.toggles ?? [];
+        const next = [];
+        for (const entry of toggles) {
+            if (entry.type !== type) next.push(entry);
+        }
+        if (enabled) next.push({ size: 1, type: type });
+        Config.options.sidebar.quickToggles.android.toggles = next;
+    }
+
+    function sidebarToggleEnabled(type) {
+        const toggles = Config.options.sidebar.quickToggles.android.toggles ?? [];
+        return toggles.some(entry => entry.type === type);
+    }
+
+    function moveSidebarToggle(type, delta) {
+        const toggles = Config.options.sidebar.quickToggles.android.toggles ?? [];
+        const index = toggles.findIndex(entry => entry.type === type);
+        const target = index + delta;
+        if (index < 0 || target < 0 || target >= toggles.length) return;
+        const next = toggles.slice();
+        const moved = next.splice(index, 1)[0];
+        next.splice(target, 0, moved);
+        Config.options.sidebar.quickToggles.android.toggles = next;
+    }
+
     readonly property color leftIconColor: {
         const name = Config.options.custom.iconColor || "onLayer0"
         return Appearance.colors[`col${name.charAt(0).toUpperCase()}${name.slice(1)}`] ?? Appearance.colors.colOnLayer0
@@ -733,6 +763,49 @@ ContentPage {
                     options: ["onLayer0", "primary", "secondary", "tertiary", "onPrimaryContainer", "onSecondaryContainer", "onTertiaryContainer"]
                     currentValue: Config.options.custom.iconColor
                     onSelected: newValue => { Config.options.custom.iconColor = newValue }
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "tune"
+            shape: MaterialShape.Shape.Bun
+            title: Translation.tr("Sidebar quick toggles")
+            Layout.fillWidth: true
+
+            GroupedList {
+                Layout.fillWidth: true
+                // The wrapper lets GroupedList measure the whole list as one
+                // row; a bare Repeater would leave its delegates at (0,0).
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Repeater {
+                        model: page.sidebarToggleTypes
+                        delegate: ConfigRow {
+                            required property string modelData
+                            ConfigSwitch {
+                                property bool isEnabled: page.sidebarToggleEnabled(modelData)
+                                buttonIcon: "bolt"
+                                text: modelData
+                                checked: isEnabled
+                                onUserToggled: value => {
+                                    isEnabled = value
+                                    page.setSidebarToggleEnabled(modelData, value)
+                                }
+                            }
+                            RippleButton {
+                                enabled: page.sidebarToggleEnabled(modelData)
+                                buttonText: "↑"
+                                onClicked: page.moveSidebarToggle(modelData, -1)
+                            }
+                            RippleButton {
+                                enabled: page.sidebarToggleEnabled(modelData)
+                                buttonText: "↓"
+                                onClicked: page.moveSidebarToggle(modelData, 1)
+                            }
+                        }
+                    }
                 }
             }
         }

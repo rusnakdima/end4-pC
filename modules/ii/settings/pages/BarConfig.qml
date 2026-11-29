@@ -768,5 +768,23 @@ readonly property var notificationOptions: Config.options.notifications
                 }
             }
         }
+
+        ContentSection {
+            icon: "view_column"
+            shape: MaterialShape.Shape.None
+            title: Translation.tr("Bar layout")
+            Layout.fillWidth: true
+
+            GroupedList {
+                Layout.fillWidth: true
+                ConfigSelectionArray {
+                    text: Translation.tr("Layout")
+                    icon: "view_column"
+                    currentValue: Config.options.bar.layouts.current ?? ""
+                    options: (Config.options.bar.layouts.available ?? []).map(name => ({ displayName: name, value: name }))
+                    onSelected: newValue => Config.options.bar.layouts.current = newValue
+                }
+            }
+        }
     }
 }

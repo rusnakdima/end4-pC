@@ -87,6 +87,11 @@ ContentPage {
                     id: emptyState
                     objectName: "wifiEmptyState"
                     Layout.fillWidth: true
+                    // An empty card must still read as an intentional empty
+                    // state, not as a clipped or forgotten row.
+                    Layout.minimumHeight: 72
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.WordWrap
                     visible: Network.friendlyWifiNetworks.length === 0
                     text: Network.wifiEnabled
                         ? Translation.tr("No networks found. Try scanning again.")
