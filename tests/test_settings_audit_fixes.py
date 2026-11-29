@@ -14,6 +14,28 @@ ROOT = Path('/mnt/Other/THEMES/end4-pC')
 PAGES = ROOT / 'modules/ii/settings/pages'
 WIDGETS = ROOT / 'modules/common/widgets'
 
+# Every source that contributes user-visible settings titles. Each locale
+# catalog must carry every string these sources wrap in Translation.tr /
+# QT_TR_NOOP; missing keys silently fall back to English.
+SETTINGS_TRANSLATION_SOURCES = [
+    ROOT / 'services/SettingsPages.qml',
+    ROOT / 'services/SettingsQuickControls.qml',
+    ROOT / 'services/SettingsSearchIndex.qml',
+    ROOT / 'modules/ii/settings/SettingsSidebarPane.qml',
+    ROOT / 'modules/ii/settings/DashboardSettingsCatalog.qml',
+    PAGES / 'ControlCenterConfig.qml',
+    PAGES / 'QuickConfig.qml',
+    PAGES / 'ToolsConfig.qml',
+    PAGES / 'BarConfig.qml',
+    PAGES / 'ConfigBackupsConfig.qml',
+    PAGES / 'About.qml',
+    PAGES / 'PowerBatteryConfig.qml',
+    PAGES / 'NotificationsConfig.qml',
+    PAGES / 'AppearanceConfig.qml',
+    PAGES / 'DockLockConfig.qml',
+]
+LOCALE_FILES = sorted((ROOT / 'translations').glob('*.json'))
+
 
 def section_blocks(name):
     """Yield each ContentSection source block for a page by brace matching."""
@@ -444,28 +466,19 @@ def test_toggle_rows_use_specific_valid_icons():
 
 
 def test_new_settings_titles_have_translation_keys():
+    """Every settings title must be present in *every* locale catalog."""
     import json
-    translations = json.loads((ROOT / 'translations/en_US.json').read_text())
-    sources = [
-        ROOT / 'services/SettingsPages.qml',
-        ROOT / 'services/SettingsQuickControls.qml',
-        ROOT / 'modules/ii/settings/SettingsSidebarPane.qml',
-        ROOT / 'modules/ii/settings/DashboardSettingsCatalog.qml',
-        PAGES / 'ControlCenterConfig.qml',
-        PAGES / 'QuickConfig.qml',
-        PAGES / 'ToolsConfig.qml',
-        PAGES / 'BarConfig.qml',
-        PAGES / 'ConfigBackupsConfig.qml',
-        PAGES / 'About.qml',
-    ]
     required = set()
-    for source in sources:
+    for source in SETTINGS_TRANSLATION_SOURCES:
         for match in re.finditer(
             r'(?:Translation\.tr|QT_TR_NOOP)\(\s*"([^"]+)"', source.read_text()
         ):
             required.add(match.group(1))
-    missing = sorted(title for title in required if title not in translations)
-    assert not missing, 'missing en_US translation keys: ' + str(missing)
+    assert LOCALE_FILES, 'no locale catalogs found'
+    for locale in LOCALE_FILES:
+        translations = json.loads(locale.read_text())
+        missing = sorted(title for title in required if title not in translations)
+        assert not missing, 'missing %s translation keys: %s' % (locale.name, missing)
 
 
 # ---------------------------------------------------------------------------
@@ -509,10 +522,119 @@ def test_search_navigation_scrolls_highlighted_row_into_view():
     assert 'paneFlickable.contentY' in sb
     assert 'objectName: "settingsNavRow-" + pageData.id' in sb
     assert 'objectName: "settingsNavChild-" + modelData.id' in sb
+    # A flat rowStride cannot model 42px parents, 38px children, spacing and
+    # section headers: it clips the highlighted row. Geometry must come from
+    # the actual settingsNavRow-*/settingsNavChild-* delegate.
+    geometry = sb[sb.index('function navRowGeometry'):sb.index('function moveSelection')]
+    assert 'rowStride' not in geometry, 'ensureResultVisible must not assume a flat row stride'
+    assert 'settingsNavRow-' in geometry or 'settingsNavChild-' in geometry, (
+        'ensureResultVisible must locate the highlighted delegate by objectName')
+    assert 'height' in geometry and 'paneColumn' in geometry, (
+        'ensureResultVisible must measure the delegate height, not guess its y')
     # Search Enter/Up/Down/Esc wiring must remain intact.
     assert 'onAccepted: root.acceptCurrentResult()' in sb
     assert 'root.moveSelection(1)' in sb and 'root.moveSelection(-1)' in sb
     assert 'event.key === Qt.Key_Escape && text !== ""' in sb
+
+
+def test_config_backups_preset_gallery_url():
+    text = (PAGES / 'ConfigBackupsConfig.qml').read_text()
+    assert '"https://github.com/pctrade/end4-pCpresets"' in text, (
+        'the preset gallery URL must point at the pctrade organisation')
+    assert 'https://github.com/end4-pCpresets"' not in text, (
+        'the malformed preset gallery URL is still present')
+
+
+def test_quick_control_literal_lookups_resolve():
+    """Every literal SettingsQuickControls.controls[...] lookup must resolve.
+
+    A rename in the quick-control catalog silently turns an unguarded literal
+    lookup into a null dereference; cross-check every literal against the
+    catalog so no page can keep reading a stale ownership key.
+    """
+    quick = (ROOT / 'services/SettingsQuickControls.qml').read_text()
+    keys = {prefix + ':' + label for prefix, label in catalog_keys(quick)}
+    unresolved = []
+    for path in sorted(ROOT.rglob('*.qml')):
+        if '.worktrees' in path.parts or '.git' in path.parts:
+            continue
+        for key in re.findall(
+            r'SettingsQuickControls\.controls\[\s*"([^"]+)"\s*\]', path.read_text()
+        ):
+            if key not in keys:
+                unresolved.append((str(path.relative_to(ROOT)), key))
+    assert not unresolved, 'unresolved literal quick-control lookups: ' + str(unresolved)
+
+
+def test_dashboard_time_card_controls_are_null_guarded():
+    text = (ROOT / 'modules/ii/settings/DashboardTimeCard.qml').read_text()
+    for label in ('Format', 'Second precision', 'Show date'):
+        assert '"date-time:' + label + '"' in text, 'stale key for ' + label
+        assert '"general:' + label + '"' not in text, 'general:* key survived for ' + label
+    for control in ('formatControl', 'secondsControl', 'dateControl'):
+        assert control + '?.get()' in text, control + ' is not null-guarded'
+    assert 'String(formatControl?.get() ?? "")' in text
+
+
+def test_dashboard_card_control_keys_resolve():
+    """Every Dashboard card controlKey resolves to a real control.
+
+    Card keys are resolved as ``override ?? SettingsQuickControls.controls[key]``
+    where override comes from the catalog's own custom/hyprControls maps.
+    Widget-type cards (layout editor, weather map, webapps, …) are rendered by
+    dedicated components and do not use a controlKey lookup.
+    """
+    quick = (ROOT / 'services/SettingsQuickControls.qml').read_text()
+    catalog = (ROOT / 'modules/ii/settings/DashboardSettingsCatalog.qml').read_text()
+    quick_keys = {prefix + ':' + label for prefix, label in catalog_keys(quick)}
+    override_keys = set(re.findall(r'^\s*"([^"]+)":\s*', catalog, re.M))
+    widget_types = {
+        'barlayout', 'iconpicker', 'collagelayouts', 'widgets',
+        'timepreview', 'webapps', 'weathermap',
+    }
+    unresolved = []
+    for line in catalog.splitlines():
+        key_match = re.search(r'\bkey:\s*"([^"]+)"', line)
+        if not key_match:
+            continue
+        type_match = re.search(r'\btype:\s*"([^"]+)"', line)
+        card_type = type_match.group(1) if type_match else ''
+        if card_type in widget_types:
+            continue
+        key = key_match.group(1)
+        if key not in quick_keys and key not in override_keys:
+            unresolved.append((card_type, key))
+    assert not unresolved, 'unresolved dashboard card keys: ' + str(unresolved)
+
+    # Explicitly pin the sixteen keys relocated off the stale general/services
+    # prefixes to their actual owning-page prefixes in the quick-control
+    # singleton (verified against services/SettingsQuickControls.qml).
+    relocations = {
+        'general:Format': 'date-time:Format',
+        'general:Second precision': 'date-time:Second precision',
+        'general:Show date': 'date-time:Show date',
+        'general:Low warning': 'power-battery:Low warning',
+        'general:Critical warning': 'power-battery:Critical warning',
+        'general:Full warning': 'power-battery:Full warning',
+        'general:Automatic suspend': 'power-battery:Automatic suspend',
+        'general:Earbang protection': 'sound:Earbang protection',
+        'general:Max allowed increase': 'sound:Max allowed increase',
+        'general:Volume limit': 'sound:Volume limit',
+        'general:Sounds/Battery': 'sound:Sounds/Battery',
+        'general:Sounds/Pomodoro': 'sound:Sounds/Pomodoro',
+        'general:Hide clipboard images copied from sussy sources':
+            'privacy-security:Hide clipboard images copied from sussy sources',
+        'general:Hide sussy/anime wallpapers':
+            'privacy-security:Hide sussy/anime wallpapers',
+        'services:Enable update checks':
+            'about:System updates (Arch only)/Enable update checks',
+        'services:Check interval (mins)':
+            'about:System updates (Arch only)/Check interval (mins)',
+    }
+    for stale, fresh in relocations.items():
+        assert '"' + stale + '"' not in catalog, 'stale dashboard card key: ' + stale
+        assert '"' + fresh + '"' in catalog, 'missing dashboard card key: ' + fresh
+        assert fresh in quick_keys, 'key is not in the quick-control catalog: ' + fresh
 
 
 def test_power_battery_dead_declarations_are_removed():
@@ -713,6 +835,10 @@ ALL_TESTS = [
     test_settings_buttons_use_button_icon_instead_of_icon_name,
     test_narrow_loader_ignores_overlay_sidebar_width,
     test_search_navigation_scrolls_highlighted_row_into_view,
+    test_config_backups_preset_gallery_url,
+    test_quick_control_literal_lookups_resolve,
+    test_dashboard_time_card_controls_are_null_guarded,
+    test_dashboard_card_control_keys_resolve,
     test_power_battery_dead_declarations_are_removed,
     test_registry_group_order_matches_nav_sections,
     test_nav_sections_are_predictable,

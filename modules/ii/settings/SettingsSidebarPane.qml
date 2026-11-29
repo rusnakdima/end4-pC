@@ -197,18 +197,41 @@ Rectangle {
         return true;
     }
 
-    // Keyboard search navigation must keep the highlighted delegate on screen.
     // The nav is a Flickable over Repeaters rather than a ListView (no
-    // positionViewAtIndex), and its positioner Columns report zero geometry,
-    // so derive the row position from the same visiblePageIds() order the
-    // delegates are rendered in and clamp contentY.
+    // positionViewAtIndex) and the positioner Columns report zero geometry in
+    // this shell, so measure the delegates exactly the way navContentHeight()
+    // does: walk the visible settingsNav* items in visual order and add their
+    // height plus the 6px column spacing. This includes 42px parent rows,
+    // 38px children and the section headers, which a flat rowStride misses.
+    function navRowGeometry(pageId) {
+        const names = ["settingsNavRow-" + pageId, "settingsNavChild-" + pageId];
+        let y = 12;
+        let found = null;
+        const walk = item => {
+            if (found || !item || !item.visible) return;
+            const kids = item.children ?? [];
+            for (let i = 0; i < kids.length; i++) walk(kids[i]);
+            if (found) return;
+            const name = item.objectName ?? "";
+            if (name.indexOf("settingsNav") !== 0) return;
+            if (names.indexOf(name) !== -1) {
+                found = { y: y, height: item.height };
+                return;
+            }
+            y += item.height + 6;
+        };
+        walk(paneColumn);
+        return found;
+    }
+
+    // Keyboard search navigation must keep the highlighted delegate fully on
+    // screen. Use the measured content-space y (independent of contentY) so
+    // arrow-key highlighting can never be clipped by a guessed stride.
     function ensureResultVisible(pageId) {
-        const ids = root.visiblePageIds();
-        const index = ids.indexOf(pageId);
-        if (index < 0) return;
-        const rowStride = 48; // 42px parent rows / 38px children + 6px spacing
-        const top = 12 + index * rowStride;
-        const bottom = top + 42;
+        const row = root.navRowGeometry(pageId);
+        if (!row) return;
+        const top = row.y;
+        const bottom = top + row.height;
         const maxY = Math.max(0, paneFlickable.contentHeight - paneFlickable.height);
         if (top < paneFlickable.contentY) {
             paneFlickable.contentY = Math.max(0, top - 6);

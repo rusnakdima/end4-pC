@@ -1950,5 +1950,18 @@
   "VNC": "VNC",
   "Vividness (%)": "Vividness (%)",
   "Waydroid": "Waydroid",
-  "Zram": "Zram"
+  "Zram": "Zram",
+  "Battery style is configured in Bar settings": "Battery style is configured in Bar settings",
+  "Dismiss all notifications": "Dismiss all notifications",
+  "Do Not Disturb": "Do Not Disturb",
+  "Enable glass widgets": "Enable glass widgets",
+  "Glass widgets": "Glass widgets",
+  "Mark all as read": "Mark all as read",
+  "Scroll to cycle windows": "Scroll to cycle windows",
+  "Show tooltips": "Show tooltips",
+  "Show unread count in the bar": "Show unread count in the bar",
+  "Silence notifications": "Silence notifications",
+  "Stop notification daemons that conflict with the shell": "Stop notification daemons that conflict with the shell",
+  "Timeout (seconds)": "Timeout (seconds)",
+  "Tooltips & cycling": "Tooltips & cycling"
 }
