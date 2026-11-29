@@ -836,7 +836,11 @@ Singleton {
                 if (cleanedCommand.startsWith(Config.options.search.prefix.shellCommand)) {
                     cleanedCommand = cleanedCommand.slice(Config.options.search.prefix.shellCommand.length);
                 }
-                Quickshell.execDetached(["bash", "-c", root.resultQuery.startsWith('sudo') ? `${Config.options.apps.terminal} fish -C '${cleanedCommand}'` : cleanedCommand]);
+                // Commands need a TTY: a detached bash -c swallows interactive
+                // output and nvim-style programs fail outright. Use the same
+                // terminal launch path as terminal apps, keeping the shell open.
+                const escaped = StringUtils.shellSingleQuoteEscape(cleanedCommand);
+                Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} fish -C '${escaped}'`]);
             }
         });
         const webSearchFactory = () => resultComp.createObject(null, {
@@ -1021,7 +1025,9 @@ Singleton {
         const startsWithWebSearchPrefix = root.resultQuery.startsWith(Config.options.search.prefix.webSearch);
         if (startsWithNumber || startsWithMathPrefix) {
             result.push(mathFactory);
-        } else if (startsWithShellCommandPrefix) {
+        } else if (startsWithShellCommandPrefix || root.completionActive) {
+            // An accepted completion (or an explicit $ command) is a command,
+            // not an app search — put it first so Enter runs it in a terminal.
             result.push(commandFactory);
         } else if (startsWithWebSearchPrefix) {
             result.push(webSearchFactory);

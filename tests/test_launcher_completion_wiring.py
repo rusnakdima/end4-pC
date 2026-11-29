@@ -30,6 +30,18 @@ class IiOverviewWiringTests(unittest.TestCase):
         self.assertIn("LauncherSearch.acceptCompletion(", strip)
 
 
+class CommandExecutionTests(unittest.TestCase):
+    def test_command_results_run_in_terminal(self):
+        text = source("services/LauncherSearch.qml")
+        self.assertIn("${Config.options.apps.terminal} fish -C", text)
+        self.assertIn("StringUtils.shellSingleQuoteEscape(cleanedCommand)", text)
+        self.assertNotIn('["bash", "-c", root.resultQuery.startsWith', text)
+
+    def test_completed_command_is_first_result(self):
+        text = source("services/LauncherSearch.qml")
+        self.assertIn("startsWithShellCommandPrefix || root.completionActive", text)
+
+
 class WaffleStartMenuWiringTests(unittest.TestCase):
     def test_waffle_tab_uses_engine(self):
         text = source("modules/waffle/startMenu/StartMenuContent.qml")
