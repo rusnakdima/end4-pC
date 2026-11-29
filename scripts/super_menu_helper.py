@@ -561,12 +561,19 @@ def complete(query: str, limit: int = 5) -> dict:
     else:
         suggestions = _complete_commands(token)
 
+    end = len(text)
+    # Each suggestion carries its own offsets because replaceToken() works on
+    # one entry at a time while the user cycles through the list.
+    decorated = [
+        {**suggestion, "start": start, "end": end, "prefix": prefix}
+        for suggestion in suggestions[:limit]
+    ]
     return {
         "token": token,
         "start": start,
-        "end": len(text),
+        "end": end,
         "prefix": prefix,
-        "suggestions": suggestions[:limit],
+        "suggestions": decorated,
     }
 
 

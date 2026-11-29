@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -97,6 +98,26 @@ class CompletionTests(unittest.TestCase):
         finally:
             sys.argv = saved_argv
         self.assertEqual(json.loads(out.getvalue()), helper.complete("nvi"))
+
+    def test_each_suggestion_carries_offsets(self):
+        for query, start, end, prefix in (("nvi", 0, 3, ""), ("$nvi", 1, 4, "$"), ("nvim ~/Do", 5, 9, "")):
+            result = helper.complete(query)
+            self.assertTrue(result["suggestions"])
+            for suggestion in result["suggestions"]:
+                self.assertEqual(suggestion["start"], start, query)
+                self.assertEqual(suggestion["end"], end, query)
+                self.assertEqual(suggestion["prefix"], prefix, query)
+
+    def test_cli_payload_suggestions_carry_offsets(self):
+        out = subprocess.run(
+            [sys.executable, str(HELPER_PATH), "complete", "$nvi"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        payload = json.loads(out)
+        self.assertTrue(payload["suggestions"])
+        for suggestion in payload["suggestions"]:
+            self.assertEqual(suggestion["start"], 1)
+            self.assertEqual(suggestion["prefix"], "$")
 
 
 if __name__ == "__main__":

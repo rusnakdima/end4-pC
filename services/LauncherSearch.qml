@@ -82,8 +82,11 @@ Singleton {
         }
     }
 
+    // Accept both a bare array (tests) and the helper's CLI payload, whose
+    // suggestions are nested under `suggestions`.
     function setCompletions(data) {
-        root.completions = (data ?? []).slice(0, root.completionLimit);
+        const items = Array.isArray(data) ? data : (data?.suggestions ?? []);
+        root.completions = items.slice(0, root.completionLimit);
     }
 
     function resetCompletion() {

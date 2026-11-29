@@ -29,13 +29,6 @@ WBarAttachedPanelContent {
             event.accepted = true;
         }
 
-        if (event.key === Qt.Key_Tab) {
-            searchBar.text = LauncherSearch.acceptCompletion();
-            searchBar.searchInput.cursorPosition = searchBar.text.length;
-            event.accepted = true;
-            return;
-        }
-
         // Handle Backspace: focus and delete character if not focused
         if (event.key === Qt.Key_Backspace) {
             searchBar.forceFocus();
@@ -62,6 +55,13 @@ WBarAttachedPanelContent {
             searchBar.searchInput.cursorPosition = searchBar.text.length;
             event.accepted = true;
             // If already focused, let TextField handle it
+            return;
+        }
+
+        if (event.key === Qt.Key_Tab) {
+            searchBar.text = LauncherSearch.acceptCompletion();
+            searchBar.searchInput.cursorPosition = searchBar.text.length;
+            event.accepted = true;
             return;
         }
 

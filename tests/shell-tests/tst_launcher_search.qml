@@ -104,4 +104,41 @@ TestCase {
         LauncherSearch.setCompletions([]);
         LauncherSearch.query = "";
     }
+
+    // The helper returns an object whose suggestions carry their own offsets.
+    // setCompletions must accept that exact CLI payload, not just a bare array.
+    function test_helper_payload_completes_whole_query() {
+        LauncherSearch.query = "nvi";
+        LauncherSearch.setCompletions({
+            token: "nvi", start: 0, end: 3, prefix: "",
+            suggestions: [{ text: "nvim", display: "nvim", kind: "command", start: 0, end: 3, prefix: "" }]
+        });
+        compare(LauncherSearch.completions.length, 1);
+        compare(LauncherSearch.completions[0].start, 0);
+        compare(LauncherSearch.acceptCompletion(), "nvim");
+        LauncherSearch.setCompletions([]);
+        LauncherSearch.query = "";
+    }
+
+    function test_helper_payload_completes_last_token() {
+        LauncherSearch.query = "nvim ~/Do";
+        LauncherSearch.setCompletions({
+            token: "~/Do", start: 5, end: 9, prefix: "",
+            suggestions: [{ text: "~/Documents/", display: "~/Documents/", kind: "path", start: 5, end: 9, prefix: "" }]
+        });
+        compare(LauncherSearch.acceptCompletion(), "nvim ~/Documents/");
+        LauncherSearch.setCompletions([]);
+        LauncherSearch.query = "";
+    }
+
+    function test_helper_payload_preserves_shell_prefix() {
+        LauncherSearch.query = "$nvi";
+        LauncherSearch.setCompletions({
+            token: "nvi", start: 1, end: 4, prefix: "$",
+            suggestions: [{ text: "nvim", display: "nvim", kind: "command", start: 1, end: 4, prefix: "$" }]
+        });
+        compare(LauncherSearch.acceptCompletion(), "$nvim");
+        LauncherSearch.setCompletions([]);
+        LauncherSearch.query = "";
+    }
 }
