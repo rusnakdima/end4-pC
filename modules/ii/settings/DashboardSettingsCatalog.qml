@@ -359,15 +359,15 @@ QtObject {
         },
         {
             page: Translation.tr("Bar"), title: Translation.tr("Utility buttons"), icon: "toggle_on", requires: "utilButtons", cards: [
-                { type: "toggle", key: "bar:Screen snip", title: Translation.tr("Screen snip"), icon: "screenshot_region" },
-                { type: "toggle", key: "bar:Color picker", title: Translation.tr("Color picker"), icon: "colorize" },
-                { type: "toggle", key: "bar:Keyboard toggle", title: Translation.tr("Keyboard toggle"), icon: "keyboard" },
-                { type: "toggle", key: "bar:Mic toggle", title: Translation.tr("Mic toggle"), icon: "mic" },
-                { type: "toggle", key: "bar:Dark/Light toggle", title: Translation.tr("Dark/Light toggle"), icon: "dark_mode" },
-                { type: "toggle", key: "bar:Performance Profile", title: Translation.tr("Performance profile"), icon: "speed" },
-                { type: "toggle", key: "bar:Record Screen", title: Translation.tr("Record screen"), icon: "screen_record" },
-                { type: "toggle", key: "bar:Speech to Text", title: Translation.tr("Speech to text"), icon: "speech_to_text" },
-                { type: "toggle", key: "bar:Wallpapers Toggle", title: Translation.tr("Wallpapers toggle"), icon: "wallpaper" }
+                { type: "toggle", key: "tools:Screen snip", title: Translation.tr("Screen snip"), icon: "screenshot_region" },
+                { type: "toggle", key: "tools:Color picker", title: Translation.tr("Color picker"), icon: "colorize" },
+                { type: "toggle", key: "tools:Keyboard toggle", title: Translation.tr("Keyboard toggle"), icon: "keyboard" },
+                { type: "toggle", key: "tools:Mic toggle", title: Translation.tr("Mic toggle"), icon: "mic" },
+                { type: "toggle", key: "tools:Dark/Light toggle", title: Translation.tr("Dark/Light toggle"), icon: "dark_mode" },
+                { type: "toggle", key: "tools:Performance Profile", title: Translation.tr("Performance profile"), icon: "speed" },
+                { type: "toggle", key: "tools:Record Screen", title: Translation.tr("Record screen"), icon: "screen_record" },
+                { type: "toggle", key: "tools:Speech to Text", title: Translation.tr("Speech to text"), icon: "speech_to_text" },
+                { type: "toggle", key: "tools:Wallpapers Toggle", title: Translation.tr("Wallpapers toggle"), icon: "wallpaper" }
             ]
         },
         {

@@ -96,7 +96,7 @@ readonly property var notificationOptions: Config.options.notifications
             return;
         }
         if (id === "utilButtons") {
-            GlobalStates.openSettingsAt("control-center", "", title, "");
+            GlobalStates.openSettingsAt("tools", "", title, "");
             return;
         }
         page.goTo(title, title)
@@ -105,6 +105,44 @@ readonly property var notificationOptions: Config.options.notifications
     function getWidgetName(id) {
         const w = allWidgets.find(w => w.id === id)
         return w ? w.name : id
+    }
+
+    // Config.options.bar.layouts has only leftLayout/middleLayout/rightLayout.
+    // The old layout selector read .current/.available, which never existed;
+    // these presets write the three real lists instead.
+    readonly property var barLayoutPresets: [
+        {
+            value: "default", displayName: Translation.tr("Default"), icon: "view_column",
+            left: ["launcherButton", "workspaces", "activeWindow", "windowControls"],
+            middle: ["clockWidget"],
+            right: ["sysTray", "utilButtons", "systemIcons", "powerButton"]
+        },
+        {
+            value: "center", displayName: Translation.tr("Center only"), icon: "align_horizontal_center",
+            left: [], middle: ["clockWidget"], right: []
+        },
+        {
+            value: "compact", displayName: Translation.tr("Compact"), icon: "dashboard_customize",
+            left: ["launcherButton", "workspaces"], middle: ["clockWidget"],
+            right: ["sysTray", "powerButton"]
+        }
+    ]
+
+    function currentBarLayoutPreset() {
+        const layouts = barOptions.layouts
+        const preset = page.barLayoutPresets.find(p =>
+            JSON.stringify(p.left) === JSON.stringify(layouts.leftLayout)
+            && JSON.stringify(p.middle) === JSON.stringify(layouts.middleLayout)
+            && JSON.stringify(p.right) === JSON.stringify(layouts.rightLayout))
+        return preset ? preset.value : "custom"
+    }
+
+    function applyBarLayoutPreset(value) {
+        const preset = page.barLayoutPresets.find(p => p.value === value)
+        if (!preset) return
+        barOptions.layouts.leftLayout = Array.from(preset.left)
+        barOptions.layouts.middleLayout = Array.from(preset.middle)
+        barOptions.layouts.rightLayout = Array.from(preset.right)
     }
 
     ColumnLayout {
@@ -780,9 +818,11 @@ readonly property var notificationOptions: Config.options.notifications
                 ConfigSelectionArray {
                     text: Translation.tr("Layout")
                     icon: "view_column"
-                    currentValue: Config.options.bar.layouts.current ?? ""
-                    options: (Config.options.bar.layouts.available ?? []).map(name => ({ displayName: name, value: name }))
-                    onSelected: newValue => Config.options.bar.layouts.current = newValue
+                    currentValue: page.currentBarLayoutPreset()
+                    options: page.barLayoutPresets.map(p => ({
+                        displayName: p.displayName, icon: p.icon, value: p.value
+                    }))
+                    onSelected: newValue => page.applyBarLayoutPreset(newValue)
                 }
             }
         }

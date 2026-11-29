@@ -72,9 +72,9 @@ Singleton {
         { id: "power-battery", category: "System", group: "general", order: 8, summary: "Battery, power and suspend", name: Translation.tr("Power & battery"), icon: "power", file: "PowerBatteryConfig.qml", keywords: "battery charging suspend power profile earbang" },
             { id: "default-apps", category: "System",     group: "system",          order: 19, name: Translation.tr("Default apps"), icon: "apps",        file: "DefaultAppsConfig.qml" },
             { id: "keyboard", category: "System",         group: "keyboard",        order: 20, name: Translation.tr("Keyboard"),   icon: "keyboard",       file: "KeyboardConfig.qml" },
-            { id: "wifi", category: "Network & internet", group: "connectivity",    order: 21, parentId: "network", name: Translation.tr("Wi-Fi"),     icon: "wifi",           file: "WifiConfig.qml" },
+            { id: "wifi", category: "Network & internet", group: "connectivity",    order: 21, parentId: "network", primary: true, name: Translation.tr("Wi-Fi"),     icon: "wifi",           file: "WifiConfig.qml" },
             { id: "bluetooth", category: "Connected devices", group: "connectivity", order: 22, parentId: "network", name: Translation.tr("Bluetooth"), icon: "bluetooth",      file: "BluetoothConfig.qml" },
-            { id: "services", category: "System",         group: "system",          order: 23, name: Translation.tr("AI & services"),   icon: "settings",       file: "ServicesConfig.qml" },
+            { id: "services", category: "System",         group: "system",          order: 23, name: Translation.tr("AI & services"),   icon: "smart_toy",     file: "ServicesConfig.qml" },
             { id: "vnc", category: "Connected devices",   group: "connectivity",    order: 24, parentId: "network", name: Translation.tr("VNC"),        icon: "screen_share",   file: "VncConfig.qml" },
             { id: "cast", category: "Connected devices",  group: "connectivity",    order: 25, parentId: "network", name: Translation.tr("Cast"),       icon: "cast",           file: "CastConfig.qml" },
         ];
@@ -111,8 +111,13 @@ Singleton {
 
     // A page without a category is not an error: it belongs in System until
     // its own entry is updated. New-style rails must never crash on it.
+    // A category declares one primary entry point (Wi-Fi for Network &
+    // internet); the legacy landing page stays registered and deep-linkable
+    // via byId() but is not duplicated in the categories rail.
     function pagesInCategory(name) {
-        return root.pages.filter(page => (page.category ?? "System") === name);
+        const pages = root.pages.filter(page => (page.category ?? "System") === name);
+        const primary = pages.filter(page => page.primary === true);
+        return primary.length > 0 ? primary : pages;
     }
 
     function pagesInGroup(group) {

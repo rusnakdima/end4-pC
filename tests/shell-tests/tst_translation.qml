@@ -68,24 +68,31 @@ TestCase {
     }
 
     function test_the_english_translations_are_loaded() {
-        verify(waitForTranslations(1874));
-        compare(Object.keys(Translation.translations).length, 1874);
+        // 1884 shipped keys plus 68 settings titles added with the unified
+        // settings navigation; the hosted fixture symlinks en_US.json.
+        verify(waitForTranslations(1952));
+        compare(Object.keys(Translation.translations).length, 1952);
+        for (const title of ["Display & Appearance", "Account", "Control Center",
+                             "Config & Backups", "Sidebar quick toggles"]) {
+            verify(title in Translation.translations, "missing translation: " + title);
+            compare(Translation.tr(title), title);
+        }
     }
 
     function test_tr_returns_the_translation_of_an_existing_key() {
-        verify(waitForTranslations(1874));
+        verify(waitForTranslations(1952));
         verify("Unknown device" in Translation.translations);
         compare(Translation.tr("Unknown device"), Translation.translations["Unknown device"]);
         compare(Translation.tr("Unknown device"), "Unknown device");
     }
 
     function test_tr_returns_the_key_when_the_translation_is_missing() {
-        verify(waitForTranslations(1874));
+        verify(waitForTranslations(1952));
         compare(Translation.tr("No Such Key At All"), "No Such Key At All");
     }
 
     function test_tr_of_an_empty_string_is_empty() {
-        verify(waitForTranslations(1874));
+        verify(waitForTranslations(1952));
         compare(Translation.tr(""), "");
     }
 }

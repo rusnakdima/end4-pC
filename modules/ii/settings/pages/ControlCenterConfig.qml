@@ -9,16 +9,49 @@ ContentPage {
     id: page
     forceWidth: true
 
-    // Kept for the bar deep links; the toggles themselves live on the Quick,
-    // Tools and Bar pages so this pane only owns Control Center settings.
-    readonly property var barOptions: Config.options.bar
-    readonly property var usedWidgets: {
-        const layouts = barOptions.layouts ?? {};
-        return [...(layouts.leftLayout ?? []), ...(layouts.middleLayout ?? []), ...(layouts.rightLayout ?? [])];
-    }
-    function isUsed(id) { return page.usedWidgets.includes(id) }
-
+    // This pane owns only Control Center settings. The sidebar quick toggles
+    // live on Quick, Utility buttons on Tools and the bar layout on Bar.
     readonly property var actionToggleIds: ["network", "bluetooth", "easyEffects", "powerProfile", "idleInhibitor", "nightLight", "darkMode", "antiFlashbang", "cloudflareWarp", "mic", "musicRecognition", "notifications", "onScreenKeyboard", "gameMode", "screenSnip", "colorPicker"]
+
+    readonly property var actionToggleIcons: ({
+        network: "wifi",
+        bluetooth: "bluetooth",
+        easyEffects: "graphic_eq",
+        powerProfile: "speed",
+        idleInhibitor: "coffee",
+        nightLight: "bedtime",
+        darkMode: "dark_mode",
+        antiFlashbang: "brightness_7",
+        cloudflareWarp: "cloud",
+        mic: "mic",
+        musicRecognition: "music_note",
+        notifications: "notifications",
+        onScreenKeyboard: "keyboard",
+        gameMode: "sports_esports",
+        screenSnip: "screenshot_region",
+        colorPicker: "colorize"
+    })
+
+    readonly property var actionToggleLabels: ({
+        network: Translation.tr("Network"),
+        bluetooth: Translation.tr("Bluetooth"),
+        easyEffects: Translation.tr("Equalizer"),
+        powerProfile: Translation.tr("Performance profile"),
+        idleInhibitor: Translation.tr("Keep awake"),
+        nightLight: Translation.tr("Night light"),
+        darkMode: Translation.tr("Dark mode"),
+        antiFlashbang: Translation.tr("Flashbang protection"),
+        cloudflareWarp: Translation.tr("Cloudflare WARP"),
+        mic: Translation.tr("Microphone"),
+        musicRecognition: Translation.tr("Music recognition"),
+        notifications: Translation.tr("Notifications"),
+        onScreenKeyboard: Translation.tr("On-screen keyboard"),
+        gameMode: Translation.tr("Game mode"),
+        screenSnip: Translation.tr("Screen snip"),
+        colorPicker: Translation.tr("Color picker")
+    })
+
+    function actionToggleIcon(id) { return page.actionToggleIcons[id] ?? "tune" }
 
     function toggleActionToggle(id) {
         const current = Config.options.waffles.actionCenter.toggles ?? [];
@@ -39,25 +72,14 @@ ContentPage {
             Layout.fillWidth: true
             GroupedList {
                 Layout.fillWidth: true
-                ConfigSwitch {
-                    id: sidebarTogglesEnabled
-                    buttonIcon: "dashboard_customize"
-                    text: Translation.tr("Android-style quick toggles")
-                    checked: Config.options.sidebar.quickToggles.style === "android"
-                    onCheckedChanged: Config.options.sidebar.quickToggles.style = checked ? "android" : "default"
-                }
-                ConfigSpinBox {
-                    id: toggleColumns
-                    text: Translation.tr("Toggle columns")
-                    value: Config.options.sidebar.quickToggles.android.columns
-                    from: 2
-                    to: 8
-                    onValueChanged: Config.options.sidebar.quickToggles.android.columns = value
-                    ConfigBinding {
-                        target: toggleColumns
-                        property: "value"
-                        value: Config.options.sidebar.quickToggles.android.columns
-                    }
+                // The style and column controls now live in Quick's
+                // "Sidebar quick toggles" section. Link there instead of
+                // keeping a second copy of the same option bindings.
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonIcon: "tune"
+                    buttonText: Translation.tr("Sidebar quick toggles are configured in Quick settings")
+                    onClicked: GlobalStates.openSettingsAt("quick", "", Translation.tr("Sidebar quick toggles"), "")
                 }
             }
         }
@@ -79,8 +101,8 @@ ContentPage {
                         delegate: ConfigSwitch {
                             required property string modelData
                             property bool isEnabled: (Config.options.waffles.actionCenter.toggles ?? []).includes(modelData)
-                            buttonIcon: "bolt"
-                            text: modelData
+                            buttonIcon: page.actionToggleIcon(modelData)
+                            text: page.actionToggleLabels[modelData] ?? modelData
                             checked: isEnabled
                             onUserToggled: value => {
                                 isEnabled = value
