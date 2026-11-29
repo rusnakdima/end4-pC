@@ -97,9 +97,12 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: cardColumn.implicitHeight + root.cardPadding * 2
         radius: Appearance.rounding.normal
+        // Cards must stay opaque: colLayer1/colLayer2 are derived from
+        // contentTransparency and would let the desktop show through a
+        // settings card. The `*Base` variants are always fully opaque.
         color: headerArea.containsMouse
-            ? Appearance.colors.colLayer2Hover
-            : Appearance.colors.colLayer2
+            ? Appearance.colors.colLayer2Base
+            : Appearance.colors.colLayer1Base
         border.width: 1
         border.color: headerArea.containsMouse
             ? Appearance.colors.colOutlineVariant

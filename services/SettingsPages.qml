@@ -21,8 +21,13 @@ Singleton {
 
     // Sidebar sections, in the order macOS shows them. A group can hold a
     // top-level pane plus drill-down children (`parentId`).
+    // Group order is the nav order: each nav section owns one contiguous run
+    // (Account, Connectivity, Display & Appearance, Desktop & Dock, System,
+    // About). Keeping the runs contiguous lets the sidebar render one flat,
+    // predictable list without relying on per-page ordering hacks.
     readonly property var groups: [
         "profile",
+        "config-backups",
         "connectivity",
         "network",
         "sound",
@@ -31,13 +36,12 @@ Singleton {
         "displays",
         "menu-bar",
         "control-center",
+        "spotlight",
         "desktop",
         "advanced",
         "general",
         "system",
         "keyboard",
-        "spotlight",
-        "config-backups",
         "about"
     ]
 

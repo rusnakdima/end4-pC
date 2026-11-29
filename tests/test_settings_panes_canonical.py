@@ -41,7 +41,7 @@ def test_canonical_ownership():
         "DateTimeConfig.qml": {"Language", "Policies"},
         "PowerBatteryConfig.qml": {"Language", "Policies"},
         "MenuBarConfig.qml": {"Clock & date"},
-        "BarConfig.qml": {"Bar layout", "Utility buttons"},
+        "BarConfig.qml": {"Utility buttons"},
         "InterfaceConfig.qml": {"Color Schemes", "Transparency", "Fonts", "Color generation",
                                 "Dock", "Lock screen", "Overlay", "Region selector",
                                 "On-screen display", "Wallpaper selector"},
@@ -49,6 +49,7 @@ def test_canonical_ownership():
     for name, bad in forbidden.items():
         found = set(titles(name))
         assert not (found & bad), f"{name} still owns {sorted(found & bad)}"
+    assert "Bar layout" in titles("BarConfig.qml"), "BarConfig is the canonical owner of Bar layout"
     assert "Clock & date" in titles("DateTimeConfig.qml")
     assert "Sound effects" in titles("SoundConfig.qml")
     assert "User agent" in titles("NetworkConfig.qml")

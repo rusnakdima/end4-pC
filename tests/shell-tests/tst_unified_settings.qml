@@ -282,12 +282,12 @@ TestCase {
         section.destroy();
     }
 
-    function test_config_backups_is_in_the_system_nav_section() {
+    function test_config_backups_is_in_the_account_nav_section() {
         const sidebar = testCase.content.sidebarItem;
-        const system = sidebar.navSections.find(section => section.id === "system");
-        verify(system !== undefined, "the System nav section must exist");
-        verify(system.groups.indexOf("config-backups") !== -1,
-            "Config & Backups must be reachable from the System nav section");
+        const account = sidebar.navSections.find(section => section.id === "account");
+        verify(account !== undefined, "the Account nav section must exist");
+        verify(account.groups.indexOf("config-backups") !== -1,
+            "Config & Backups must be reachable from the Account nav section");
     }
 
     function test_about_system_updates_section_is_a_sibling_of_the_distro_card() {
@@ -397,5 +397,155 @@ TestCase {
         verify(flick.contentY > 0,
             "moving to the last search result must scroll the highlighted row into view");
         testCase.content.searchFieldItem.text = "";
+    }
+
+    // ---- Screenshot QA: rendering, relocation and navigation -------------
+
+    function collectItems(rootItem, predicate, out) {
+        const found = out ?? [];
+        if (!rootItem) return found;
+        for (const child of (rootItem.children ?? [])) {
+            if (predicate(child)) found.push(child);
+            collectItems(child, predicate, out === undefined ? found : out);
+        }
+        return found;
+    }
+
+    function sectionsOf(page) {
+        return collectItems(page.contentColumnItem,
+            item => item.sectionId !== undefined && typeof item.sectionId === "string");
+    }
+
+    function sectionNamed(page, title) {
+        const found = sectionsOf(page).filter(section => section.title === title);
+        return found.length > 0 ? found[0] : null;
+    }
+
+    function verifySectionGeometry(section, label) {
+        verify(section !== null, label + " section must exist");
+        verify(section.height >= 48, label + " must reserve its header height, got " + section.height);
+        verify(!section.contentWrapperItem.clip, label + " expanded content must not be clipped");
+        verify(section.contentWrapperItem.height >= section.sectionContentItem.implicitHeight - 2,
+            label + " wrapper must track its content: wrapper=" + section.contentWrapperItem.height
+            + " content=" + section.sectionContentItem.implicitHeight);
+    }
+
+    function test_control_center_sections_do_not_overlap() {
+        testCase.content.openPage("control-center");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        const sections = sectionsOf(page).sort((a, b) => a.y - b.y);
+        const names = sections.map(section => section.title);
+        compare(names.length, 2, "Control Center must own exactly two sections: " + names);
+        verify(names.indexOf("Control Center") !== -1, "Control Center section is missing: " + names);
+        verify(names.indexOf("Action Center toggles") !== -1,
+            "Action Center toggles must stay on Control Center: " + names);
+        for (const section of sections) verifySectionGeometry(section, section.title);
+        for (let i = 1; i < sections.length; i++) {
+            const prior = sections[i - 1];
+            const current = sections[i];
+            const gap = current.y - (prior.y + prior.height);
+            verify(gap >= -2, "sections must not overlap: " + prior.title + "/" + current.title
+                + " gap=" + gap + " priorY=" + prior.y + " priorH=" + prior.height
+                + " currentY=" + current.y);
+        }
+    }
+
+    function test_repeated_toggle_rows_reserve_their_height() {
+        testCase.content.openPage("control-center");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        const section = sectionNamed(page, "Action Center toggles");
+        verifySectionGeometry(section, "Action Center toggles");
+        const lists = collectItems(section, item => item.items !== undefined && item.implicitHeight > 0);
+        verify(lists.length > 0, "Action Center must expose a GroupedList");
+        verify(lists[0].implicitHeight >= 16 * 30,
+            "16 repeated toggles must reserve their rows: " + lists[0].implicitHeight);
+    }
+
+    function test_config_backups_rows_are_not_clipped() {
+        testCase.content.openPage("config-backups");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        const section = sectionNamed(page, "Backups");
+        verifySectionGeometry(section, "Backups");
+        const lists = collectItems(section, item => item.items !== undefined && item.implicitHeight > 0);
+        verify(lists.length > 0, "Backups must expose a GroupedList for its rows");
+        for (const list of lists) {
+            verify(list.height >= list.implicitHeight - 2,
+                "backup rows must not be clipped: height=" + list.height
+                + " implicit=" + list.implicitHeight);
+        }
+    }
+
+    function test_wifi_available_networks_has_a_visible_empty_state() {
+        testCase.content.openPage("wifi");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        const section = page.availableSectionItem;
+        verifySectionGeometry(section, "Available networks");
+        const empty = page.emptyStateItem;
+        verify(empty !== undefined && empty !== null, "Wi-Fi must expose its empty-state label");
+        if (Network.friendlyWifiNetworks.length === 0) {
+            tryVerify(() => empty.height >= 48, 1000);
+            verify(empty.visible, "the Wi-Fi empty-state message must be visible");
+            verify(empty.text.length > 0, "the Wi-Fi empty-state message must be readable");
+        }
+    }
+
+    function test_notifications_dnd_has_a_valid_icon_and_full_height() {
+        testCase.content.openPage("notifications");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        const section = sectionNamed(page, "Do Not Disturb");
+        verifySectionGeometry(section, "Do Not Disturb");
+        compare(section.icon, "notifications_off", "DND must use a valid Material symbol");
+        const icons = collectItems(section,
+            item => item.text === "notifications_off" && item.iconSize !== undefined);
+        verify(icons.length > 0, "the DND section must paint its header icon");
+        verify(icons[0].visible, "the DND header icon must be visible");
+        verify(icons[0].iconSize >= 16, "the DND header icon must be legible");
+        const invalid = collectItems(page.contentColumnItem,
+            item => item.iconSize !== undefined && item.text === "notifications_none");
+        compare(invalid.length, 0, "notifications_none is not a valid Material symbol");
+    }
+
+    function test_nav_sections_have_the_predictable_order() {
+        const sidebar = testCase.content.sidebarItem;
+        const ids = sidebar.navSections.map(section => section.id);
+        compare(JSON.stringify(ids),
+            JSON.stringify(["account", "connectivity", "appearance", "desktop", "system", "about"]),
+            "nav sections must follow the agreed order: " + ids);
+        const appearance = sidebar.navSections.find(section => section.id === "appearance");
+        verify(appearance.title === "Display & Appearance",
+            "the third nav section must be Display & Appearance");
+        // The Bar page is registered in the `menu-bar` group, so its nav row
+        // lands under Display & Appearance together with Menu Bar itself.
+        for (const group of ["menu-bar", "control-center", "spotlight"]) {
+            verify(appearance.groups.indexOf(group) !== -1,
+                group + " must be grouped under Display & Appearance");
+        }
+    }
+
+    function test_profile_layout_keeps_identity_and_presets() {
+        testCase.content.openPage("profile");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const page = testCase.content.contentLoader.item;
+        const titles = collectItems(page.contentColumnItem,
+            item => typeof item.title === "string" && item.title.length > 0).map(item => item.title);
+        verify(titles.indexOf("Presets") !== -1, "Presets must stay on the Profile page: " + titles);
+        verify(titles.indexOf("Identity") !== -1,
+            "Identity must stay in the Avatar section or its own section: " + titles);
+        // Distro/Uptime are legitimate options of the "Description text"
+        // selector; they must never be promoted to standalone buttons.
+        const labelled = item => {
+            for (let parent = item.parent; parent; parent = parent.parent) {
+                if (parent.text === "Description text" || parent.title === "Description text") return true;
+            }
+            return false;
+        };
+        const stray = collectItems(page.contentColumnItem, item =>
+            (item.buttonText === "Distro" || item.buttonText === "Uptime") && !labelled(item));
+        compare(stray.length, 0, "Profile must not render stray Distro/Uptime buttons");
     }
 }

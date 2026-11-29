@@ -30,14 +30,20 @@ ContentPage {
                     buttonIcon: "backup"
                     onClicked: ConfigBackups.exportBackup("manual")
                 }
-                Repeater {
-                    model: ConfigBackups.listBackups()
-                    delegate: RippleButton {
-                        required property string modelData
-                        Layout.fillWidth: true
-                        buttonText: modelData.split("/").pop()
-                        buttonIcon: "restore"
-                        onClicked: ConfigBackups.importBackup(modelData, true)
+                // A bare Repeater has no measurable height inside GroupedList;
+                // the wrapper keeps every backup row inside its own row.
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Repeater {
+                        model: ConfigBackups.listBackups()
+                        delegate: RippleButton {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            buttonText: modelData.split("/").pop()
+                            buttonIcon: "restore"
+                            onClicked: ConfigBackups.importBackup(modelData, true)
+                        }
                     }
                 }
             }
