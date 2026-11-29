@@ -45,28 +45,41 @@ if __name__ == '__main__':
 
 
 def test_duplicate_titles_are_qualified():
-    import re
-    from pathlib import Path
-    pages = Path("modules/ii/settings/pages")
     owners = {}
-    missing_icon = []
-    for path in sorted(pages.glob("*.qml")):
-        text = path.read_text()
-        for line in text.splitlines():
-            if re.search(r"ContentSection\s*\{", line):
-                start = text.index(line)
-                chunk = text[start:start + 500]
-                title = re.search(r"title:\s*(?:Translation\.tr\()?\"([^\"]+)\"", chunk)
-                icon = re.search(r"icon:\s*(?:Translation\.tr\()?\"([^\"]+)\"", chunk)
-                if title:
-                    owners.setdefault(title.group(1), []).append(path.name)
-                if not icon:
-                    missing_icon.append(path.name)
-    assert not missing_icon, "ContentSection blocks without icon: " + str(missing_icon)
+    missing = []
+    for path in Path("modules/ii/settings/pages").glob("*.qml"):
+        lines = path.read_text().splitlines(keepends=True)
+        i = 0
+        while i < len(lines):
+            if re.search(r"\bContentSection\s*\{", lines[i]):
+                depth = 0
+                j = i
+                while j < len(lines):
+                    depth += lines[j].count("{") - lines[j].count("}")
+                    if depth == 0:
+                        break
+                    j += 1
+                block = "".join(lines[i:j + 1])
+                match = re.search(r'title:\s*(?:Translation\.tr\()?"([^"]+)"', block)
+                if match:
+                    name = match.group(1)
+                    files = owners.setdefault(name, [])
+                    if path.name not in files:
+                        files.append(path.name)
+                    if not re.search(r'\bicon:\s*', block):
+                        missing.append((path.name, name))
+                i = j + 1
+            else:
+                i += 1
+    assert not missing, "missing icons: " + str(missing)
     qualifiers = ("hyprland", "niri", "cast", "vnc", "badge", "remote")
     ambiguous = {
-        title: files for title, files in owners.items()
-        if len(files) > 1 and not any(q in title.lower() for q in qualifiers)
+        name: files for name, files in owners.items()
+        if len(files) > 1 and not any(q in name.lower() for q in qualifiers)
     }
     assert not ambiguous, "ambiguous duplicate titles: " + str(ambiguous)
     print("QUALIFIED_DUPLICATES_OK")
+
+
+if __name__ == "__main__":
+    test_duplicate_titles_are_qualified()
