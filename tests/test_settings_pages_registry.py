@@ -81,6 +81,19 @@ class SettingsPagesRegistryTest(unittest.TestCase):
         self.assertIn("function pagesInGroup(group)", self.source)
         self.assertIn("function childrenOf(id)", self.source)
 
+    def test_wifi_is_the_primary_network_page(self):
+        # The categories rail shows one page per category; Wi-Fi is the
+        # entry point even though the legacy `network` landing page shares
+        # the same category. Deep links to `network` must stay stable.
+        by_id = {}
+        for line in self.page_lines():
+            page_id = line.split('id: "')[1].split('"')[0]
+            by_id[page_id] = line
+        self.assertIn("primary: true", by_id["wifi"])
+        self.assertNotIn("primary: true", by_id["network"])
+        self.assertIn('?? "System"', self.source)
+        self.assertIn("page.primary === true", self.source)
+
     def test_moved_options_live_in_exactly_one_page(self):
         moved = (
             "Config.options.audio.protection",

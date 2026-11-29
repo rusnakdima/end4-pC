@@ -187,8 +187,10 @@ def test_relocated_pages_declare_local_helpers():
     assert 'function setSidebarToggleEnabled(' in quick
     assert 'function moveSidebarToggle(' in quick
     control = (PAGES / 'ControlCenterConfig.qml').read_text()
-    assert 'function isUsed(' in control
-    assert 'readonly property var barOptions: Config.options.bar' in control
+    # Control Center owns only its own settings; the bar helper declarations
+    # were unused there and must not survive the relocation.
+    for dead in ('barOptions', 'usedWidgets', 'function isUsed('):
+        assert dead not in control, 'Control Center still declares ' + dead
     tools = (PAGES / 'ToolsConfig.qml').read_text()
     assert 'function isUsed(' in tools
     assert 'readonly property var barOptions: Config.options.bar' in tools
@@ -201,7 +203,9 @@ def test_bar_deeplinks_route_to_relocated_panes():
     fn = bar[bar.index('function openWidgetSettings'):]
     fn = fn[:fn.index('\n    }')]
     assert 'GlobalStates.openSettingsAt("quick"' in fn
-    assert 'GlobalStates.openSettingsAt("control-center"' in fn
+    # Utility buttons were relocated to Tools, not Control Center.
+    assert 'GlobalStates.openSettingsAt("tools"' in fn
+    assert 'GlobalStates.openSettingsAt("control-center"' not in fn
 
 
 # ---------------------------------------------------------------------------
@@ -331,7 +335,7 @@ def test_quick_control_prefixes_resolve_to_registered_pages():
     legacy_prefixes = {'hyprland'}
     unresolved = sorted(prefixes - page_ids - legacy_prefixes)
     assert not unresolved, 'unregistered catalog prefixes: ' + str(unresolved)
-    relocated = {'tools', 'control-center', 'date-time', 'power-battery',
+    relocated = {'tools', 'date-time', 'power-battery',
                  'sound', 'privacy-security'}
     assert relocated <= prefixes, 'missing relocated prefixes: ' + str(sorted(relocated - prefixes))
 
@@ -349,11 +353,20 @@ def test_no_stale_relocated_quick_control_keys():
         'bar:Screen snip', 'bar:Color picker', 'bar:Keyboard toggle',
         'bar:Mic toggle', 'bar:Dark/Light toggle', 'bar:Performance Profile',
         'bar:Record Screen', 'bar:Speech to Text', 'bar:Wallpapers Toggle',
+        'control-center:Screen snip', 'control-center:Color picker',
+        'control-center:Keyboard toggle', 'control-center:Mic toggle',
+        'control-center:Dark/Light toggle', 'control-center:Performance Profile',
+        'control-center:Record Screen', 'control-center:Speech to Text',
+        'control-center:Wallpapers Toggle',
     ):
         assert stale not in keys, 'stale quick-control key: ' + stale
     for fresh in (
         'tools:Region selector (screen snipping/Google Lens)/Windows',
-        'control-center:Screen snip', 'date-time:Format',
+        'tools:Screen snip', 'tools:Color picker', 'tools:Keyboard toggle',
+        'tools:Mic toggle', 'tools:Dark/Light toggle',
+        'tools:Performance Profile', 'tools:Record Screen',
+        'tools:Speech to Text', 'tools:Wallpapers Toggle',
+        'date-time:Format',
         'power-battery:Automatic suspend', 'sound:Earbang protection',
         'privacy-security:Hide clipboard images copied from sussy sources',
     ):
@@ -361,6 +374,98 @@ def test_no_stale_relocated_quick_control_keys():
     # The two update keys renamed in the previous audit stay on About.
     assert '"about:System updates (Arch only)/Enable update checks"' in quick
     assert '"about:System updates (Arch only)/Check interval (mins)"' in quick
+
+
+def test_dashboard_utility_cards_use_tools_keys():
+    """Utility buttons moved to Tools; both catalogs must agree on the key."""
+    quick = (ROOT / 'services/SettingsQuickControls.qml').read_text()
+    catalog = (ROOT / 'modules/ii/settings/DashboardSettingsCatalog.qml').read_text()
+    quick_keys = {prefix + ':' + label for prefix, label in catalog_keys(quick)}
+    labels = (
+        'Screen snip', 'Color picker', 'Keyboard toggle', 'Mic toggle',
+        'Dark/Light toggle', 'Performance Profile', 'Record Screen',
+        'Speech to Text', 'Wallpapers Toggle',
+    )
+    for label in labels:
+        fresh = 'tools:' + label
+        assert fresh in quick_keys, 'missing quick-control key: ' + fresh
+        assert '"%s"' % fresh in catalog, 'missing dashboard card key: ' + fresh
+        assert '"bar:%s"' % label not in catalog
+        assert '"control-center:%s"' % label not in catalog
+
+
+def test_bar_layout_section_binds_real_config():
+    bar = (PAGES / 'BarConfig.qml').read_text()
+    assert 'layouts.current' not in bar, 'bar.layouts.current does not exist'
+    assert 'layouts.available' not in bar, 'bar.layouts.available does not exist'
+    sections = [b for b in section_blocks('BarConfig.qml') if 'Bar layout' in b]
+    assert len(sections) == 1, sections
+    section = sections[0]
+    for lane in ('leftLayout', 'middleLayout', 'rightLayout'):
+        assert 'barOptions.layouts.' + lane in bar, 'bar layout never writes ' + lane
+    assert 'function currentBarLayoutPreset()' in bar
+    assert 'function applyBarLayoutPreset(' in bar
+    assert 'currentBarLayoutPreset()' in section
+    assert 'applyBarLayoutPreset(newValue)' in section
+
+
+def test_toggle_rows_use_specific_valid_icons():
+    valid = {
+        line.strip() for line in
+        (ROOT / 'tests/material-symbols-rounded.txt').read_text().splitlines()
+        if line.strip()
+    }
+    registry = (ROOT / 'services/SettingsPages.qml').read_text()
+    services = next(line for line in registry.splitlines() if 'id: "services"' in line)
+    match = re.search(r'icon: "([^"]+)"', services)
+    assert match and match.group(1) != 'settings', 'AI & services needs a specific icon'
+    assert match.group(1) in valid, match.group(1)
+
+    cases = {
+        'ControlCenterConfig.qml': ('actionToggleIcon', (
+            'wifi', 'bluetooth', 'graphic_eq', 'speed', 'coffee', 'bedtime',
+            'dark_mode', 'brightness_7', 'cloud', 'mic', 'music_note',
+            'notifications', 'keyboard', 'sports_esports',
+            'screenshot_region', 'colorize',
+        )),
+        'QuickConfig.qml': ('sidebarToggleIcon', (
+            'wifi', 'bluetooth', 'coffee', 'mic', 'volume_up', 'bedtime',
+            'play_pause', 'android',
+        )),
+    }
+    for name, (helper, icons) in cases.items():
+        text = (PAGES / name).read_text()
+        assert 'buttonIcon: "bolt"' not in text, name + ' still uses a generic icon'
+        assert 'text: modelData' not in text, name + ' still shows raw toggle IDs'
+        assert 'function ' + helper + '(' in text, name + ' needs an icon mapping'
+        for icon in icons:
+            assert icon in valid, name + ' uses unvalidated icon ' + icon
+            assert '"%s"' % icon in text, name + ' does not map to ' + icon
+
+
+def test_new_settings_titles_have_translation_keys():
+    import json
+    translations = json.loads((ROOT / 'translations/en_US.json').read_text())
+    sources = [
+        ROOT / 'services/SettingsPages.qml',
+        ROOT / 'services/SettingsQuickControls.qml',
+        ROOT / 'modules/ii/settings/SettingsSidebarPane.qml',
+        ROOT / 'modules/ii/settings/DashboardSettingsCatalog.qml',
+        PAGES / 'ControlCenterConfig.qml',
+        PAGES / 'QuickConfig.qml',
+        PAGES / 'ToolsConfig.qml',
+        PAGES / 'BarConfig.qml',
+        PAGES / 'ConfigBackupsConfig.qml',
+        PAGES / 'About.qml',
+    ]
+    required = set()
+    for source in sources:
+        for match in re.finditer(
+            r'(?:Translation\.tr|QT_TR_NOOP)\(\s*"([^"]+)"', source.read_text()
+        ):
+            required.add(match.group(1))
+    missing = sorted(title for title in required if title not in translations)
+    assert not missing, 'missing en_US translation keys: ' + str(missing)
 
 
 # ---------------------------------------------------------------------------
@@ -493,6 +598,14 @@ def test_control_center_sections_are_relocated_by_type():
     assert 'Sidebar quick toggles' in page_titles('QuickConfig.qml')
     assert 'Utility buttons' in page_titles('ToolsConfig.qml')
     assert 'Bar layout' not in page_titles('ControlCenterConfig.qml')
+    # A title-only check is not enough: the option bindings themselves must
+    # have exactly one owner. Control Center must not retain the sidebar
+    # quick-toggle controls it used to host.
+    control = (PAGES / 'ControlCenterConfig.qml').read_text()
+    quick = (PAGES / 'QuickConfig.qml').read_text()
+    assert 'Config.options.sidebar.quickToggles' not in control
+    assert 'Config.options.sidebar.quickToggles.style' in quick
+    assert 'Config.options.sidebar.quickToggles.android.columns' in quick
 
 
 def test_relocated_sections_have_a_single_owner():
@@ -592,6 +705,10 @@ ALL_TESTS = [
     test_fit_loaded_page_runs_synchronously,
     test_quick_control_prefixes_resolve_to_registered_pages,
     test_no_stale_relocated_quick_control_keys,
+    test_dashboard_utility_cards_use_tools_keys,
+    test_bar_layout_section_binds_real_config,
+    test_toggle_rows_use_specific_valid_icons,
+    test_new_settings_titles_have_translation_keys,
     test_ripple_button_paints_button_icon,
     test_settings_buttons_use_button_icon_instead_of_icon_name,
     test_narrow_loader_ignores_overlay_sidebar_width,

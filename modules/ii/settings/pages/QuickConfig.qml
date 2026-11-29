@@ -32,6 +32,30 @@ ContentPage {
     // Sidebar quick toggles were relocated out of ControlCenterConfig.
     readonly property var sidebarToggleTypes: ["network", "bluetooth", "idleInhibitor", "mic", "audio", "nightLight", "liveWallpaper", "waydroid"]
 
+    readonly property var sidebarToggleIcons: ({
+        network: "wifi",
+        bluetooth: "bluetooth",
+        idleInhibitor: "coffee",
+        mic: "mic",
+        audio: "volume_up",
+        nightLight: "bedtime",
+        liveWallpaper: "play_pause",
+        waydroid: "android"
+    })
+
+    readonly property var sidebarToggleLabels: ({
+        network: Translation.tr("Network"),
+        bluetooth: Translation.tr("Bluetooth"),
+        idleInhibitor: Translation.tr("Keep awake"),
+        mic: Translation.tr("Microphone"),
+        audio: Translation.tr("Audio"),
+        nightLight: Translation.tr("Night light"),
+        liveWallpaper: Translation.tr("Live wallpaper"),
+        waydroid: Translation.tr("Waydroid")
+    })
+
+    function sidebarToggleIcon(type) { return page.sidebarToggleIcons[type] ?? "tune" }
+
     function setSidebarToggleEnabled(type, enabled) {
         const toggles = Config.options.sidebar.quickToggles.android.toggles ?? [];
         const next = [];
@@ -775,6 +799,28 @@ ContentPage {
 
             GroupedList {
                 Layout.fillWidth: true
+                // Relocated from Control Center: these two controls own the
+                // sidebar quick-toggle style and its column count.
+                ConfigSwitch {
+                    id: sidebarTogglesEnabled
+                    buttonIcon: "dashboard_customize"
+                    text: Translation.tr("Android-style quick toggles")
+                    checked: Config.options.sidebar.quickToggles.style === "android"
+                    onCheckedChanged: Config.options.sidebar.quickToggles.style = checked ? "android" : "default"
+                }
+                ConfigSpinBox {
+                    id: toggleColumns
+                    text: Translation.tr("Toggle columns")
+                    value: Config.options.sidebar.quickToggles.android.columns
+                    from: 2
+                    to: 8
+                    onValueChanged: Config.options.sidebar.quickToggles.android.columns = value
+                    ConfigBinding {
+                        target: toggleColumns
+                        property: "value"
+                        value: Config.options.sidebar.quickToggles.android.columns
+                    }
+                }
                 // The wrapper lets GroupedList measure the whole list as one
                 // row; a bare Repeater would leave its delegates at (0,0).
                 ColumnLayout {
@@ -786,8 +832,8 @@ ContentPage {
                             required property string modelData
                             ConfigSwitch {
                                 property bool isEnabled: page.sidebarToggleEnabled(modelData)
-                                buttonIcon: "bolt"
-                                text: modelData
+                                buttonIcon: page.sidebarToggleIcon(modelData)
+                                text: page.sidebarToggleLabels[modelData] ?? modelData
                                 checked: isEnabled
                                 onUserToggled: value => {
                                     isEnabled = value

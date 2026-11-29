@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import qs
+import qs.services
 import qs.modules.common
 
 /**
@@ -89,6 +90,17 @@ TestCase {
         verify(testCase.content.contentLoader.item !== null, "Wi-Fi page did not load");
         compare(testCase.content.selectedPageId, "wifi");
         compare(GlobalStates.currentPageInstance, testCase.content.contentLoader.item);
+    }
+
+    function test_pages_in_category_prefer_the_primary_page() {
+        const ids = SettingsPages.pagesInCategory("Network & internet").map(page => page.id);
+        compare(ids.join(","), "wifi",
+            "the network category must open Wi-Fi, not the legacy landing page");
+        // Stable IDs and deep links stay valid even though `network` is no
+        // longer listed in the category rail.
+        testCase.content.goToTarget({ page: "network" });
+        compare(testCase.content.selectedPageId, "network");
+        compare(testCase.content.selectedCategory, "Network & internet");
     }
 
     function test_narrow_layout_shows_back_and_breadcrumb() {

@@ -310,13 +310,21 @@ TestCase {
     }
 
     function test_relocated_pages_own_their_helpers() {
-        for (const id of ["quick", "control-center"]) {
-            testCase.content.openPage(id);
-            tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
-            const page = testCase.content.contentLoader.item;
-            verify(typeof page.isUsed === "function", id + " must define a local isUsed()");
-            verify(page.barOptions !== undefined, id + " must expose local barOptions");
-        }
+        testCase.content.openPage("quick");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const quick = testCase.content.contentLoader.item;
+        verify(typeof quick.isUsed === "function", "quick must define a local isUsed()");
+        verify(quick.barOptions !== undefined, "quick must expose local barOptions");
+
+        testCase.content.openPage("control-center");
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        const controlCenter = testCase.content.contentLoader.item;
+        verify(typeof controlCenter.actionToggleIcon === "function",
+            "Control Center must own its action-toggle icon mapping");
+        verify(controlCenter.barOptions === undefined,
+            "Control Center must not keep the unused bar helper declarations");
+        verify(typeof controlCenter.isUsed !== "function",
+            "Control Center must not keep the unused isUsed helper");
         testCase.content.openPage("network");
         tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
         verify(testCase.content.contentLoader.item.networkOptions !== undefined,
