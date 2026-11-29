@@ -76,7 +76,7 @@ ContentPage {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Open preset gallery")
                     buttonIcon: "open_in_new"
-                    onClicked: Quickshell.execDetached(["xdg-open", "https://github.com/end4-pCpresets"])
+                    onClicked: Quickshell.execDetached(["xdg-open", "https://github.com/pctrade/end4-pCpresets"])
                 }
                 RippleButton {
                     Layout.fillWidth: true

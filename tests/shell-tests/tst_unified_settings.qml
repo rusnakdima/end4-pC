@@ -404,6 +404,26 @@ TestCase {
         wait(50);
         verify(flick.contentY > 0,
             "moving to the last search result must scroll the highlighted row into view");
+        // contentY > 0 alone is not enough: a flat row stride can scroll while
+        // still clipping the highlighted delegate. Locate the real delegate by
+        // its objectName and require its full height to be inside the viewport.
+        const highlighted = sidebar.highlightedPageId;
+        const rows = collectItems(sidebar, item => item.objectName === "settingsNavRow-" + highlighted
+            || item.objectName === "settingsNavChild-" + highlighted);
+        compare(rows.length, 1, "exactly one delegate must be highlighted (" + highlighted + ")");
+        // The positioner Columns do not assign real y coordinates in this
+        // harness (see navContentHeight), so the nav's measured content-space
+        // geometry is the authoritative position of the highlighted delegate.
+        const geom = sidebar.navRowGeometry(highlighted);
+        verify(geom !== null && geom !== undefined,
+            "the highlighted delegate must have measured geometry: " + highlighted);
+        const top = geom.y;
+        const bottom = top + geom.height;
+        verify(top >= flick.contentY - 1 && bottom <= flick.contentY + flick.height + 1,
+            "the highlighted row must be fully inside the nav viewport: id=" + highlighted
+            + " top=" + top + " bottom=" + bottom + " contentY=" + flick.contentY
+            + " viewHeight=" + flick.height + " contentHeight=" + flick.contentHeight
+            + " rowHeight=" + geom.height);
         testCase.content.searchFieldItem.text = "";
     }
 

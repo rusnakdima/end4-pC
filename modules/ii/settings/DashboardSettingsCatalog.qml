@@ -727,30 +727,30 @@ QtObject {
         {
             page: Translation.tr("General"), title: Translation.tr("Time"), icon: "nest_clock_farsight_analog", cards: [
                 { type: "timepreview", key: "general:Time preview", title: Translation.tr("Preview"), icon: "schedule", kw: "clock time preview" },
-                { type: "toggle", key: "general:Second precision", title: Translation.tr("Second precision"), icon: "pace" },
-                { type: "toggle", key: "general:Show date", title: Translation.tr("Show date"), icon: "date_range" },
-                { type: "select", w: 4, key: "general:Format", title: Translation.tr("Time format"), icon: "schedule", kw: "clock 24h 12h" }
+                { type: "toggle", key: "date-time:Second precision", title: Translation.tr("Second precision"), icon: "pace" },
+                { type: "toggle", key: "date-time:Show date", title: Translation.tr("Show date"), icon: "date_range" },
+                { type: "select", w: 4, key: "date-time:Format", title: Translation.tr("Time format"), icon: "schedule", kw: "clock 24h 12h" }
             ]
         },
         {
             page: Translation.tr("General"), title: Translation.tr("Power"), icon: "battery_android_full", cards: [
-                { type: "spin", key: "general:Low warning", title: Translation.tr("Low warning"), icon: "warning" },
-                { type: "spin", key: "general:Critical warning", title: Translation.tr("Critical warning"), icon: "dangerous" },
-                { type: "spin", key: "general:Full warning", title: Translation.tr("Full warning"), icon: "charger" },
-                { type: "toggle", key: "general:Automatic suspend", title: Translation.tr("Automatic suspend"), icon: "pause" }
+                { type: "spin", key: "power-battery:Low warning", title: Translation.tr("Low warning"), icon: "warning" },
+                { type: "spin", key: "power-battery:Critical warning", title: Translation.tr("Critical warning"), icon: "dangerous" },
+                { type: "spin", key: "power-battery:Full warning", title: Translation.tr("Full warning"), icon: "charger" },
+                { type: "toggle", key: "power-battery:Automatic suspend", title: Translation.tr("Automatic suspend"), icon: "pause" }
             ]
         },
         {
             page: Translation.tr("General"), title: Translation.tr("Audio"), icon: "volume_up", cards: [
-                { type: "toggle", key: "general:Earbang protection", title: Translation.tr("Earbang protection"), icon: "hearing" },
-                { type: "spin", key: "general:Max allowed increase", title: Translation.tr("Max allowed increase"), icon: "arrow_warm_up" },
-                { type: "spin", key: "general:Volume limit", title: Translation.tr("Volume limit"), icon: "vertical_align_top" }
+                { type: "toggle", key: "sound:Earbang protection", title: Translation.tr("Earbang protection"), icon: "hearing" },
+                { type: "spin", key: "sound:Max allowed increase", title: Translation.tr("Max allowed increase"), icon: "arrow_warm_up" },
+                { type: "spin", key: "sound:Volume limit", title: Translation.tr("Volume limit"), icon: "vertical_align_top" }
             ]
         },
         {
             page: Translation.tr("General"), title: Translation.tr("Sounds"), icon: "notification_sound", ordered: true, cards: [
-                { type: "toggle", key: "general:Sounds/Battery", title: Translation.tr("Battery sounds"), icon: "battery_android_full" },
-                { type: "toggle", key: "general:Sounds/Pomodoro", title: Translation.tr("Pomodoro sounds"), icon: "av_timer" },
+                { type: "toggle", key: "sound:Sounds/Battery", title: Translation.tr("Battery sounds"), icon: "battery_android_full" },
+                { type: "toggle", key: "sound:Sounds/Pomodoro", title: Translation.tr("Pomodoro sounds"), icon: "av_timer" },
                 { type: "toggle", when: "football", key: "interface:Football/Alerts", title: Translation.tr("Football live alerts"), icon: "notifications_active", kw: "football soccer goal corner live sound notification" },
                 { type: "select", when: "football", w: 2, key: "interface:Football/Scope", title: Translation.tr("Football alerts for"), icon: "filter_alt" },
                 { type: "toggle", when: "football", key: "interface:Football/Goal sound", title: Translation.tr("Goal sound"), icon: "campaign" },
@@ -768,8 +768,8 @@ QtObject {
         },
         {
             page: Translation.tr("General"), title: Translation.tr("Policies"), icon: "work_alert", cards: [
-                { type: "toggle", key: "general:Hide clipboard images copied from sussy sources", title: Translation.tr("Hide clipboard images"), icon: "assignment" },
-                { type: "toggle", key: "general:Hide sussy/anime wallpapers", title: Translation.tr("Hide sussy wallpapers"), icon: "wallpaper" }
+                { type: "toggle", key: "privacy-security:Hide clipboard images copied from sussy sources", title: Translation.tr("Hide clipboard images"), icon: "assignment" },
+                { type: "toggle", key: "privacy-security:Hide sussy/anime wallpapers", title: Translation.tr("Hide sussy wallpapers"), icon: "wallpaper" }
             ]
         },
         {
@@ -946,8 +946,8 @@ QtObject {
         },
         {
             page: Translation.tr("Services"), title: Translation.tr("System updates (Arch)"), icon: "deployed_code_update", cards: [
-                { type: "toggle", key: "services:Enable update checks", title: Translation.tr("Update checks"), icon: "update" },
-                { type: "spin", key: "services:Check interval (mins)", title: Translation.tr("Check interval (min)"), icon: "av_timer" }
+                { type: "toggle", key: "about:System updates (Arch only)/Enable update checks", title: Translation.tr("Update checks"), icon: "update" },
+                { type: "spin", key: "about:System updates (Arch only)/Check interval (mins)", title: Translation.tr("Check interval (min)"), icon: "av_timer" }
             ]
         },
         {

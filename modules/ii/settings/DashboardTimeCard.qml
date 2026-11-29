@@ -12,12 +12,12 @@ DashboardCard {
     property string icon: "schedule"
     property var tileShape: MaterialShape.Shape.Sunny
 
-    readonly property var formatControl: SettingsQuickControls.controls["general:Format"]
-    readonly property var secondsControl: SettingsQuickControls.controls["general:Second precision"]
-    readonly property var dateControl: SettingsQuickControls.controls["general:Show date"]
-    readonly property string currentFormat: String(formatControl.get() ?? "")
-    readonly property bool showSeconds: !!secondsControl.get()
-    readonly property bool showDate: !!dateControl.get()
+    readonly property var formatControl: SettingsQuickControls.controls["date-time:Format"] ?? null
+    readonly property var secondsControl: SettingsQuickControls.controls["date-time:Second precision"] ?? null
+    readonly property var dateControl: SettingsQuickControls.controls["date-time:Show date"] ?? null
+    readonly property string currentFormat: String(formatControl?.get() ?? "")
+    readonly property bool showSeconds: !!secondsControl?.get()
+    readonly property bool showDate: !!dateControl?.get()
 
     tint: Appearance.colors.colPrimaryContainer
 
