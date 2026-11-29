@@ -480,11 +480,11 @@ def _path_executables() -> list[str]:
 
 def _complete_commands(token: str) -> list[dict]:
     low = token.lower()
-    return [
-        {"text": name, "display": name, "kind": "command"}
-        for name in _path_executables()
-        if name != token and name.lower().startswith(low)
-    ]
+    matches = [name for name in _path_executables() if name.lower().startswith(low)]
+    # Shortest (often exact) names rank first: "nvi" should offer "nvim"
+    # before the much longer nvidia-* binaries that also share the prefix.
+    matches.sort(key=lambda name: (len(name), name.lower()))
+    return [{"text": name, "display": name, "kind": "command"} for name in matches]
 
 
 def _complete_paths(token: str) -> list[dict]:

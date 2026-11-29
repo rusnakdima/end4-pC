@@ -141,4 +141,31 @@ TestCase {
         LauncherSearch.setCompletions([]);
         LauncherSearch.query = "";
     }
+
+    // End-to-end: the real Process runs the real helper; no injected fixtures.
+    function test_real_process_completes_shortest_command_first() {
+        LauncherSearch.query = "pyth";
+        tryVerify(() => LauncherSearch.completions.length > 0, 3000);
+        compare(LauncherSearch.completions[0].text, "python");
+        compare(LauncherSearch.completions[0].start, 0);
+        compare(LauncherSearch.acceptCompletion(), "python");
+        LauncherSearch.query = "";
+    }
+
+    function test_real_process_completes_path_token() {
+        LauncherSearch.query = "~/Do";
+        tryVerify(() => LauncherSearch.completions.length > 0, 3000);
+        compare(LauncherSearch.completions[0].text, "~/Documents/");
+        compare(LauncherSearch.acceptCompletion(), "~/Documents/");
+        LauncherSearch.query = "";
+    }
+
+    function test_real_process_preserves_shell_prefix() {
+        LauncherSearch.query = "$whi";
+        tryVerify(() => LauncherSearch.completions.length > 0, 3000);
+        compare(LauncherSearch.completions[0].text, "which");
+        compare(LauncherSearch.completions[0].start, 1);
+        compare(LauncherSearch.acceptCompletion(), "$which");
+        LauncherSearch.query = "";
+    }
 }

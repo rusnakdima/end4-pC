@@ -108,6 +108,19 @@ class CompletionTests(unittest.TestCase):
                 self.assertEqual(suggestion["end"], end, query)
                 self.assertEqual(suggestion["prefix"], prefix, query)
 
+    def test_shortest_match_ranks_first_and_fits_cap(self):
+        self.add_executables([
+            "nvidia-bug-report.sh", "nvidia-cuda-mps-control", "nvidia-debugdump",
+            "nvidia-modprobe", "nvtop",
+        ])
+        result = helper.complete("nvi")
+        self.assertEqual(len(result["suggestions"]), 5)
+        self.assertEqual(result["suggestions"][0]["text"], "nvim")
+
+    def test_exact_command_name_is_suggested(self):
+        result = helper.complete("nvim")
+        self.assertEqual(result["suggestions"][0]["text"], "nvim")
+
     def test_cli_payload_suggestions_carry_offsets(self):
         out = subprocess.run(
             [sys.executable, str(HELPER_PATH), "complete", "$nvi"],
