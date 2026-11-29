@@ -65,29 +65,11 @@ ContentPage {
         Layout.fillHeight: true
         spacing: 20
 
-        ContentSection {
-            icon: "dashboard_customize"
-            shape: MaterialShape.Shape.Bun
-            title: Translation.tr("Control Center")
-            Layout.fillWidth: true
-            GroupedList {
-                Layout.fillWidth: true
-                // The style and column controls now live in Quick's
-                // "Sidebar quick toggles" section. Link there instead of
-                // keeping a second copy of the same option bindings.
-                RippleButton {
-                    Layout.fillWidth: true
-                    buttonIcon: "tune"
-                    buttonText: Translation.tr("Sidebar quick toggles are configured in Quick settings")
-                    onClicked: GlobalStates.openSettingsAt("quick", "", Translation.tr("Sidebar quick toggles"), "")
-                }
-            }
-        }
 
         ContentSection {
             icon: "notifications"
             shape: MaterialShape.Shape.Circle
-            title: Translation.tr("Action Center toggles")
+            title: Translation.tr("Control Center toggles")
             Layout.fillWidth: true
             GroupedList {
                 Layout.fillWidth: true
@@ -114,5 +96,21 @@ ContentPage {
             }
         }
 
+
+        ContentSection {
+            icon: "link"
+            shape: MaterialShape.Shape.Circle
+            title: Translation.tr("Related settings")
+            Layout.fillWidth: true
+            GroupedList {
+                Layout.fillWidth: true
+                RippleButton {
+                    buttonIcon: "tune"
+                    buttonText: Translation.tr("Sidebar quick toggles (Quick settings)")
+                    onClicked: GlobalStates.openSettingsAt("quick", "", Translation.tr("Sidebar quick toggles"), "")
+                }
+            }
+        }
     }
+
 }
