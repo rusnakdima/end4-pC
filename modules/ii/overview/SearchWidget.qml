@@ -239,6 +239,11 @@ Item { // Wrapper
                 }
             }
 
+            CompletionStrip {
+                id: completionStrip
+                visible: root.showResults && LauncherSearch.completions.length > 0
+            }
+
             Rectangle {
                 // Separator
                 visible: root.showResults
@@ -310,11 +315,11 @@ Item { // Wrapper
 
                     Keys.onPressed: event => {
                         if (event.key === Qt.Key_Tab) {
-                            if (LauncherSearch.results.length === 0)
+                            if (LauncherSearch.completions.length === 0)
                                 return;
-                            const tabbedText = searchItem.modelData.name;
-                            LauncherSearch.query = tabbedText;
-                            searchBar.searchInput.text = tabbedText;
+                            const nextText = LauncherSearch.acceptCompletion();
+                            searchBar.searchInput.text = nextText;
+                            searchBar.searchInput.cursorPosition = nextText.length;
                             event.accepted = true;
                             root.focusSearchInput();
                         }
