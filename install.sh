@@ -520,6 +520,20 @@ patch_hyprland_autostart() {
 }
 
 # ---------------------------------------------------------------------------
+# Clipboard history watchers
+# ---------------------------------------------------------------------------
+# The shell's history popover only mirrors `cliphist list`, so the wl-paste
+# watchers in execs.lua must be active. Older configs shipped them commented
+# out because of a stale "ii QS not running" note. The patch script is
+# idempotent and keeps the duplicate plain watcher disabled.
+patch_clipboard_watchers() {
+    local execsfile="$TARGET_HOME/.config/hypr/hyprland/execs.lua"
+    [[ -f "$execsfile" ]] || return 0
+
+    python3 "$SCRIPT_DIR/scripts/hyprland/patch-clipboard-watchers.py" --file "$execsfile"
+}
+
+# ---------------------------------------------------------------------------
 # Window titlebar buttons
 # ---------------------------------------------------------------------------
 # Hyprland never draws a titlebar: the close/maximize/minimize buttons belong
@@ -1245,6 +1259,7 @@ main() {
     patch_hyprland_env
     patch_hyprland_lua
     patch_hyprland_autostart
+    patch_clipboard_watchers
     configure_window_decorations
     install_fish_config
     install_kitty_config
