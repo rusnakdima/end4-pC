@@ -30,5 +30,18 @@ class IiOverviewWiringTests(unittest.TestCase):
         self.assertIn("LauncherSearch.acceptCompletion(", strip)
 
 
+class WaffleStartMenuWiringTests(unittest.TestCase):
+    def test_waffle_tab_uses_engine(self):
+        text = source("modules/waffle/startMenu/StartMenuContent.qml")
+        self.assertIn("Qt.Key_Tab", text)
+        self.assertIn("LauncherSearch.acceptCompletion()", text)
+
+    def test_waffle_strip_present(self):
+        bar = source("modules/waffle/startMenu/SearchBar.qml")
+        strip = source("modules/waffle/startMenu/CompletionStrip.qml")
+        self.assertIn("CompletionStrip", bar)
+        self.assertIn("LauncherSearch.acceptCompletion(", strip)
+
+
 if __name__ == "__main__":
     unittest.main()
