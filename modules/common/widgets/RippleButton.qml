@@ -4,6 +4,7 @@ import qs.modules.common.functions
 import Qt5Compat.GraphicalEffects
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
 /**
  * A button with ripple effect similar to in Material Design.
@@ -13,6 +14,10 @@ Button {
     implicitHeight: Math.max(30, (contentItem ? contentItem.implicitHeight : 0) + 12)
     property bool toggled
     property string buttonText
+    // Callers used to assign `icon.name`, which the default Button contentItem
+    // never painted. Paint it here so every RippleButton can show a leading
+    // Material symbol (ConfigSwitch keeps its own trailing switch layout).
+    property string buttonIcon
     property bool pointingHandCursor: true
     property real buttonRadius: Appearance?.rounding?.small ?? 4
     property real buttonRadiusPressed: buttonRadius
@@ -208,7 +213,21 @@ Button {
         }
     }
 
-    contentItem: StyledText {
-        text: root.buttonText
+    contentItem: RowLayout {
+        spacing: 10
+
+        OptionalMaterialSymbol {
+            icon: root.buttonIcon
+            iconSize: Appearance.font.pixelSize.larger
+            opacity: root.enabled ? 1 : 0.4
+        }
+
+        StyledText {
+            Layout.fillWidth: true
+            text: root.buttonText
+            elide: Text.ElideRight
+            font: root.font
+            opacity: root.enabled ? 1 : 0.4
+        }
     }
 }

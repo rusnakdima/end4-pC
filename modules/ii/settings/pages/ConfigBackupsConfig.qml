@@ -27,7 +27,7 @@ ContentPage {
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Back up current config")
-                    icon.name: "backup"
+                    buttonIcon: "backup"
                     onClicked: ConfigBackups.exportBackup("manual")
                 }
                 Repeater {
@@ -36,7 +36,7 @@ ContentPage {
                         required property string modelData
                         Layout.fillWidth: true
                         buttonText: modelData.split("/").pop()
-                        icon.name: "restore"
+                        buttonIcon: "restore"
                         onClicked: ConfigBackups.importBackup(modelData, true)
                     }
                 }
@@ -53,7 +53,7 @@ ContentPage {
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Reset to defaults (backs up first)")
-                    icon.name: "delete_forever"
+                    buttonIcon: "delete_forever"
                     onClicked: page.pendingReset = true
                 }
             }
@@ -69,13 +69,13 @@ ContentPage {
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Open preset gallery")
-                    icon.name: "open_in_new"
+                    buttonIcon: "open_in_new"
                     onClicked: Quickshell.execDetached(["xdg-open", "https://github.com/end4-pCpresets"])
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Open keybind documentation")
-                    icon.name: "open_in_new"
+                    buttonIcon: "open_in_new"
                     onClicked: Quickshell.execDetached(["xdg-open", `${Quickshell.env("HOME")}/.config/end4-pC/docs/keybinds.md`])
                 }
             }

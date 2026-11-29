@@ -34,31 +34,31 @@ ContentPage {
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Date & time")
-                    icon.name: "schedule"
+                    buttonIcon: "schedule"
                     onClicked: page.openPane("date-time")
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Language & region")
-                    icon.name: "language"
+                    buttonIcon: "language"
                     onClicked: page.openPane("language-region")
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Privacy & security")
-                    icon.name: "shield"
+                    buttonIcon: "shield"
                     onClicked: page.openPane("privacy-security")
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Accessibility")
-                    icon.name: "accessibility"
+                    buttonIcon: "accessibility"
                     onClicked: page.openPane("accessibility")
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Power & battery")
-                    icon.name: "power"
+                    buttonIcon: "power"
                     onClicked: page.openPane("power-battery")
                 }
             }

@@ -80,14 +80,14 @@ ContentPage {
 
                 RippleButton {
                     Layout.fillWidth: true
-                    icon.name:"done_all"
+                    buttonIcon:"done_all"
                     text: Translation.tr("Mark all as read")
                     onClicked: Notifications.markAllRead()
                 }
 
                 RippleButton {
                     Layout.fillWidth: true
-                    icon.name:"delete_sweep"
+                    buttonIcon:"delete_sweep"
                     text: Translation.tr("Dismiss all notifications")
                     onClicked: Notifications.discardAllNotifications()
                 }

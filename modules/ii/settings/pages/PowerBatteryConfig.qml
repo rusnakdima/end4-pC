@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import QtQuick.Layouts
 import qs
 import qs.services
@@ -10,25 +9,7 @@ import qs.modules.common.widgets
 
 ContentPage {
     id: page
-    readonly property var timeOptions: Config.options.time
     forceWidth: true
-
-    readonly property var dateFormatPresets: [
-        "ddd, dd/MM",
-        "dddd, dd MMMM yyyy",
-        "ddd, dd MMM yyyy",
-        "dd/MM/yyyy",
-        "dd.MM.yyyy",
-        "MM/dd/yyyy",
-        "MMM dd, yyyy",
-        "yyyy-MM-dd"
-    ]
-    
-    Process {
-        id: translationProc
-        property string locale: ""
-        command: [Directories.aiTranslationScriptPath, translationProc.locale]
-    }
 
     ColumnLayout {
         id: mainLayout 
@@ -156,7 +137,7 @@ ContentPage {
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Battery style is configured in Bar settings")
-                    icon.name: "style"
+                    buttonIcon: "style"
                     onClicked: GlobalStates.openSettingsAt("bar", "", Translation.tr("Battery indicator"), "")
                 }
             }
