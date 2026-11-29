@@ -9,6 +9,7 @@ import qs.modules.common.widgets
 ContentPage {
     id: page
     forceWidth: true
+    readonly property var networkOptions: Config.options.networking
 
     function vpnConnect(uuid) {
         if (Vpn.available && uuid) Vpn.connectTo(uuid);

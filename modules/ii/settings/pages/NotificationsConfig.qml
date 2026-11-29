@@ -63,7 +63,7 @@ ContentPage {
         }
 
         ContentSection {
-            icon: "notifications_none"
+            icon: "notifications_off"
             shape: MaterialShape.Shape.Bun
             title: Translation.tr("Do Not Disturb")
             Layout.fillWidth: true

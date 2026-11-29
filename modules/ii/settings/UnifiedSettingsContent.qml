@@ -26,7 +26,6 @@ Item {
     property bool userSidebarOpen: false
     property bool userSidebarCollapsed: false
     property bool sidebarCompact: false
-    property bool categoryIconsOnly: false
 
     readonly property bool sidebarVisible: root.narrow ? root.userSidebarOpen : !root.userSidebarCollapsed
 
@@ -273,6 +272,10 @@ Item {
                 source: root.currentPageData?.component ?? ""
 
                 onLoaded: {
+                    // Apply the fitted width in the same frame the page loads;
+                    // deferring only to callLater leaves one frame at the
+                    // default 600px baseWidth, which the pane clips.
+                    root.fitLoadedPage();
                     Qt.callLater(root.fitLoadedPage);
                     if (item) GlobalStates.currentPageInstance = item;
                 }

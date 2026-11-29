@@ -88,7 +88,18 @@ readonly property var notificationOptions: Config.options.notifications
 
     function openWidgetSettings(id) {
         const title = page.widgetSections[id]
-        if (title) page.goTo(title, title)
+        if (!title) return;
+        // These two sections now live in their own panes; goTo() on this page
+        // can no longer reach them.
+        if (id === "leftSidebarButton") {
+            GlobalStates.openSettingsAt("quick", "", title, "");
+            return;
+        }
+        if (id === "utilButtons") {
+            GlobalStates.openSettingsAt("control-center", "", title, "");
+            return;
+        }
+        page.goTo(title, title)
     }
 
     function getWidgetName(id) {

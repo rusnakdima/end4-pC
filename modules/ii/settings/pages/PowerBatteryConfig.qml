@@ -147,26 +147,19 @@ ContentPage {
         }
 
         ContentSection {
-                title: "Battery style"
             icon: "battery_full"
-                ConfigComboBox {
+            title: Translation.tr("Battery style")
+            // The style selector itself is owned by BarConfig's
+            // "Battery indicator" section. Link there instead of keeping a
+            // second copy of the same config control.
+            GroupedList {
+                RippleButton {
                     Layout.fillWidth: true
-                    buttonIcon: "style"
-                    text: Translation.tr("Battery style")
-                    fieldWidth: 220
-                    fixedWidth: true
-                    currentValue: Config.options.bar.battery.style
-                    onSelected: newValue => { Config.options.bar.battery.style = newValue }
-                    model: [
-                        { displayName: "Android", value: "bar" },
-                        { displayName: "iOS", value: "ios" },
-                        { displayName: "macOS", value: "macos" },
-                        { displayName: "Windows", value: "windows" },
-                        { displayName: Translation.tr("Ring"), value: "ring" },
-                        { displayName: Translation.tr("Icon"), value: "icon" },
-                        { displayName: Translation.tr("Number"), value: "number" }
-                    ]
+                    buttonText: Translation.tr("Battery style is configured in Bar settings")
+                    icon.name: "style"
+                    onClicked: GlobalStates.openSettingsAt("bar", "", Translation.tr("Battery indicator"), "")
                 }
+            }
         }
     }
 }

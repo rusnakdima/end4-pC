@@ -134,6 +134,9 @@ ContentPage {
 
     Popup {
         id: resetDialog
+        // Default alias parenting would attach the modal to the page's tall
+        // content column; anchor it to the window overlay instead.
+        parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(420, parent.width - 40)
         height: 190

@@ -11,7 +11,7 @@ Rectangle {
     property string icon: ""
     property string label: ""
     property string value: ""
-    property color cardBgColor: Appearance.colors.colLayer1 
+    property color cardBgColor: Appearance.colors.colLayer1Base
     property color labelColor: Appearance.colors.colOnSurfaceVariant
     property color valueColor: Appearance.colors.colOnSurface
     property color iconContainerColor: Appearance.colors.colSecondaryContainer

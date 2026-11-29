@@ -10,11 +10,6 @@ ContentPage {
     id: page
     forceWidth: true
 
-    readonly property var dateFormatPresets: [
-        "ddd, dd/MM", "dddd, dd MMMM yyyy", "ddd, dd MMM yyyy",
-        "dd/MM/yyyy", "dd.MM.yyyy", "MM/dd/yyyy", "MMM dd, yyyy", "yyyy-MM-dd"
-    ]
-
     ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true

@@ -138,7 +138,9 @@ ColumnLayout {
                         scale: 1 + 0.3 * root.flashPop
                     }
                     StyledText {
+                        Layout.fillWidth: true
                         text: root.title
+                        elide: Text.ElideRight
                         font.pixelSize: Appearance.font.pixelSize.larger
                         font.weight: Font.Medium
                         color: Qt.tint(Appearance.colors.colOnSecondaryContainer, Qt.rgba(Appearance.colors.colPrimary.r, Appearance.colors.colPrimary.g, Appearance.colors.colPrimary.b, root.flashTint))
