@@ -40,6 +40,7 @@ Rectangle {
 
     readonly property var searchField: searchInput
     readonly property var searchRow: searchRowLayout
+    readonly property var paneFlickableItem: paneFlickable
 
     // The macOS-style nav is a flat list of panes: topic headers are kept in
     // the structure but hidden so only nav items are shown.
@@ -164,6 +165,22 @@ Rectangle {
         return root.hasGroup(page.group);
     }
 
+    // Positioner Columns in this shell do not report an implicitHeight, so
+    // derive the scrollable height from the visible nav rows/headers instead
+    // of relying on paneColumn.implicitHeight (which stays 0).
+    function navContentHeight() {
+        let total = 12;
+        const walk = item => {
+            if (!item || !item.visible) return;
+            const kids = item.children ?? [];
+            for (let i = 0; i < kids.length; i++) walk(kids[i]);
+            if (item.objectName && item.objectName.indexOf("settingsNav") === 0)
+                total += item.height + 6;
+        };
+        walk(paneColumn);
+        return total;
+    }
+
     function selectFirstSearchResult() {
         const ids = root.visiblePageIds();
         if (ids.length === 0) return false;
@@ -180,10 +197,31 @@ Rectangle {
         return true;
     }
 
+    // Keyboard search navigation must keep the highlighted delegate on screen.
+    // The nav is a Flickable over Repeaters rather than a ListView (no
+    // positionViewAtIndex), and its positioner Columns report zero geometry,
+    // so derive the row position from the same visiblePageIds() order the
+    // delegates are rendered in and clamp contentY.
+    function ensureResultVisible(pageId) {
+        const ids = root.visiblePageIds();
+        const index = ids.indexOf(pageId);
+        if (index < 0) return;
+        const rowStride = 48; // 42px parent rows / 38px children + 6px spacing
+        const top = 12 + index * rowStride;
+        const bottom = top + 42;
+        const maxY = Math.max(0, paneFlickable.contentHeight - paneFlickable.height);
+        if (top < paneFlickable.contentY) {
+            paneFlickable.contentY = Math.max(0, top - 6);
+        } else if (bottom > paneFlickable.contentY + paneFlickable.height) {
+            paneFlickable.contentY = Math.min(maxY, bottom - paneFlickable.height + 6);
+        }
+    }
+
     function moveSelection(delta) {
         const ids = root.visiblePageIds();
         if (ids.length === 0) return;
         root.activeResultIndex = (root.activeResultIndex + delta + ids.length) % ids.length;
+        root.ensureResultVisible(ids[root.activeResultIndex]);
     }
 
     function expandGroup(parentId) {
@@ -258,7 +296,7 @@ Rectangle {
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: paneColumn.implicitHeight
+            contentHeight: root.navContentHeight()
             boundsBehavior: Flickable.StopAtBounds
 
             Column {
@@ -276,6 +314,7 @@ Rectangle {
                         readonly property string groupId: modelData
 
                         StyledText {
+                            objectName: "settingsNavHeader-" + groupId
                             width: parent.width
                             visible: root.isFirstGroupInSection(groupId)
                                 && (!root.searchQuery || root.sectionHasVisibleRows(root.sectionForGroup(groupId)))
@@ -307,6 +346,7 @@ Rectangle {
 
                                 RippleButton {
                                     id: pageRow
+                                    objectName: "settingsNavRow-" + pageData.id
                                     width: parent.width
                                     height: 42
                                     buttonRadius: Appearance.rounding.small
@@ -352,6 +392,7 @@ Rectangle {
                                 Repeater {
                                     model: SettingsPages.childrenOf(pageData.id)
                                     delegate: RippleButton {
+                                        objectName: "settingsNavChild-" + modelData.id
                                         width: paneColumn.width - 24
                                         x: 24
                                         height: 38

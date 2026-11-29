@@ -322,12 +322,12 @@ Singleton {
         "interface:Extra wallpaper zoom (%)": root.optionScaledSpin("lock.blur.extraZoom", 1, 150, 2, 100),
         "interface:Enable opening zoom animation": root.optionSwitch("overlay.openingZoomAnimation"),
         "interface:Darken screen": root.optionSwitch("overlay.darkenScreen"),
-        "interface:Region selector (screen snipping/Google Lens)/Windows": root.optionSwitch("regionSelector.targetRegions.windows"),
-        "interface:Region selector (screen snipping/Google Lens)/Layers": root.optionSwitch("regionSelector.targetRegions.layers"),
-        "interface:Region selector (screen snipping/Google Lens)/Content": root.optionSwitch("regionSelector.targetRegions.content"),
-        "interface:Show aim lines": root.optionSwitch("regionSelector.rect.showAimLines"),
-        "interface:Stroke width": root.optionSpin("regionSelector.circle.strokeWidth", 1, 20, 1),
-        "interface:Padding": root.optionSpin("regionSelector.circle.padding", 0, 100, 5),
+        "tools:Region selector (screen snipping/Google Lens)/Windows": root.optionSwitch("regionSelector.targetRegions.windows"),
+        "tools:Region selector (screen snipping/Google Lens)/Layers": root.optionSwitch("regionSelector.targetRegions.layers"),
+        "tools:Region selector (screen snipping/Google Lens)/Content": root.optionSwitch("regionSelector.targetRegions.content"),
+        "tools:Show aim lines": root.optionSwitch("regionSelector.rect.showAimLines"),
+        "tools:Stroke width": root.optionSpin("regionSelector.circle.strokeWidth", 1, 20, 1),
+        "tools:Padding": root.optionSpin("regionSelector.circle.padding", 0, 100, 5),
         "interface:Timeout (ms)": root.optionSpin("osd.timeout", 100, 3000, 100),
         "interface:Use system file picker": root.optionSwitch("wallpaperSelector.useSystemFileDialog"),
         "interface:Show home directory in quick access": root.optionSwitch("wallpaperSelector.showHomePath"),
@@ -362,15 +362,15 @@ Singleton {
         "bar:Unread indicator: show count": root.optionSwitch("bar.indicators.notifications.showUnreadCount"),
         "bar:Make icons pinned by default": root.optionSwitch("tray.invertPinnedItems"),
         "bar:Tint icons": root.optionSwitch("tray.monochromeIcons"),
-        "bar:Screen snip": root.optionSwitch("bar.utilButtons.showScreenSnip"),
-        "bar:Color picker": root.optionSwitch("bar.utilButtons.showColorPicker"),
-        "bar:Keyboard toggle": root.optionSwitch("bar.utilButtons.showKeyboardToggle"),
-        "bar:Mic toggle": root.optionSwitch("bar.utilButtons.showMicToggle"),
-        "bar:Dark/Light toggle": root.optionSwitch("bar.utilButtons.showDarkModeToggle"),
-        "bar:Performance Profile": root.optionSwitch("bar.utilButtons.showPerformanceProfileToggle"),
-        "bar:Record Screen": root.optionSwitch("bar.utilButtons.showScreenRecord"),
-        "bar:Speech to Text": root.optionSwitch("bar.utilButtons.showSttToggle"),
-        "bar:Wallpapers Toggle": root.optionSwitch("bar.utilButtons.showWallpaperToggle"),
+        "control-center:Screen snip": root.optionSwitch("bar.utilButtons.showScreenSnip"),
+        "control-center:Color picker": root.optionSwitch("bar.utilButtons.showColorPicker"),
+        "control-center:Keyboard toggle": root.optionSwitch("bar.utilButtons.showKeyboardToggle"),
+        "control-center:Mic toggle": root.optionSwitch("bar.utilButtons.showMicToggle"),
+        "control-center:Dark/Light toggle": root.optionSwitch("bar.utilButtons.showDarkModeToggle"),
+        "control-center:Performance Profile": root.optionSwitch("bar.utilButtons.showPerformanceProfileToggle"),
+        "control-center:Record Screen": root.optionSwitch("bar.utilButtons.showScreenRecord"),
+        "control-center:Speech to Text": root.optionSwitch("bar.utilButtons.showSttToggle"),
+        "control-center:Wallpapers Toggle": root.optionSwitch("bar.utilButtons.showWallpaperToggle"),
         "bar:Always show numbers": root.optionSwitch("bar.workspaces.alwaysShowNumbers"),
         "bar:Show app icons": root.optionSwitch("bar.workspaces.showAppIcons"),
         "bar:CPU": root.optionSwitch("bar.resources.alwaysShowCpu"),
@@ -465,7 +465,7 @@ Singleton {
         ),
 
 
-        "general:Format": root.select(
+        "date-time:Format": root.select(
             () => StringUtils.removeSecondsFromFormat(DateTime.timeFormat),
             value => {
                 const hyprlock = FileUtils.trimFileProtocol(Directories.config) + "/hypr/hyprlock.conf";
@@ -479,25 +479,25 @@ Singleton {
                 { displayName: Translation.tr("12h AM/PM"), value: "h:mm AP" }
             ]
         ),
-        "general:Second precision": root.toggle(
+        "date-time:Second precision": root.toggle(
             () => Config.options.time.secondPrecision,
             value => {
                 Config.options.time.format = StringUtils.setFormatSeconds(DateTime.timeFormat, value);
                 Config.options.time.secondPrecision = value;
             }
         ),
-        "general:Show date": root.toggle(() => Config.options.time.showDate, v => Config.options.time.showDate = v),
-        "general:Low warning": root.spin(() => Config.options.battery.low, v => Config.options.battery.low = v, 0, 100, 5),
-        "general:Critical warning": root.spin(() => Config.options.battery.critical, v => Config.options.battery.critical = v, 0, 100, 5),
-        "general:Automatic suspend": root.toggle(() => Config.options.battery.automaticSuspend, v => Config.options.battery.automaticSuspend = v),
-        "general:Full warning": root.spin(() => Config.options.battery.full, v => Config.options.battery.full = v, 0, 101, 5),
-        "general:Earbang protection": root.toggle(() => Config.options.audio.protection.enable, v => Config.options.audio.protection.enable = v),
-        "general:Max allowed increase": root.spin(() => Config.options.audio.protection.maxAllowedIncrease, v => Config.options.audio.protection.maxAllowedIncrease = v, 0, 100, 2),
-        "general:Volume limit": root.spin(() => Config.options.audio.protection.maxAllowed, v => Config.options.audio.protection.maxAllowed = v, 0, 154, 2),
-        "general:Sounds/Battery": root.toggle(() => Config.options.sounds.battery, v => Config.options.sounds.battery = v),
-        "general:Sounds/Pomodoro": root.toggle(() => Config.options.sounds.pomodoro, v => Config.options.sounds.pomodoro = v),
-        "general:Hide clipboard images copied from sussy sources": root.toggle(() => Config.options.workSafety.enable.clipboard, v => Config.options.workSafety.enable.clipboard = v),
-        "general:Hide sussy/anime wallpapers": root.toggle(() => Config.options.workSafety.enable.wallpaper, v => Config.options.workSafety.enable.wallpaper = v),
+        "date-time:Show date": root.toggle(() => Config.options.time.showDate, v => Config.options.time.showDate = v),
+        "power-battery:Low warning": root.spin(() => Config.options.battery.low, v => Config.options.battery.low = v, 0, 100, 5),
+        "power-battery:Critical warning": root.spin(() => Config.options.battery.critical, v => Config.options.battery.critical = v, 0, 100, 5),
+        "power-battery:Automatic suspend": root.toggle(() => Config.options.battery.automaticSuspend, v => Config.options.battery.automaticSuspend = v),
+        "power-battery:Full warning": root.spin(() => Config.options.battery.full, v => Config.options.battery.full = v, 0, 101, 5),
+        "sound:Earbang protection": root.toggle(() => Config.options.audio.protection.enable, v => Config.options.audio.protection.enable = v),
+        "sound:Max allowed increase": root.spin(() => Config.options.audio.protection.maxAllowedIncrease, v => Config.options.audio.protection.maxAllowedIncrease = v, 0, 100, 2),
+        "sound:Volume limit": root.spin(() => Config.options.audio.protection.maxAllowed, v => Config.options.audio.protection.maxAllowed = v, 0, 154, 2),
+        "sound:Sounds/Battery": root.toggle(() => Config.options.sounds.battery, v => Config.options.sounds.battery = v),
+        "sound:Sounds/Pomodoro": root.toggle(() => Config.options.sounds.pomodoro, v => Config.options.sounds.pomodoro = v),
+        "privacy-security:Hide clipboard images copied from sussy sources": root.toggle(() => Config.options.workSafety.enable.clipboard, v => Config.options.workSafety.enable.clipboard = v),
+        "privacy-security:Hide sussy/anime wallpapers": root.toggle(() => Config.options.workSafety.enable.wallpaper, v => Config.options.workSafety.enable.wallpaper = v),
 
         "services:Use Levenshtein distance-based algorithm instead of fuzzy": root.toggle(() => Config.options.search.sloppy, v => Config.options.search.sloppy = v),
         "services:Show clipboard preview popups": root.optionSwitch("search.clipboardPreviewPopup"),

@@ -306,6 +306,111 @@ def test_fit_loaded_page_runs_synchronously():
     assert 'root.fitLoadedPage();' in unified
 
 
+# ---------------------------------------------------------------------------
+# IMPORTANT I-1: quick-control catalog keys follow the owning page id
+# ---------------------------------------------------------------------------
+
+def catalog_keys(text):
+    """Return (prefix, label) for every searchable quick-control catalog key."""
+    return re.findall(r'^\s*"([a-z-]+):([^"]+)":', text, re.M)
+
+
+def test_quick_control_prefixes_resolve_to_registered_pages():
+    quick = (ROOT / 'services/SettingsQuickControls.qml').read_text()
+    registry = (ROOT / 'services/SettingsPages.qml').read_text()
+    page_ids = set(re.findall(r'\{ id: "([a-z-]+)"', registry))
+    prefixes = {prefix for prefix, _ in catalog_keys(quick)}
+    # `hyprland:` keys predate the compositor pane split and are tracked by a
+    # separate audit; they are the only prefix deliberately outside the
+    # registry. Every other prefix must be a real SettingsPages.byId() id.
+    legacy_prefixes = {'hyprland'}
+    unresolved = sorted(prefixes - page_ids - legacy_prefixes)
+    assert not unresolved, 'unregistered catalog prefixes: ' + str(unresolved)
+    relocated = {'tools', 'control-center', 'date-time', 'power-battery',
+                 'sound', 'privacy-security'}
+    assert relocated <= prefixes, 'missing relocated prefixes: ' + str(sorted(relocated - prefixes))
+
+
+def test_no_stale_relocated_quick_control_keys():
+    quick = (ROOT / 'services/SettingsQuickControls.qml').read_text()
+    keys = [prefix + ':' + label for prefix, label in catalog_keys(quick)]
+    assert 'general' not in {prefix for prefix, _ in catalog_keys(quick)}, (
+        'General is a landing page; its controls must live on their owning panes')
+    for stale in (
+        'interface:Region selector (screen snipping/Google Lens)/Windows',
+        'interface:Region selector (screen snipping/Google Lens)/Layers',
+        'interface:Region selector (screen snipping/Google Lens)/Content',
+        'interface:Show aim lines', 'interface:Stroke width', 'interface:Padding',
+        'bar:Screen snip', 'bar:Color picker', 'bar:Keyboard toggle',
+        'bar:Mic toggle', 'bar:Dark/Light toggle', 'bar:Performance Profile',
+        'bar:Record Screen', 'bar:Speech to Text', 'bar:Wallpapers Toggle',
+    ):
+        assert stale not in keys, 'stale quick-control key: ' + stale
+    for fresh in (
+        'tools:Region selector (screen snipping/Google Lens)/Windows',
+        'control-center:Screen snip', 'date-time:Format',
+        'power-battery:Automatic suspend', 'sound:Earbang protection',
+        'privacy-security:Hide clipboard images copied from sussy sources',
+    ):
+        assert fresh in keys, 'missing relocated quick-control key: ' + fresh
+    # The two update keys renamed in the previous audit stay on About.
+    assert '"about:System updates (Arch only)/Enable update checks"' in quick
+    assert '"about:System updates (Arch only)/Check interval (mins)"' in quick
+
+
+# ---------------------------------------------------------------------------
+# MINOR M-1..M-4
+# ---------------------------------------------------------------------------
+
+def test_ripple_button_paints_button_icon():
+    text = (WIDGETS / 'RippleButton.qml').read_text()
+    assert 'property string buttonIcon' in text, 'RippleButton must expose buttonIcon'
+    assert 'contentItem: RowLayout' in text
+    assert 'OptionalMaterialSymbol' in text
+    assert 'icon: root.buttonIcon' in text
+
+
+def test_settings_buttons_use_button_icon_instead_of_icon_name():
+    callers = ('GeneralConfig.qml', 'ConfigBackupsConfig.qml', 'NetworkConfig.qml',
+               'NotificationsConfig.qml', 'PowerBatteryConfig.qml', 'BarConfig.qml',
+               'SpotlightConfig.qml', 'InterfaceConfig.qml')
+    for name in callers:
+        text = (PAGES / name).read_text()
+        assert 'icon.name:' not in text, name + ' still assigns the unpainted icon.name'
+    general = (PAGES / 'GeneralConfig.qml').read_text()
+    assert general.count('buttonIcon:') == 5, 'all five General landing buttons need an icon'
+
+
+def test_narrow_loader_ignores_overlay_sidebar_width():
+    unified = (ROOT / 'modules/ii/settings/UnifiedSettingsContent.qml').read_text()
+    assert 'const rail = root.narrow ? 0 : sidebarShell.width' in unified
+    assert 'readonly property int rail: root.narrow ? 0 : sidebarShell.width' in unified
+    assert 'Layout.preferredWidth: Math.max(0, root.width - 24 - rail)' in unified
+    assert 'Layout.maximumWidth: Math.max(0, root.width - 24 - rail)' in unified
+    assert 'width: availableWidth()' in unified
+    assert 'loader.item.baseWidth = Math.max(0, contentPane.width - 40);' in unified
+
+
+def test_search_navigation_scrolls_highlighted_row_into_view():
+    sb = (ROOT / 'modules/ii/settings/SettingsSidebarPane.qml').read_text()
+    fn = sb[sb.index('function moveSelection'):]
+    fn = fn[:fn.index('\n    }')]
+    assert 'ensureResultVisible' in fn, 'moveSelection must scroll the highlighted row into view'
+    assert 'paneFlickable.contentY' in sb
+    assert 'objectName: "settingsNavRow-" + pageData.id' in sb
+    assert 'objectName: "settingsNavChild-" + modelData.id' in sb
+    # Search Enter/Up/Down/Esc wiring must remain intact.
+    assert 'onAccepted: root.acceptCurrentResult()' in sb
+    assert 'root.moveSelection(1)' in sb and 'root.moveSelection(-1)' in sb
+    assert 'event.key === Qt.Key_Escape && text !== ""' in sb
+
+
+def test_power_battery_dead_declarations_are_removed():
+    text = (PAGES / 'PowerBatteryConfig.qml').read_text()
+    for dead in ('timeOptions', 'dateFormatPresets', 'translationProc'):
+        assert dead not in text, 'dead declaration still present: ' + dead
+
+
 ALL_TESTS = [
     test_no_readonly_section_id_assignment,
     test_region_selector_single_owner,
@@ -332,6 +437,13 @@ ALL_TESTS = [
     test_dead_declarations_removed,
     test_nav_icon_honours_page_rotation,
     test_fit_loaded_page_runs_synchronously,
+    test_quick_control_prefixes_resolve_to_registered_pages,
+    test_no_stale_relocated_quick_control_keys,
+    test_ripple_button_paints_button_icon,
+    test_settings_buttons_use_button_icon_instead_of_icon_name,
+    test_narrow_loader_ignores_overlay_sidebar_width,
+    test_search_navigation_scrolls_highlighted_row_into_view,
+    test_power_battery_dead_declarations_are_removed,
 ]
 
 if __name__ == '__main__':

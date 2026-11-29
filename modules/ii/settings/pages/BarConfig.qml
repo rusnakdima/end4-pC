@@ -380,7 +380,7 @@ readonly property var notificationOptions: Config.options.notifications
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Open notification settings")
-                    icon.name: "notifications"
+                    buttonIcon: "notifications"
                     onClicked: GlobalStates.openSettingsAt("notifications", "", "", "")
                 }
             }

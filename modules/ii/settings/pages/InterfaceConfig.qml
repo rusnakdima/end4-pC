@@ -300,7 +300,7 @@ ContentPage {
                     RippleButton {
                         Layout.fillWidth: true
                         buttonText: Translation.tr("Open Control Center settings")
-                        icon.name: "dashboard_customize"
+                        buttonIcon: "dashboard_customize"
                         onClicked: GlobalStates.openSettingsAt("control-center", "", "", "")
                     }
                 }

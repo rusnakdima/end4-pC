@@ -349,4 +349,53 @@ TestCase {
         compare(reported, true, "userToggled must report the new value");
         sw.destroy();
     }
+
+    function test_ripple_button_paints_button_icon() {
+        const button = Qt.createQmlObject(
+            'import QtQuick\nimport QtQuick.Layouts\nimport qs.modules.common\nimport qs.modules.common.widgets\n'
+            + 'RippleButton { width: 260; buttonText: "With icon"; buttonIcon: "settings" }',
+            testCase, "iconButton.qml");
+        verify(button !== null, "the test button must be created");
+        tryVerify(() => button.contentItem !== null, 1000);
+        let painted = false;
+        const walk = item => {
+            if (painted || !item) return;
+            if (item.icon === "settings") painted = true;
+            for (const child of (item.children ?? [])) walk(child);
+        };
+        walk(button.contentItem);
+        verify(painted, "RippleButton must paint buttonIcon through an icon item");
+        button.destroy();
+    }
+
+    function test_narrow_overlay_does_not_clamp_the_page_loader() {
+        const c = testCase.content;
+        c.width = 520;
+        wait(50);
+        verify(!c.sidebarVisible, "the narrow sidebar must start hidden");
+        c.toggleSidebar();
+        verify(c.sidebarVisible, "the narrow sidebar must open as an overlay");
+        wait(50);
+        const pane = c.contentPaneItem;
+        verify(c.contentLoader.width >= pane.width - 25 && c.contentLoader.width <= pane.width - 20,
+            "the overlay must leave the page loader at full pane width: loader=" + c.contentLoader.width
+            + " pane=" + pane.width);
+        c.toggleSidebar();
+        c.width = 1200;
+    }
+
+    function test_search_navigation_scrolls_the_active_result_into_view() {
+        const sidebar = testCase.content.sidebarItem;
+        const flick = sidebar.paneFlickableItem;
+        verify(flick !== undefined && flick !== null,
+            "the sidebar must expose its nav flickable for geometry checks");
+        testCase.content.searchFieldItem.text = "a";
+        const ids = sidebar.visiblePageIds();
+        verify(ids.length > 8, "the query must produce enough results to scroll: " + ids.length);
+        for (let i = 0; i < ids.length - 1; i++) sidebar.moveSelection(1);
+        wait(50);
+        verify(flick.contentY > 0,
+            "moving to the last search result must scroll the highlighted row into view");
+        testCase.content.searchFieldItem.text = "";
+    }
 }

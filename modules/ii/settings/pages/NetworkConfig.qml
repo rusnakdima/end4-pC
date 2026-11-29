@@ -54,31 +54,31 @@ ContentPage {
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Edit connections…")
-                    icon.name: "edit"
+                    buttonIcon: "edit"
                     onClicked: Quickshell.execDetached(["nm-connection-editor"])
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Wi-Fi")
-                    icon.name: "wifi"
+                    buttonIcon: "wifi"
                     onClicked: page.openChild("wifi")
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Remote access (VNC)")
-                    icon.name: "link"
+                    buttonIcon: "link"
                     onClicked: page.openChild("vnc")
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Cast")
-                    icon.name: "devices"
+                    buttonIcon: "devices"
                     onClicked: page.openChild("cast")
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Projection")
-                    icon.name: "devices"
+                    buttonIcon: "devices"
                     visible: SettingsPages.byId("projection") !== null
                     onClicked: page.openChild("projection")
                 }
@@ -112,14 +112,14 @@ ContentPage {
                         Layout.fillWidth: true
                         required property var modelData
                         buttonText: modelData.name || modelData.uuid
-                        icon.name: "public"
+                        buttonIcon: "public"
                         onClicked: page.vpnConnect(modelData.uuid)
                     }
                 }
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Import VPN configuration…")
-                    icon.name: "content_copy"
+                    buttonIcon: "content_copy"
                     enabled: Vpn.available && !Vpn.busy
                     onClicked: Vpn.pickAndImport()
                 }

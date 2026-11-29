@@ -266,8 +266,19 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumWidth: 0
-                Layout.preferredWidth: Math.max(0, root.width - 24 - sidebarShell.width)
-                Layout.maximumWidth: Math.max(0, root.width - 24 - sidebarShell.width)
+                // In narrow mode the sidebar is an overlay, so it must not
+                // reserve layout width for the page loader.
+                readonly property int rail: root.narrow ? 0 : sidebarShell.width
+                function availableWidth() {
+                    const rail = root.narrow ? 0 : sidebarShell.width;
+                    return Math.max(0, root.width - 24 - rail);
+                }
+                Layout.preferredWidth: Math.max(0, root.width - 24 - rail)
+                Layout.maximumWidth: Math.max(0, root.width - 24 - rail)
+                // An explicit width is required here: in this shell the
+                // ColumnLayout does not re-apply its attached width limits
+                // after the sidebar switches to overlay mode.
+                width: availableWidth()
                 active: root.selectedPageId !== ""
                 source: root.currentPageData?.component ?? ""
 

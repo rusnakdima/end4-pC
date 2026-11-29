@@ -101,7 +101,7 @@ ContentPage {
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Unpin all apps")
-                    icon.name: "delete_sweep"
+                    buttonIcon: "delete_sweep"
                     enabled: Config.options.launcher.pinnedApps.length > 0
                     onClicked: {
                         const pinned = Array.from(Config.options.launcher.pinnedApps);
@@ -129,7 +129,7 @@ ContentPage {
                 RippleButton {
                     Layout.fillWidth: true
                     buttonText: Translation.tr("Clear clipboard history")
-                    icon.name: "delete_sweep"
+                    buttonIcon: "delete_sweep"
                     onClicked: Cliphist.wipe()
                 }
             }
