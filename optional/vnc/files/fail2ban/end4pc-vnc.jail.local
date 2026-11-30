@@ -1,0 +1,12 @@
+# Snippet for /etc/fail2ban/jail.local (append and reload fail2ban).
+# Bans IPs that repeatedly fail the VNC handshake / authentication.
+[end4pc-vnc]
+enabled = true
+backend = systemd
+journalmatch = _SYSTEMD_UNIT=wayvnc.service
+filter = end4pc-vnc
+port = 5910
+maxretry = 5
+findtime = 60
+bantime = 600
+action = iptables-multiport[name=end4pc-vnc, port="5910", protocol=tcp]

@@ -38,6 +38,7 @@ ContentPage {
     readonly property bool unsupportedMode: !["all", "single"].includes(page.get("capture.mode", "all"))
     readonly property bool pamMode: page.get("network.pam", false)
     readonly property bool authOff: !page.get("network.auth", true)
+    readonly property bool tlsMode: !!page.get("network.tls", false)
     readonly property string bindMode: page.get("network.bindMode", "auto")
     property bool portEdited: false
     readonly property string tailscaleAddress: (Vnc.detectedAddresses ?? []).find(a => a.kind === "tailscale")?.address ?? (Vnc.addresses ?? []).find(a => a.startsWith("100.")) ?? ""
@@ -60,6 +61,8 @@ ContentPage {
                 address: "127.0.0.1",
                 port: Vnc.configPort || 5900,
                 auth: true,
+                tls: true,
+                tailscaleCert: false,
                 username: Quickshell.env("USER") ?? "",
                 pam: false,
                 relaxEncryption: false,
@@ -512,7 +515,8 @@ ContentPage {
                     icon: "lan"
                     options: [
                         { displayName: Translation.tr("Auto"), icon: "hub", value: "auto" },
-                        { displayName: Translation.tr("Custom"), icon: "settings_ethernet", value: "custom" }
+                        { displayName: Translation.tr("Custom"), icon: "settings_ethernet", value: "custom" },
+                        { displayName: Translation.tr("Tailscale only"), icon: "vpn_key", value: "tailscale" }
                     ]
                     currentValue: page.bindMode
                     onSelected: value => page.set("network.bindMode", value)
@@ -606,7 +610,7 @@ ContentPage {
                 StyledText {
                     Layout.fillWidth: true
                     visible: page.bindMode === "custom" && page.get("network.address", "127.0.0.1") === "0.0.0.0"
-                    text: Translation.tr("All interfaces: reachable from the local network and over Tailscale/VPN. Keep TLS authentication and a strong password enabled, or restrict access with a firewall.")
+                    text: Translation.tr("All interfaces: reachable from the local network and over Tailscale/VPN. Keep authentication enabled and restrict access with a firewall.")
                     color: Appearance.colors.colSubtext
                     font.pixelSize: Appearance.font.pixelSize.smaller
                     wrapMode: Text.Wrap
@@ -664,18 +668,57 @@ ContentPage {
                 }
 
                 ConfigSwitch {
-                    id: tlsSwitch
+                    id: authSwitch
                     buttonIcon: "enhanced_encryption"
-                    text: Translation.tr("TLS authentication")
+                    text: Translation.tr("VNC authentication")
                     checked: page.get("network.auth", true)
                     onUserToggled: value => page.set("network.auth", value)
 
                     Binding {
-                        target: tlsSwitch
+                        target: authSwitch
                         property: "checked"
                         value: page.get("network.auth", true)
                         restoreMode: Binding.RestoreBinding
                     }
+                }
+
+                ConfigSwitch {
+                    id: tlsSwitch
+                    buttonIcon: "verified_user"
+                    text: Translation.tr("TLS certificate (X509)")
+                    checked: page.tlsMode
+                    onUserToggled: value => page.set("network.tls", value)
+
+                    Binding {
+                        target: tlsSwitch
+                        property: "checked"
+                        value: page.tlsMode
+                        restoreMode: Binding.RestoreBinding
+                    }
+                }
+
+                ConfigSwitch {
+                    id: tailscaleCertSwitch
+                    buttonIcon: "vpn_key"
+                    text: Translation.tr("Tailscale HTTPS certificate")
+                    checked: page.get("network.tailscaleCert", false)
+                    onUserToggled: value => page.set("network.tailscaleCert", value)
+
+                    Binding {
+                        target: tailscaleCertSwitch
+                        property: "checked"
+                        value: page.get("network.tailscaleCert", false)
+                        restoreMode: Binding.RestoreBinding
+                    }
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: page.get("network.tailscaleCert", false)
+                    text: Translation.tr("Uses 'tailscale cert' for a real, trusted certificate (MagicDNS). Removes the fingerprint prompt on clients.")
+                    color: Appearance.colors.colSubtext
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    wrapMode: Text.Wrap
                 }
 
                 StyledText {
@@ -683,6 +726,15 @@ ContentPage {
                     visible: page.authOff
                     text: Translation.tr("Authentication is off. This is only safe when the bind address is loopback and the connection goes through an SSH tunnel.")
                     color: Appearance.colors.colError
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    wrapMode: Text.Wrap
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: !page.authOff && !page.tlsMode
+                    text: Translation.tr("Certificate-free mode works with vncviewer (RSA-AES). Remmina's libvncclient needs the TLS certificate; enable it above for Remmina connections.")
+                    color: Appearance.colors.colSubtext
                     font.pixelSize: Appearance.font.pixelSize.smaller
                     wrapMode: Text.Wrap
                 }
@@ -754,7 +806,7 @@ ContentPage {
                 StyledText {
                     Layout.fillWidth: true
                     visible: page.pamMode
-                    text: Translation.tr("PAM uses the system password instead of the VNC password. TLS is still required.")
+                    text: Translation.tr("PAM uses the system password instead of the VNC password. A TLS certificate is optional.")
                     color: Appearance.colors.colSubtext
                     font.pixelSize: Appearance.font.pixelSize.smaller
                     wrapMode: Text.Wrap
@@ -763,6 +815,7 @@ ContentPage {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
+                    visible: page.tlsMode
 
                     StyledText {
                         Layout.fillWidth: true

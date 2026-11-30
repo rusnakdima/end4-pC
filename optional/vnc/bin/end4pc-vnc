@@ -38,6 +38,10 @@ VNC_DIR = CONFIG_DIR / "vnc"
 TLS_DIR = VNC_DIR / "tls"
 CERT_FILE = TLS_DIR / "cert.pem"
 KEY_FILE = TLS_DIR / "key.pem"
+# RSA-AES key for TigerVNC when X509 TLS is disabled. neatvnc advertises the
+# RSA-AES security types unconditionally with auth on, so a viewer that picks
+# one needs a key to be present or the handshake fails.
+RSA_KEY_FILE = VNC_DIR / "rsa_key.pem"
 WAYVNC_CONF = VNC_DIR / "wayvnc.conf"
 STATE_FILE = XDG_RUNTIME_DIR / "end4pc-vnc-state.json"
 LOCK_FILE = XDG_RUNTIME_DIR / "end4pc-vnc.lock"
@@ -76,10 +80,19 @@ DEFAULTS = {
         "disableResizing": False,
     },
     "network": {
-        "bindMode": "auto",  # auto | custom
+        "bindMode": "auto",  # auto | custom | tailscale
         "address": "127.0.0.1",
         "port": 5900,
         "auth": True,
+        # Remmina's libvncclient only speaks VeNCrypt (X509) or RSA-AES is
+        # unsupported by it; Apple-DH is unsafe here because neatvnc's
+        # implementation crashes the server (GMP divide-by-zero). Keep X509
+        # TLS on by default so both Remmina and vncviewer can connect.
+        "tls": True,
+        # When true and tailscale is available, generate the certificate with
+        # `tailscale cert` (a real Let's Encrypt cert for the MagicDNS name)
+        # instead of a self-signed one — no fingerprint prompt on clients.
+        "tailscaleCert": False,
         "username": os.environ.get("USER") or HOME.name,
         "pam": False,
         "relaxEncryption": False,
@@ -371,8 +384,8 @@ def validate(cfg: dict, secret: str) -> list[str]:
     net = cfg.get("network") or {}
     mode = str(net.get("bindMode") or "auto")
     address = str(net.get("address") or "").strip()
-    if mode not in ("auto", "custom"):
-        errors.append("network.bindMode must be auto or custom")
+    if mode not in ("auto", "custom", "tailscale"):
+        errors.append("network.bindMode must be auto, custom or tailscale")
     if mode == "custom" and not address:
         errors.append("network.address is required in custom bind mode")
     try:
@@ -393,8 +406,10 @@ def validate(cfg: dict, secret: str) -> list[str]:
                 errors.append("the VNC password cannot start/end with whitespace or contain newlines")
             if len(secret) > 256:
                 errors.append("the VNC password is too long")
-        if not shutil.which("openssl"):
+        if auth and net.get("tls") and not shutil.which("openssl") and not net.get("tailscaleCert"):
             errors.append("openssl is required to generate the TLS certificate")
+        if auth and net.get("tls") and net.get("tailscaleCert") and not shutil.which("tailscale"):
+            errors.append("tailscale is required for tailscaleCert")
 
     inp = cfg.get("input") or {}
     xkb = inp.get("xkb") or {}
@@ -417,16 +432,59 @@ def validate(cfg: dict, secret: str) -> list[str]:
     return errors
 
 
+def tailscale_dns_name() -> str:
+    """Return this node's MagicDNS name (with trailing dot stripped), or ''."""
+    if not shutil.which("tailscale"):
+        return ""
+    rc, text, _ = run(["tailscale", "status", "--json"], timeout=5)
+    if rc != 0:
+        return ""
+    try:
+        name = json.loads(text).get("Self", {}).get("DNSName", "") or ""
+    except (ValueError, AttributeError):
+        return ""
+    return name.rstrip(".")
+
+
 def ensure_tls(cfg: dict) -> None:
-    """Generate a self-signed certificate when auth is on and none exists."""
-    if not bool((cfg.get("network") or {}).get("auth")):
+    """Generate the TLS certificate when TLS auth is on and none exists.
+
+    With ``network.tailscaleCert`` set, use ``tailscale cert`` (a real
+    Let's Encrypt certificate for the MagicDNS name) so clients trust it
+    without a fingerprint prompt. Otherwise fall back to a self-signed cert.
+    """
+    net = cfg.get("network") or {}
+    if not net.get("auth") or not net.get("tls"):
         return
     TLS_DIR.mkdir(parents=True, exist_ok=True)
     os.chmod(TLS_DIR, 0o700)
-    if CERT_FILE.exists() and KEY_FILE.exists():
+    source_marker = VNC_DIR / "cert.source"
+    want = "tailscale" if net.get("tailscaleCert") else "openssl"
+    have = source_marker.read_text(encoding="utf-8").strip() if source_marker.exists() else ""
+    if CERT_FILE.exists() and KEY_FILE.exists() and have == want:
         return
-    if not shutil.which("openssl"):
-        raise RuntimeError("openssl is required to generate the TLS certificate")
+    for path in (CERT_FILE, KEY_FILE):
+        if path.exists():
+            try:
+                os.replace(path, path.with_suffix(path.suffix + ".bak"))
+            except OSError:
+                pass
+    if net.get("tailscaleCert"):
+        name = tailscale_dns_name()
+        if not name:
+            raise RuntimeError("tailscale is not available or has no MagicDNS name")
+        if not shutil.which("tailscale"):
+            raise RuntimeError("tailscale is required for --tailscale-cert")
+        rc, out, err = run(
+            ["tailscale", "cert", "--cert-file", str(CERT_FILE),
+             "--key-file", str(KEY_FILE), name],
+            timeout=60,
+        )
+        if rc != 0:
+            raise RuntimeError((err or out).strip() or "tailscale cert failed")
+    else:
+        if not shutil.which("openssl"):
+            raise RuntimeError("openssl is required to generate the TLS certificate")
     address = str((cfg.get("network") or {}).get("address") or "127.0.0.1")
     san = ["DNS:localhost", "IP:127.0.0.1", "IP:::1"]
     # Auto bind listens on every detected address, so the certificate has to
@@ -466,6 +524,36 @@ def ensure_tls(cfg: dict) -> None:
         raise RuntimeError((err or out).strip() or "openssl failed")
     os.chmod(KEY_FILE, 0o600)
     os.chmod(CERT_FILE, 0o600)
+    (VNC_DIR / "cert.source").write_text(want, encoding="utf-8")
+
+
+def ensure_rsa_key(cfg: dict) -> None:
+    """Generate the RSA-AES key used when X509 TLS is disabled.
+
+    neatvnc accepts only PKCS#1 PEM ("BEGIN RSA PRIVATE KEY"); OpenSSL 3's
+    default PKCS#8 output is rejected as "Unsupported RSA private key format".
+    """
+    net = cfg.get("network") or {}
+    if not net.get("auth") or net.get("tls"):
+        return
+    VNC_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(VNC_DIR, 0o700)
+    if RSA_KEY_FILE.exists():
+        try:
+            if RSA_KEY_FILE.read_text(encoding="utf-8").startswith("-----BEGIN RSA PRIVATE KEY-----"):
+                return
+        except OSError:
+            pass
+        os.replace(RSA_KEY_FILE, RSA_KEY_FILE.with_suffix(".pem.bak"))
+    if not shutil.which("openssl"):
+        raise RuntimeError("openssl is required to generate the RSA-AES key")
+    rc, out, err = run(
+        ["openssl", "genrsa", "-traditional", "-out", str(RSA_KEY_FILE), "2048"],
+        timeout=60,
+    )
+    if rc != 0:
+        raise RuntimeError((err or out).strip() or "openssl genrsa failed")
+    os.chmod(RSA_KEY_FILE, 0o600)
 
 
 def write_wayvnc_conf(cfg: dict) -> None:
@@ -475,15 +563,20 @@ def write_wayvnc_conf(cfg: dict) -> None:
         f"enable_auth={'true' if net.get('auth') else 'false'}",
     ]
     if net.get("auth"):
-        lines += [
-            f"certificate_file={CERT_FILE}",
-            f"private_key_file={KEY_FILE}",
-            f"username={str(net.get('username') or '').strip()}",
-        ]
+        lines.append(f"username={str(net.get('username') or '').strip()}")
         if net.get("pam"):
             lines.append("enable_pam=true")
         else:
             lines.append(f"password={read_secret()}")
+        if net.get("tls"):
+            lines += [
+                f"certificate_file={CERT_FILE}",
+                f"private_key_file={KEY_FILE}",
+            ]
+        else:
+            # Cert-free mode: TigerVNC uses RSA-AES, Remmina uses Apple-DH.
+            ensure_rsa_key(cfg)
+            lines.append(f"rsa_private_key_file={RSA_KEY_FILE}")
         if net.get("relaxEncryption"):
             lines.append("relax_encryption=true")
         if net.get("allowBrokenCrypto"):
@@ -838,6 +931,11 @@ def listen_addresses(cfg: dict) -> list[str]:
     if mode == "custom":
         address = str(network.get("address") or "").strip()
         return [address] if address else []
+    if mode == "tailscale":
+        for entry in detected_addresses():
+            if entry.get("kind") == "tailscale":
+                return [entry["address"]]
+        return []
     return [entry["address"] for entry in detected_addresses()]
 
 
@@ -1020,6 +1118,9 @@ def cmd_cert(args: argparse.Namespace) -> int:
     if args.action != "regenerate":
         print(json.dumps({"ok": False, "error": "usage: cert regenerate"}))
         return 2
+    if not (load_config().get("network") or {}).get("tls"):
+        print(json.dumps({"ok": False, "error": "TLS certificate is disabled; enable network.tls first"}))
+        return 2
     for path in (CERT_FILE, KEY_FILE):
         if path.exists():
             backup = path.with_suffix(path.suffix + ".bak")
@@ -1123,6 +1224,84 @@ def cmd_log(args: argparse.Namespace) -> int:
         return 1
     print(out)
     return 0
+
+
+def cmd_doctor(_args: argparse.Namespace) -> int:
+    """Run a battery of health checks and print a pass/fail report."""
+    checks: list[tuple[str, bool, str]] = []
+
+    def check(name: str, ok: bool, detail: str = "") -> None:
+        checks.append((name, bool(ok), detail))
+
+    # binaries
+    check("openssl", shutil.which("openssl") is not None,
+          shutil.which("openssl") or "missing")
+    check("wayvnc", shutil.which("wayvnc") is not None,
+          shutil.which("wayvnc") or "missing")
+    check("tailscale", shutil.which("tailscale") is not None,
+          shutil.which("tailscale") or "missing (optional)")
+
+    cfg = load_config()
+    secret = read_secret()
+    errors = validate(cfg, secret)
+    check("config valid", not errors, "; ".join(errors) if errors else "ok")
+    check("vnc.secret present", bool(secret), "mode 600" if secret else "missing")
+
+    net = cfg.get("network") or {}
+    tls = bool(net.get("tls"))
+    if tls:
+        check("TLS cert present", CERT_FILE.exists() and KEY_FILE.exists(),
+              str(CERT_FILE) if CERT_FILE.exists() else "missing")
+        if CERT_FILE.exists() and shutil.which("openssl"):
+            rc, out, _ = run(
+                ["openssl", "x509", "-in", str(CERT_FILE), "-noout",
+                 "-checkend", "0"], timeout=5)
+            check("TLS cert not expired", rc == 0, "valid" if rc == 0 else "expired")
+        if net.get("tailscaleCert"):
+            name = tailscale_dns_name()
+            check("tailscale MagicDNS", bool(name), name or "unavailable")
+    else:
+        check("TLS disabled", True, "certificate-free mode")
+
+    # service
+    active, enabled, state = service_state()
+    check("wayvnc.service installed", service_installed(), state)
+    check("wayvnc.service active", active, state)
+    check("autostart enabled", enabled, "enabled" if enabled else "disabled")
+
+    # port
+    port = int(net.get("port", 5900))
+    listen = listen_addresses(cfg)
+    check("bind addresses", bool(listen), ", ".join(listen) or "none")
+    rc, text, _ = run(["ss", "-ltn"], timeout=5)
+    listening = [addr for addr in listen if f":{port}" in text and addr in text]
+    check("port listening", bool(listening) if listen else False,
+          f"{port} on {', '.join(listening) or 'none'}")
+
+    # tailscale
+    if shutil.which("tailscale"):
+        rc, text, _ = run(["tailscale", "status", "--json"], timeout=5)
+        online = False
+        if rc == 0:
+            try:
+                online = bool(json.loads(text).get("Self", {}).get("Online"))
+            except (ValueError, AttributeError):
+                online = False
+        check("tailscale online", online, "online" if online else "offline")
+
+    # ufw
+    rc, text, _ = run(["ufw", "status"], timeout=5)
+    if rc == 0 and "Status: active" in text:
+        check("ufw allows port", f" {port}/tcp" in text or f"{port}" in text,
+              "check manually" if f"{port}" not in text else "ok")
+    else:
+        check("ufw", True, "inactive (port open to all interfaces)")
+
+    print(json.dumps({
+        "ok": all(ok for _, ok, _ in checks),
+        "checks": [{"name": n, "ok": ok, "detail": d} for n, ok, d in checks],
+    }, indent=2))
+    return 0 if all(ok for _, ok, _ in checks) else 1
 
 
 def cmd_validate(_args: argparse.Namespace) -> int:
@@ -1468,9 +1647,11 @@ def _auth_summary(cfg: dict) -> str:
     net = cfg.get("network") or {}
     if not net.get("auth"):
         return "disabled"
+    if net.get("tls"):
+        return "TLS + PAM (system password)" if net.get("pam") else "TLS + VNC password"
     if net.get("pam"):
-        return "TLS + PAM (system password)"
-    return "TLS + VNC password"
+        return "PAM (Apple-DH / RSA-AES, no certificate)"
+    return "VNC password (Apple-DH / RSA-AES, no certificate)"
 
 
 def _print_summary(cfg: dict) -> None:
@@ -1565,21 +1746,29 @@ def _network_menu(cfg: dict) -> bool:
         print(f"1) Bind mode: {net.get('bindMode', 'auto')}  (auto = localhost + LAN/Wi-Fi + Tailscale)")
         print(f"2) Custom address: {net.get('address', '')}")
         print(f"3) Port: {net.get('port', 5900)}")
-        print(f"4) TLS authentication: {'on' if net.get('auth') else 'off'}")
-        print(f"5) PAM authentication: {'on' if net.get('pam') else 'off'}")
-        print(f"6) Username: {net.get('username', '')}")
-        print("7) Set VNC password")
-        print("8) Regenerate TLS certificate")
-        print("9) Show detected addresses and firewall commands")
+        print(f"4) VNC authentication: {'on' if net.get('auth') else 'off'}")
+        print(f"5) TLS certificate (X509): {'on' if net.get('tls') else 'off'}")
+        print(f"t) Tailscale HTTPS certificate: {'on' if net.get('tailscaleCert') else 'off'}")
+        print(f"6) PAM authentication: {'on' if net.get('pam') else 'off'}")
+        print(f"7) Username: {net.get('username', '')}")
+        print("8) Set VNC password")
+        print("9) Regenerate TLS certificate")
+        print("a) Show detected addresses and firewall commands")
         print("f) Apply firewall rules for this port (sudo)")
         print("0) Back")
         choice = _menu_input("Select")
         if choice == "0":
             return dirty
         if choice == "1":
-            net["bindMode"] = "custom" if net.get("bindMode", "auto") == "auto" else "auto"
+            modes = ["auto", "custom", "tailscale"]
+            cur = str(net.get("bindMode") or "auto")
+            idx = modes.index(cur) if cur in modes else 0
+            net["bindMode"] = modes[(idx + 1) % len(modes)]
             if net["bindMode"] == "auto" and not net.get("auth"):
-                print("Automatic mode exposes LAN/Tailscale addresses and requires authentication.")
+                print("Automatic mode exposes LAN/Tailscale addresses; keep authentication enabled.")
+            if net["bindMode"] == "tailscale" and not shutil.which("tailscale"):
+                print("tailscale is not installed; falling back to auto.")
+                net["bindMode"] = "auto"
             dirty = True
         elif choice == "2":
             value = _menu_input("Custom bind address", str(net.get("address", "127.0.0.1")))
@@ -1592,15 +1781,21 @@ def _network_menu(cfg: dict) -> bool:
             net["port"] = _menu_int("Port", int(net.get("port", 5900)), 1024, 65535)
             dirty = True
         elif choice == "4":
-            net["auth"] = _menu_bool("TLS authentication", bool(net.get("auth")))
+            net["auth"] = _menu_bool("VNC authentication", bool(net.get("auth")))
             dirty = True
         elif choice == "5":
-            net["pam"] = _menu_bool("PAM authentication (system password)", bool(net.get("pam")))
+            net["tls"] = _menu_bool("TLS certificate (X509)", bool(net.get("tls")))
+            dirty = True
+        elif choice.lower() == "t":
+            net["tailscaleCert"] = _menu_bool("Tailscale HTTPS certificate", bool(net.get("tailscaleCert")))
             dirty = True
         elif choice == "6":
-            net["username"] = _menu_input("VNC username", str(net.get("username", "")))
+            net["pam"] = _menu_bool("PAM authentication (system password)", bool(net.get("pam")))
             dirty = True
         elif choice == "7":
+            net["username"] = _menu_input("VNC username", str(net.get("username", "")))
+            dirty = True
+        elif choice == "8":
             first = getpass.getpass("New VNC password: ")
             second = getpass.getpass("Repeat password: ")
             if not first or first != second:
@@ -1611,9 +1806,11 @@ def _network_menu(cfg: dict) -> bool:
                 write_secret(first)
                 print("Password saved. It takes effect after Apply/restart when PAM is off.")
                 dirty = True
-        elif choice == "8":
-            if not net.get("auth"):
-                print("TLS authentication is off; certificate is not used.")
+        elif choice == "9":
+            if not net.get("tls"):
+                print("TLS certificate is off; enable option 5 first.")
+                _menu_pause()
+                continue
             for path in (CERT_FILE, KEY_FILE):
                 if path.exists():
                     try:
@@ -1627,7 +1824,7 @@ def _network_menu(cfg: dict) -> bool:
             except RuntimeError as exc:
                 print(f"Failed: {exc}")
             _menu_pause()
-        elif choice == "9":
+        elif choice == "a":
             _print_addresses(cfg)
             _menu_pause()
         elif choice.lower() == "f":
@@ -2033,6 +2230,9 @@ def main(argv: list[str]) -> int:
 
     p = sub.add_parser("validate", help="validate the current config")
     p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("doctor", help="run health checks (binaries, config, service, port, cert, tailscale)")
+    p.set_defaults(func=cmd_doctor)
 
     p = sub.add_parser("run", help="run wayvnc (systemd entry point)")
     p.set_defaults(func=cmd_run)

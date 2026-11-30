@@ -17,8 +17,8 @@ Hyprland (single instance) ── Quickshell, PipeWire, lock screen
 ## What it supports
 
 - All physical monitors as one stream (`-a`) or one selected monitor (`-o`).
-- TLS authentication with a self-signed certificate and a VNC password
-  (or PAM authentication).
+- TLS/VeNCrypt authentication with a VNC password, or PAM (system password).
+  A certificate-free RSA-AES mode is available for vncviewer only (see below).
 - Bind to loopback, a Tailscale address, or another local address.
 - Render cursor, FPS limit, GPU option, client resize control, view-only mode.
 - Match the host keyboard layout, or override the XKB settings.
@@ -80,13 +80,35 @@ default is `5900`):
 ssh -L <port>:127.0.0.1:<port> user@host
 # then connect the VNC client to localhost:<port>
 
-# Same Ethernet/Wi-Fi network
-vncviewer <ethernet-ip>:<port>
-vncviewer <wifi-ip>:<port>
+# Same Ethernet/Wi-Fi network (double colon = TCP port)
+vncviewer <ethernet-ip>::<port>
+vncviewer <wifi-ip>::<port>
 
 # Tailscale / VPN
-vncviewer <tailscale-ip>:<port>
+vncviewer <tailscale-ip>::<port>
 ```
+
+The default is **TLS (VeNCrypt) with a VNC password**. Both clients work:
+
+- **Remmina** (VNC protocol): enter host and port, select the generated CA
+  certificate once (or set `cacert` in the connection file), then enter the
+  VNC password. libvncclient has no RSA-AES support and its Apple-DH path is
+  broken, so Remmina needs TLS. If it reports `Cannot load client certificate
+  or key`, generate a throwaway client keypair on the laptop
+  (`openssl req -x509 -newkey rsa:2048 -nodes -keyout client.key -out
+  client.crt -subj /CN=vnc-client`) and set `clientcert` / `clientkey` in the
+  `.remmina` file — the server ignores them, but the library insists on
+  loadable files.
+- **vncviewer** (TigerVNC 1.13+): accept the one-time certificate fingerprint
+  shown in Settings → VNC → Network & Security, then enter the VNC password.
+
+For **vncviewer only**, you can turn off **TLS certificate (X509)** in Settings
+→ VNC → Network & Security for certificate-free RSA-AES. Do not use that mode
+with Remmina. Never enable Apple-DH ("relax encryption"): neatvnc's
+implementation can crash `wayvnc` on an incoming connection.
+
+Set your VNC password with `~/.local/bin/end4pc-vnc password` (reads it from
+stdin); the installer creates a random one in `~/.config/end4-pC/vnc.secret`.
 
 X11 viewers need `DISPLAY`. Shells started inside the graphical session
 inherit it automatically; if you launch a viewer from a TTY or a script,
@@ -97,24 +119,35 @@ by your user, falling back to `:1`):
 . /path/to/end4-pC/scripts/gui-env.sh
 ```
 
-In every case, accept the self-signed certificate fingerprint shown in
-Settings → VNC → Network & Security on first connect.
-
 ## Security
 
-- TLS authentication is enabled by default. Automatic bind mode refuses to
-  start without authentication because it exposes LAN and Tailscale addresses.
-- PAM is available and uses the system password; otherwise a VNC password is
-  stored in `vnc.secret` with mode `600`. It is never printed by `status` and
-  never returned to the Settings page.
+- Authentication is enabled by default. Automatic bind mode refuses to start
+  without authentication because it exposes LAN and Tailscale addresses.
+- The default is **TLS/VeNCrypt with a VNC password**: the whole session is
+  encrypted and both Remmina and vncviewer can connect. Accept the certificate
+  fingerprint shown in Settings → VNC → Network & Security on first connect.
+- PAM can be enabled to use the system password instead, but it still needs
+  the TLS certificate for Remmina.
+- Certificate-free mode (TLS switch off) exposes only RSA-AES, which works
+  with vncviewer but **not** Remmina. Apple-DH must stay off: neatvnc's
+  implementation can crash the server (`__gmpz_powm_sec` divide-by-zero).
+- The VNC password is stored in `vnc.secret` with mode `600`. It is never
+  printed by `status` and never returned to the Settings page.
 - If authentication is disabled, only a loopback bind is allowed.
-- UFW must allow the port on each exposed interface. Run once as root:
-  ```bash
-  sudo ~/.local/bin/end4pc-vnc-firewall <port>
-  ```
-  This allows `lo`, `tailscale0`, and every physical `en*`/`eth*`/`wl*`/
-  `wlan*` interface. It deliberately does not open docker, libvirt, or the
-  hotspot interface.
+- **Trusted certificate:** with Tailscale, enable **Tailscale HTTPS certificate**
+  in Settings (or run `tailscale cert <magicdns-name>`) to replace the
+  self-signed cert with a real Let's Encrypt one — clients connect with no
+  fingerprint prompt.
+- **Tailscale-only bind:** set bind mode to `tailscale` to expose the port only
+  on `tailscale0`; combine with Tailscale ACLs for per-device access control.
+- **Brute-force protection:** copy `optional/vnc/files/fail2ban/end4pc-vnc.conf`
+  to `/etc/fail2ban/filter.d/` and append the `jail.local` snippet, then
+  `systemctl restart fail2ban`.
+- **Firewall:** if UFW is enabled, run `sudo ~/.local/bin/end4pc-vnc-firewall
+  <port>` to allow loopback, Ethernet/Wi-Fi and Tailscale only. It deliberately
+  does not open docker, libvirt, or the hotspot interface.
+- **Diagnostics:** `~/.local/bin/end4pc-vnc doctor` checks binaries, config,
+  service, port, certificate, tailscale and firewall in one pass.
 - The self-signed certificate is intentionally local; compare its SHA256
   fingerprint on first connect.
 
@@ -124,7 +157,7 @@ Settings → VNC → Network & Security on first connect.
 
 - service start/stop/restart and autostart;
 - capture mode, output, FPS, cursor, GPU, resizing;
-- automatic or custom bind mode, port, TLS, username, password, certificate, PAM;
+- automatic or custom bind mode, port, authentication, optional TLS certificate, username, password, PAM;
 - detected loopback, Ethernet/Wi-Fi and Tailscale addresses with firewall hints;
 - remote input and keyboard layout;
 - **Lock on disconnect** (on by default, uses the theme lock and never unlocks on connect),
@@ -173,7 +206,7 @@ vnc-configurator
 end4pc-vnc menu
 ```
 
-It covers the service, bind mode, port, TLS/PAM/password, capture, encoding,
+It covers the service, bind mode, port, authentication/TLS certificate/PAM/password, capture, encoding,
 input, behaviour, clients, live output switching and logs. Changes are staged;
 the menu applies them through the same validated controller as the Settings
 page. It needs a TTY (`ssh -t`) for prompts and password entry.
@@ -193,6 +226,7 @@ page. It needs a TTY (`ssh -t`) for prompts and password entry.
 ~/.local/bin/end4pc-vnc disconnect-all
 ~/.local/bin/end4pc-vnc output-set HDMI-A-2
 ~/.local/bin/end4pc-vnc desktop-name "end4-pC"
+~/.local/bin/end4pc-vnc doctor
 ~/.local/bin/end4pc-vnc log -n 200
 ~/.local/bin/end4pc-vnc menu        # interactive configurator
 ```
