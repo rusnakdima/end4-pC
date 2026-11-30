@@ -76,7 +76,8 @@ ShellRoot {
         "tst_waydroid_service.qml",
         "tst_settings_escape.qml",
         "tst_navigation_rail.qml",
-        "tst_favicon.qml"
+        "tst_favicon.qml",
+        "tst_voice_assistant.qml"
     ]
 
     property int doneCount: 0

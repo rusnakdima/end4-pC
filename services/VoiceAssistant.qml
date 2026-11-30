@@ -1,0 +1,75 @@
+pragma Singleton
+pragma ComponentBehavior: Bound
+
+import qs.modules.common
+import QtQuick
+import Quickshell
+
+/**
+ * State of the Android-style voice flow.
+ *
+ * The service deliberately does not touch the microphone, the AI backend or
+ * any window: it publishes state and emits requests, which shell.qml wires
+ * to SpeechToText, Ai and the floating chat window. That keeps the flow
+ * testable without a backend process or an API key.
+ */
+Singleton {
+    id: root
+
+    // idle | listening | chat
+    property string state: "idle"
+    property bool chatVisible: false
+    property string pendingTranscript: ""
+
+    readonly property bool enabled: Config.options.voiceAssistant.enabled
+
+    signal dictationStartRequested()
+    signal dictationStopRequested()
+    signal assistantRequested(string text)
+
+    function activate(): void {
+        if (!root.enabled || root.state === "listening") return;
+        root.state = "listening";
+        root.dictationStartRequested();
+    }
+
+    function toggle(): void {
+        if (root.state === "listening") {
+            root.state = "idle";
+            root.dictationStopRequested();
+            return;
+        }
+        root.activate();
+    }
+
+    function acceptTranscript(text: string): void {
+        const trimmed = (text ?? "").trim();
+        if (trimmed.length === 0) return;
+        root.pendingTranscript = trimmed;
+        root.chatVisible = true;
+        root.state = "chat";
+        root.assistantRequested(trimmed);
+    }
+
+    function closeChat(): void {
+        root.chatVisible = false;
+        root.pendingTranscript = "";
+        root.state = "idle";
+    }
+
+    // The recorder can also be stopped from the bar button; do not leave the
+    // pill in "listening" after an external stop.
+    function syncRecorderState(recording: bool, transcribing: bool): void {
+        if (root.state === "listening" && !recording && !transcribing)
+            root.state = "idle";
+    }
+
+    function status(): var {
+        return {
+            state: root.state,
+            chatVisible: root.chatVisible,
+            pendingTranscript: root.pendingTranscript,
+            enabled: root.enabled
+        };
+    }
+}

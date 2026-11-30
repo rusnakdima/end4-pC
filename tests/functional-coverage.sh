@@ -38,6 +38,7 @@ declare -A EXPLICIT_MAP=(
     [HyprlandConfig]="tst_hyprland_config.qml"
     [OnlineWallpapers]="tst_online_wallpapers.qml"
     [SpeechToText]="tst_speech_to_text.qml"
+    [VoiceAssistant]="tst_voice_assistant.qml"
     [BarContent]="tst_bar_content.qml"
     [ThumbnailImage]="tst_thumbnail_image.qml"
     [StringUtils]="tst_strings.qml"

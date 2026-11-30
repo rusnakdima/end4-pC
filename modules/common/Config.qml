@@ -138,6 +138,12 @@ Singleton {
                 property bool streaming: true // type each phrase while speaking
             }
 
+            property JsonObject voiceAssistant: JsonObject {
+                property bool enabled: true
+                property int windowWidth: 420
+                property int windowHeight: 520
+            }
+
             property JsonObject appearance: JsonObject {
                 property string uiBackground: "themed"
                 property bool extraBackgroundTint: true
