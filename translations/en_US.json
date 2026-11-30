@@ -1963,6 +1963,7 @@
     "Silence notifications": "Silence notifications",
     "Stop notification daemons that conflict with the shell": "Stop notification daemons that conflict with the shell",
     "Timeout (seconds)": "Timeout (seconds)",
+    "Minimum display time (seconds)": "Minimum display time (seconds)",
     "Tooltips & cycling": "Tooltips & cycling",
     "Control Center toggles": "Control Center toggles",
     "Related settings": "Related settings",

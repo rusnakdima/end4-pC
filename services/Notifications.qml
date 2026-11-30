@@ -2,6 +2,7 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 
 import qs.modules.common
+import qs.modules.common.functions
 import qs
 import QtQuick
 import Quickshell
@@ -177,9 +178,15 @@ Singleton {
             if (!root.popupInhibited) {
                 newNotifObject.popup = true;
                 if (notification.expireTimeout != 0) {
+                    // The sender's expiry is only a hint: clamp it up to the
+                    // user's configured minimum so short "toast" timeouts
+                    // cannot make the popup vanish in a fraction of a second.
                     newNotifObject.timer = notifTimerComponent.createObject(root, {
                         "notificationId": newNotifObject.notificationId,
-                        "interval": notification.expireTimeout < 0 ? (Config?.options.notifications.timeout ?? 7000) : notification.expireTimeout,
+                        "interval": NotificationUtils.popupInterval(
+                            notification.expireTimeout,
+                            Config?.options.notifications.timeout ?? 7000
+                        ),
                     });
                 }
                 root.unread++;

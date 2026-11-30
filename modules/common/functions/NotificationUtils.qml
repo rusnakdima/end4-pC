@@ -52,6 +52,23 @@ Singleton {
     }
 
     /**
+     * Popup lifetime in milliseconds. The configured minimum is a floor, so a
+     * sender asking for a shorter expiry cannot make a notification flash by.
+     * A longer sender timeout is preserved. -1 (server default) and 0 (never
+     * expire) fall back to the configured value; the caller skips 0 entirely.
+     *
+     * @param { number } senderTimeoutMs  expireTimeout from the D-Bus sender
+     * @param { number } minimumMs        user-configured minimum display time
+     * @returns { number }
+     */
+    function popupInterval(senderTimeoutMs, minimumMs) {
+        const minimum = Math.max(0, Math.round(Number(minimumMs) || 0));
+        const sender = Math.round(Number(senderTimeoutMs) || 0);
+        if (sender <= 0) return minimum;
+        return Math.max(minimum, sender);
+    }
+
+    /**
      * @param { number | string | Date } timestamp 
      * @returns { string }
      */

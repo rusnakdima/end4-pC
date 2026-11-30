@@ -39,11 +39,15 @@ ContentPage {
                 }
 
                 ConfigSpinBox {
-                    text: Translation.tr("Timeout (seconds)")
-                    value: Config.options.notifications.timeout
+                    text: Translation.tr("Minimum display time (seconds)")
+                    value: Math.round(Config.options.notifications.timeout / 1000)
                     from: 1
                     to: 120
-                    onValueChanged: Config.options.notifications.timeout = value
+                    onValueModified: {
+                        const next = Math.round(value * 1000);
+                        if (next !== Config.options.notifications.timeout)
+                            Config.options.notifications.timeout = next;
+                    }
                 }
 
                 ConfigSwitch {

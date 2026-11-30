@@ -252,6 +252,27 @@ def test_quick_control_keys_follow_the_new_section_title():
     assert '"about:System updates (Arch only)/Check interval (mins)"' in text
 
 
+def test_notification_timeout_is_edited_in_seconds_and_stored_in_ms():
+    """The popup minimum is a user-facing seconds spinbox over a ms config leaf."""
+    page = (PAGES / 'NotificationsConfig.qml').read_text()
+    assert 'Translation.tr("Minimum display time (seconds)")' in page
+    assert 'Math.round(Config.options.notifications.timeout / 1000)' in page
+    assert 'Math.round(value * 1000)' in page
+    assert 'Config.options.notifications.timeout = next' in page
+    assert 'onValueModified:' in page
+
+    # The service must apply that minimum to every popup, not just to
+    # notifications whose sender left the expiry unset.
+    service = (ROOT / 'services/Notifications.qml').read_text()
+    assert 'NotificationUtils.popupInterval(' in service
+    assert 'Config?.options.notifications.timeout ?? 7000' in service
+
+    # One canonical editor: the overview controls used to hold stale copies.
+    for name in ('services/SettingsQuickControls.qml',
+                 'modules/ii/settings/DashboardSettingsCatalog.qml'):
+        assert 'notifications.timeout' not in (ROOT / name).read_text(), name
+
+
 def test_invalid_material_symbols_are_replaced():
     dnd = [b for b in section_blocks('NotificationsConfig.qml')
            if 'Do Not Disturb' in b]
@@ -800,6 +821,7 @@ def test_grouped_list_rows_track_child_implicit_height():
 
 
 ALL_TESTS = [
+    test_notification_timeout_is_edited_in_seconds_and_stored_in_ms,
     test_no_readonly_section_id_assignment,
     test_region_selector_single_owner,
     test_sidebar_section_groups_contiguous,

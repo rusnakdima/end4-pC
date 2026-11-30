@@ -1857,6 +1857,7 @@
     "Theme Qt Quick apps": "Theme Qt Quick apps",
     "Theme application windows": "Theme application windows",
     "Timeout (seconds)": "Timeout (seconds)",
+    "Minimum display time (seconds)": "Minimum display time (seconds)",
     "Tint strength (%)": "Tint strength (%)",
     "Tooltips & cycling": "Tooltips & cycling",
     "VNC": "VNC",

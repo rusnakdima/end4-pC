@@ -102,6 +102,24 @@ TestCase {
         compare(NotificationUtils.getFriendlyNotifTimeString("not a date"), "");
     }
 
+    function test_a_short_sender_timeout_is_floored_to_the_configured_minimum() {
+        compare(NotificationUtils.popupInterval(500, 7000), 7000);
+        compare(NotificationUtils.popupInterval(1000, 3000), 3000);
+        compare(NotificationUtils.popupInterval(-1, 7000), 7000);
+    }
+
+    function test_a_long_sender_timeout_is_preserved() {
+        compare(NotificationUtils.popupInterval(30000, 7000), 30000);
+        compare(NotificationUtils.popupInterval(7000, 7000), 7000);
+    }
+
+    function test_an_expiry_of_zero_means_no_timer() {
+        // The caller never creates a timer for 0 ("never expire"), but the
+        // helper must still return a harmless value rather than 0/NaN.
+        compare(NotificationUtils.popupInterval(0, 7000), 7000);
+        compare(NotificationUtils.popupInterval(NaN, 7000), 7000);
+    }
+
     function test_a_body_is_required() {
         // DEFECT: the helper dereferences the body without a guard, so a
         // notification without a body throws a TypeError instead of
