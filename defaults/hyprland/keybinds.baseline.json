@@ -1,11 +1,11 @@
 {
- "catalog_binds": 213,
- "hyprctl_binds": 211,
+ "catalog_binds": 214,
+ "hyprctl_binds": 212,
  "runtime_only_ids": [
   "bind",
   "bind-2"
  ],
- "id_sha256": "aed69d5a240f4cbb1a6ccfebb526cfb12564fd5c9521ff8fc441d974d4bfd666",
+ "id_sha256": "65ed860d601cd5ae54ebca15230d0f326f31028e6241c2ca8166cff2a81987e7",
  "duplicate_combo_whitelist": {
   "SUPER + SHIFT + S": [
    "utilities",

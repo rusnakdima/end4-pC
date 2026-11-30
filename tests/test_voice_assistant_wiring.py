@@ -5,6 +5,7 @@ request, IPC, floating window). These tests pin the connections between them
 without starting a compositor or an AI backend.
 """
 
+import json
 import unittest
 from pathlib import Path
 
@@ -13,6 +14,7 @@ SHELL = ROOT / "shell.qml"
 STT = ROOT / "services/SpeechToText.qml"
 WINDOW = ROOT / "modules/ii/voiceAssistant/VoiceAssistantWindow.qml"
 BAR = ROOT / "modules/ii/bar/UtilButtons.qml"
+CATALOG = ROOT / "defaults/hyprland/keybinds.json"
 
 
 def block(path, needle, span=420):
@@ -105,6 +107,15 @@ class VoiceAssistantWiringTest(unittest.TestCase):
 
     def test_bar_keeps_existing_dictation_button(self):
         self.assertGreaterEqual(BAR.read_text().count("SpeechToText.toggleDictation()"), 2)
+
+    def test_catalog_binds_headset_hook_to_assistant(self):
+        binds = json.loads(CATALOG.read_text())["binds"]
+        matches = [
+            b for b in binds
+            if b.get("dispatch", {}).get("arg", {}).get("value") == "quickshell:voiceAssistantToggle"
+        ]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["combo"], "code:248")
 
 
 if __name__ == "__main__":

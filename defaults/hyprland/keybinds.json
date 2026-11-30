@@ -4488,6 +4488,25 @@
       }
      },
      "code": "hl.bind(\"SUPER + SHIFT + R\", hl.dsp.global(\"quickshell:regionRecord\"), { description = \"Utilities: Record region\" })"
+    },
+    {
+     "id": "bind-33",
+     "source": "main",
+     "line": 92,
+     "category": "Utilities",
+     "group": "",
+     "combo": "code:248",
+     "description": "Shell: Voice assistant (headset button)",
+     "label": "Shell: Voice assistant (headset button)",
+     "options": {},
+     "dispatch": {
+      "kind": "global",
+      "arg": {
+       "kind": "string",
+       "value": "quickshell:voiceAssistantToggle"
+      }
+     },
+     "code": "hl.bind(\"code:248\", hl.dsp.global(\"quickshell:voiceAssistantToggle\"), { description = \"Shell: Voice assistant (headset button)\" })"
     }
    ]
 }
