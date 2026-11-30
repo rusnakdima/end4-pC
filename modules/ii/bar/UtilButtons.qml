@@ -258,6 +258,43 @@ Item {
             }
         }
 
+        // Voice assistant button: same flow as the headset key and IPC.
+        // Independent of showSttToggle so the old dictation button keeps its
+        // own visibility setting.
+        Loader {
+            active: Config.options.voiceAssistant.enabled
+            visible: active
+            sourceComponent: isMaterial ? voiceAssistantM3 : legacyVoiceAssistant
+        }
+        Component {
+            id: voiceAssistantM3
+            UtilButton {
+                iconText: "auto_awesome"
+                forceHovered: VoiceAssistant.state === "listening"
+                onClicked: VoiceAssistant.toggle()
+            }
+        }
+        Component {
+            id: legacyVoiceAssistant
+            CircleUtilButton {
+                colBackground: VoiceAssistant.state === "listening" ? Appearance.colors.colPrimaryContainer : "transparent"
+                buttonRadius: VoiceAssistant.state === "listening" ? Appearance.rounding.normal : implicitHeight / 2
+                onClicked: VoiceAssistant.toggle()
+
+                Behavior on colBackground { ColorAnimation { duration: 200 } }
+                Behavior on buttonRadius { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+                MaterialSymbol {
+                    horizontalAlignment: Qt.AlignHCenter
+                    anchors.centerIn: parent
+                    fill: VoiceAssistant.state === "listening" ? 1 : 0
+                    text: "auto_awesome"
+                    iconSize: Appearance.font.pixelSize.large
+                    color: VoiceAssistant.state === "listening" ? Appearance.colors.colPrimary : root.contentColor
+                }
+            }
+        }
+
         Loader {
             active: Config.options.bar.utilButtons.showKeyboardToggle
             visible: active

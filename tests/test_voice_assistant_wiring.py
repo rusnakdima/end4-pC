@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHELL = ROOT / "shell.qml"
 STT = ROOT / "services/SpeechToText.qml"
 WINDOW = ROOT / "modules/ii/voiceAssistant/VoiceAssistantWindow.qml"
+BAR = ROOT / "modules/ii/bar/UtilButtons.qml"
 
 
 def block(path, needle, span=420):
@@ -94,6 +95,16 @@ class VoiceAssistantWiringTest(unittest.TestCase):
     def test_shell_loads_window_only_when_enabled(self):
         loader = around(SHELL, 'source: "modules/ii/voiceAssistant/VoiceAssistantWindow.qml"')
         self.assertIn("active: Config.options.voiceAssistant.enabled", loader)
+
+    def test_bar_has_assistant_button_in_both_styles(self):
+        text = BAR.read_text()
+        self.assertIn("active: Config.options.voiceAssistant.enabled", text)
+        self.assertIn('iconText: "auto_awesome"', text)
+        self.assertIn('text: "auto_awesome"', text)
+        self.assertGreaterEqual(text.count("VoiceAssistant.toggle()"), 2)
+
+    def test_bar_keeps_existing_dictation_button(self):
+        self.assertGreaterEqual(BAR.read_text().count("SpeechToText.toggleDictation()"), 2)
 
 
 if __name__ == "__main__":
