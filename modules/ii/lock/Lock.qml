@@ -129,6 +129,13 @@ LockScreen {
                 if (WM.compositor !== "niri") {
                     restoreTimer.start()
                 }
+                // Re-focus the last window so input (including clicks/drags on
+                // floating PiP windows) is restored immediately after unlock.
+                Qt.callLater(() => {
+                    if (WM.compositor === "hyprland") {
+                        Hyprland.dispatch('hl.dsp.focus({ last = true })');
+                    }
+                });
             }
         }
     }

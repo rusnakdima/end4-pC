@@ -20,10 +20,10 @@ Scope {
         Loader {
             active: GlobalStates.screenLocked
             anchors.fill: parent
+            // No fade-out: the lock surface must be destroyed the instant the
+            // session unlocks, otherwise a transparent full-screen surface lingers
+            // and swallows input (PiP windows in particular never get it back).
             opacity: active ? 1 : 0
-            Behavior on opacity {
-                animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
-            }
             sourceComponent: root.lockSurface
         }
     }
