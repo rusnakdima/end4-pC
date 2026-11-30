@@ -329,6 +329,10 @@ Singleton {
             // opacity = "1 1" multiplies the global 0.85 by 1 and changes
             // nothing. Verified against Hyprland 0.57.2.
             if (disableOpacity) props.push("opaque = true");
+            // An upstream rules.lua pins PiP windows (pin = true), which makes
+            // them unmovable. The theme overrides that here so a PiP window
+            // can still be dragged after a lock/unlock cycle.
+            if (disableOpacity) props.push("pin = false");
             if (props.length === 0) continue;
             lines.push(`hl.window_rule({ ${matchClause}, ${props.join(", ")} })`);
             // A title may only become known after the window is created, so
@@ -339,7 +343,7 @@ Singleton {
                 const initialMatchParts = [];
                 if (classPattern.length > 0) initialMatchParts.push(`class = "${classPattern}"`);
                 initialMatchParts.push(`initial_title = "${titlePattern}"`);
-                lines.push(`hl.window_rule({ match = { ${initialMatchParts.join(", ")} }, opaque = true })`);
+                lines.push(`hl.window_rule({ match = { ${initialMatchParts.join(", ")} }, opaque = true, pin = false })`);
             }
         }
         return lines.join("\n") + "\n";

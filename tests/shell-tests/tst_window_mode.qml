@@ -468,6 +468,7 @@ TestCase {
         const src = WindowMode.rulesSource("tiling", rules, null);
         verify(src.indexOf('title = "Picture-in-Picture"') !== -1);
         verify(src.indexOf("opaque = true") !== -1);
+        verify(src.indexOf("pin = false") !== -1);
     }
 
     function test_a_title_scoped_opacity_rule_also_matches_the_initial_title() {
@@ -479,6 +480,7 @@ TestCase {
         const src = WindowMode.rulesSource("tiling", rules, null);
         verify(src.indexOf('initial_title = "Picture-in-Picture"') !== -1);
         compare(src.match(/opaque = true/g).length, 2);
+        compare(src.match(/pin = false/g).length, 2);
     }
 
     function test_disables_opacity_considers_the_title_too() {
