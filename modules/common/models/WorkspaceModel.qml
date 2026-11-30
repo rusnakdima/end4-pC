@@ -149,4 +149,14 @@ NestableObject {
     onGroupChanged: {
         updateWorkspaceOccupied()
     }
+
+    // If compositor detection is normalised after the first paint (see WM),
+    // the Hyprland branches above become active only then. Re-evaluate so the
+    // workspace buttons do not keep showing empty app indicators.
+    Connections {
+        target: WM
+        function onCompositorChanged(): void {
+            root.updateWorkspaceOccupied()
+        }
+    }
 }

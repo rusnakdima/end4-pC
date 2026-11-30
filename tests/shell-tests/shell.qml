@@ -77,7 +77,7 @@ ShellRoot {
         "tst_settings_escape.qml",
         "tst_navigation_rail.qml",
         "tst_favicon.qml",
-        "tst_voice_assistant.qml"
+        "tst_voice_assistant.qml", "tst_compositor_detect.qml"
     ]
 
     property int doneCount: 0

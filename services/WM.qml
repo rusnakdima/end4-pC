@@ -4,25 +4,22 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.modules.common.functions
 
 Singleton {
     id: root
 
-    readonly property string compositor: detectCompositor()
+    // Assignable: if no marker is present but the Hyprland backend fallback is
+    // used below, the string is normalised so every compositor gate agrees
+    // with the backend that is actually running.
+    property string compositor: detectCompositor()
+    readonly property bool isHyprland: root.compositor === "hyprland"
     property QtObject backend: null
 
     function switchWorkspaceRelative(direction) { backend?.switchWorkspaceRelative(direction) }
 
     function detectCompositor() {
-        const desktop = (Quickshell.env("XDG_CURRENT_DESKTOP") ?? "").toLowerCase();
-        const session = (Quickshell.env("XDG_SESSION_DESKTOP") ?? "").toLowerCase();
-        const combined = desktop + " " + session;
-
-        if (combined.includes("hyprland")) return "hyprland";
-        if (combined.includes("niri")) return "niri";
-        if (combined.includes("sway")) return "sway";
-        if (combined.includes("mango")) return "mango";
-        return "unknown";
+        return CompositorDetect.detect(key => Quickshell.env(key));
     }
 
     Component { id: hyprlandComp; HyprlandBackend {} }
@@ -37,7 +34,11 @@ Singleton {
         // case "sway":  backend = swayComp.createObject(root); break;
         // case "mango": backend = mangoComp.createObject(root); break;
         default:
-            console.log("[WM] Unknown compositor: " + root.compositor + ", falling back to Hyprland backend");
+            console.warn("[WM] Unknown compositor, falling back to the Hyprland backend");
+            // Keep the gate string in sync with the backend we just chose.
+            // Without this, GlobalShortcut and HyprlandData stay disabled even
+            // though the Hyprland backend is alive and working.
+            root.compositor = "hyprland";
             backend = hyprlandComp.createObject(root);
         }
     }

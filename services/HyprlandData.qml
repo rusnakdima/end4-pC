@@ -57,7 +57,7 @@ Singleton {
         interval: 60
         repeat: false
         onTriggered: {
-            if (WM.compositor !== "hyprland") return;
+            if (!WM.isHyprland) return;
             if (root._pendingClients) {
                 getClients.running = false;
                 getClients.running = true;
@@ -84,7 +84,7 @@ Singleton {
     }
 
     function queueUpdate(clients = false, workspaces = false, monitors = false, layers = false) {
-        if (WM.compositor !== "hyprland") return;
+        if (!WM.isHyprland) return;
         if (clients) root._pendingClients = true;
         if (workspaces) root._pendingWorkspaces = true;
         if (monitors) root._pendingMonitors = true;
@@ -122,7 +122,7 @@ Singleton {
     }
 
     Component.onCompleted: {
-        if (WM.compositor === "hyprland") {
+        if (WM.isHyprland) {
             getClients.running = true;
             getMonitors.running = true;
             getLayers.running = true;
@@ -131,9 +131,25 @@ Singleton {
         }
     }
 
+    // Self-repair: if the first fetch was gated off (compositor detected late)
+    // or hyprctl returned nothing on the first pass, fetch again once the first
+    // frame is painted. One shot only; event-driven updates take over after it.
+    Timer {
+        id: startupRepairTimer
+        interval: 600
+        repeat: false
+        running: true
+        onTriggered: {
+            if (!WM.isHyprland) return;
+            if (root.windowList.length > 0 && root.workspaces.length > 0 && root.monitors.length > 0) return;
+            console.warn("[HyprlandData] startup data missing; re-fetching live state");
+            root.updateAll();
+        }
+    }
+
     Connections {
         target: Hyprland
-        enabled: WM.compositor === "hyprland"
+        enabled: WM.isHyprland
 
         function onRawEvent(event) {
             const name = event.name;
