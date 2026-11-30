@@ -38,7 +38,9 @@ The user wants one Settings format that combines:
 - Changing Wi-Fi, Bluetooth, default apps, or keybind behavior.
 - Adding new themes or replacing the M3 palette with a separate hardcoded
   palette.
-- Google Tasks (explicitly excluded earlier).
+- Google Tasks was explicitly excluded earlier, but is now supported through
+  a separate local CLI bridge; see `docs/google-tasks.md`. The unified layout
+  itself was not changed for that feature.
 
 ## Builder-check rulings (2026-11-27)
 
