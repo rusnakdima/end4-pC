@@ -227,6 +227,11 @@ ShellRoot {
         }
     }
 
+    Loader {
+        active: Config.options.voiceAssistant.enabled
+        source: "modules/ii/voiceAssistant/VoiceAssistantWindow.qml"
+    }
+
     IpcHandler {
         target: "voiceAssistant"
 

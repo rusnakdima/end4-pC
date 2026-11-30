@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SHELL = ROOT / "shell.qml"
 STT = ROOT / "services/SpeechToText.qml"
+WINDOW = ROOT / "modules/ii/voiceAssistant/VoiceAssistantWindow.qml"
 
 
 def block(path, needle, span=420):
@@ -19,6 +20,14 @@ def block(path, needle, span=420):
     if pos < 0:
         return ""
     return text[pos:pos + span]
+
+
+def around(path, needle, before=220, after=220):
+    text = path.read_text()
+    pos = text.find(needle)
+    if pos < 0:
+        return ""
+    return text[max(0, pos - before):pos + after]
 
 
 class VoiceAssistantWiringTest(unittest.TestCase):
@@ -61,6 +70,30 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         deliver = block(STT, "function deliverTranscript", 700)
         self.assertIn('mode === "chat" || mode === "assistant"', deliver)
         self.assertIn("return;", deliver)
+
+    def test_window_is_frameless_and_always_on_top(self):
+        text = WINDOW.read_text()
+        self.assertIn("Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint", text)
+        self.assertIn("visible: VoiceAssistant.chatVisible", text)
+        self.assertNotIn("onClosing:", text)
+        self.assertNotIn("MouseArea", text)
+
+    def test_window_reuses_shared_ai_conversation(self):
+        text = WINDOW.read_text()
+        self.assertIn("ScriptModel", text)
+        self.assertIn("Ai.messageIDs", text)
+        self.assertIn("AiMessage", text)
+
+    def test_window_input_and_controls(self):
+        text = WINDOW.read_text()
+        self.assertIn("StyledTextArea", text)
+        self.assertIn("Ai.sendUserMessage(", text)
+        self.assertIn("VoiceAssistant.toggle()", text)
+        self.assertIn("VoiceAssistant.closeChat()", text)
+
+    def test_shell_loads_window_only_when_enabled(self):
+        loader = around(SHELL, 'source: "modules/ii/voiceAssistant/VoiceAssistantWindow.qml"')
+        self.assertIn("active: Config.options.voiceAssistant.enabled", loader)
 
 
 if __name__ == "__main__":
