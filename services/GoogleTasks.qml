@@ -19,6 +19,7 @@ Singleton {
     property string clientFilePath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/custom/google-tasks/client.json`)
     property string tokenFilePath: FileUtils.trimFileProtocol(`${Directories.state}/user/google-tasks-token.json`)
     property string mirrorFilePath: FileUtils.trimFileProtocol(`${Directories.state}/user/google-tasks.json`)
+    property string localTodoPath: FileUtils.trimFileProtocol(Directories.todoPath)
 
     property bool connected: false
     property bool syncing: false
@@ -35,6 +36,11 @@ Singleton {
     // must not overwrite what the user asked for.
     property string lastCommand: ""
     property var lastArgs: []
+
+    // Execution log for tests and diagnostics; not persisted.
+    property int executionCount: 0
+    property string lastExecutedCommand: ""
+    property var lastExecutedArgs: []
 
     property var queue: []
     property var active: null
@@ -83,7 +89,12 @@ Singleton {
             root.lists = Array.isArray(snapshot.lists) ? snapshot.lists : [];
             root.currentListId = snapshot.currentListId ?? "";
             root.tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
-            root.pending = Number(snapshot.pending ?? 0);
+            root.pending = Array.isArray(snapshot.pending)
+                ? snapshot.pending.length
+                : Number(snapshot.pending ?? 0);
+            root.executionCount += 1;
+            root.lastExecutedCommand = String(snapshot.command ?? "");
+            root.lastExecutedArgs = Array.isArray(snapshot.args) ? snapshot.args.slice() : [];
             if (snapshot.error)
                 root.error = String(snapshot.error);
             else if (snapshot.ok === false)
@@ -98,7 +109,7 @@ Singleton {
         root.syncing = false;
 
         if (needsFollowup)
-            root.enqueue("sync", [], false, false);
+            root.enqueue("sync", ["--local-todo", root.localTodoPath], false, false);
         else
             root.pump();
     }
@@ -108,11 +119,11 @@ Singleton {
     }
 
     function login() {
-        root.enqueue("login", [], true, false);
+        root.enqueue("login", [], true, true);
     }
 
     function sync() {
-        root.enqueue("sync", [], true, false);
+        root.enqueue("sync", ["--local-todo", root.localTodoPath], true, false);
     }
 
     function selectList(id) {
@@ -120,7 +131,7 @@ Singleton {
     }
 
     function addTask(content) {
-        root.enqueue("add", ["--list-id", root.currentListId, "--title", content], true, true);
+        root.enqueue("add", ["--list-id", root.currentListId, "--title", content], true, false);
     }
 
     function setDone(index, done) {
@@ -130,7 +141,7 @@ Singleton {
             return;
         }
         root.enqueue(done ? "complete" : "uncomplete",
-            ["--list-id", root.currentListId, "--task-id", task.googleId], true, true);
+            ["--list-id", root.currentListId, "--task-id", task.googleId], true, false);
     }
 
     function deleteTask(index) {
@@ -140,7 +151,7 @@ Singleton {
             return;
         }
         root.enqueue("delete",
-            ["--list-id", root.currentListId, "--task-id", task.googleId], true, true);
+            ["--list-id", root.currentListId, "--task-id", task.googleId], true, false);
     }
 
     function logout() {
@@ -154,4 +165,6 @@ Singleton {
         }
         onExited: code => root.applyOutput(stdoutCollector.text, code)
     }
+
+    Component.onCompleted: root.refresh()
 }

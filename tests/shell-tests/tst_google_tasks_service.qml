@@ -97,4 +97,30 @@ TestCase {
         verify(GoogleTasks.lastArgs.indexOf("--task-id") >= 0, "complete must carry a task id");
         verify(GoogleTasks.lastArgs.indexOf("t2") >= 0, "complete must target the selected list's task");
     }
+
+    function test_login_follows_up_with_local_todo_import() {
+        GoogleTasks.executionCount = 0;
+        GoogleTasks.login();
+        waitForIdle();
+        compare(GoogleTasks.executionCount, 2, "login must be followed by one sync");
+        compare(GoogleTasks.lastExecutedCommand, "sync");
+        verify(GoogleTasks.lastExecutedArgs.indexOf("--local-todo") >= 0,
+            "follow-up sync must import local tasks");
+    }
+
+    function test_mutation_does_not_double_sync() {
+        GoogleTasks.executionCount = 0;
+        GoogleTasks.addTask("Milk");
+        waitForIdle();
+        compare(GoogleTasks.executionCount, 1,
+            "the CLI mutation already syncs; QML must not enqueue a second sync");
+    }
+
+    function test_pending_count_uses_queue_length() {
+        GoogleTasks.applyOutput(
+            '{"ok":true,"connected":true,"error":"","lists":[],"currentListId":"","tasks":[],'
+            + '"pending":[{"type":"add"},{"type":"delete"}]}'
+        );
+        compare(GoogleTasks.pending, 2, "pending must reflect queued operations");
+    }
 }

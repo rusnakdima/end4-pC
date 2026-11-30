@@ -140,6 +140,13 @@ def load_client(path):
             config = json.load(handle)
     except (OSError, ValueError) as error:
         raise RuntimeError(f"cannot read Google Tasks client config: {error}") from error
+    # Google Cloud Console downloads wrap the credentials in "installed" (or
+    # "web"); older hand-written configs used the flat shape.
+    for wrapper in ("installed", "web"):
+        wrapped = config.get(wrapper)
+        if isinstance(wrapped, dict):
+            config = wrapped
+            break
     client_id = str(config.get("client_id", "")).strip()
     if not client_id:
         raise RuntimeError("Google Tasks client config has no client_id")
@@ -166,9 +173,18 @@ def print_snapshot(payload):
     print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
 
 
+def normalize_token(token):
+    result = dict(token)
+    if "expires_at" not in result and result.get("expires_in") is not None:
+        result["expires_at"] = time.time() + int(result["expires_in"])
+    return result
+
+
 def is_connected(token):
     if not token.get("access_token"):
         return False
+    if token.get("refresh_token"):
+        return True
     expires_at = token.get("expires_at")
     return expires_at is None or float(expires_at) > time.time()
 
@@ -300,7 +316,7 @@ class Mirror:
     def flush(self, client):
         pending = list(self.data.get("pending") or [])
         remaining = []
-        for op in pending:
+        for index, op in enumerate(pending):
             try:
                 kind = op.get("type")
                 if kind == "add":
@@ -319,7 +335,10 @@ class Mirror:
                 else:
                     continue
             except Exception:
-                remaining.append(op)
+                # Stop at the first failure; that operation and every later
+                # one stay queued in their original order.
+                remaining = pending[index:]
+                break
         self.data["pending"] = remaining
         self.save()
         return remaining
@@ -489,7 +508,7 @@ def command_login(args, token_store):
         )
         if "access_token" not in token:
             raise RuntimeError(token.get("error_description") or "Google sign-in failed")
-        token_store.save(token)
+        token_store.save(normalize_token(token))
         print_snapshot(snapshot("login", vars(args), connected=True))
         return 0
     except Exception as error:

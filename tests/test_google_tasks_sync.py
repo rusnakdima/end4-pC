@@ -136,6 +136,23 @@ class GoogleTasksSyncTest(unittest.TestCase):
         mirror.flush(client)
         self.assertEqual(len(client.calls), 1)
 
+    def test_flush_stops_at_first_failure_and_keeps_queue_order(self):
+        class FailingClient(RecordingClient):
+            def insert_task(self, list_id, title):
+                raise RuntimeError("offline")
+
+        mirror = cli.Mirror(self.mirror_file)
+        mirror.queue({"type": "add", "listId": "l1", "title": "Milk"})
+        mirror.queue({"type": "patch", "listId": "l1", "googleId": "t1", "status": "completed"})
+        client = FailingClient()
+
+        mirror.flush(client)
+
+        self.assertEqual(client.calls, [])
+        self.assertEqual(
+            [op["type"] for op in mirror.data["pending"]], ["add", "patch"]
+        )
+
     def test_complete_uses_patch_with_status_and_etag(self):
         mirror = cli.Mirror(self.mirror_file)
         mirror.queue(

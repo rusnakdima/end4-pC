@@ -72,5 +72,8 @@ TestCase {
         verify(label !== undefined, "status label alias must exist")
         compare(label.visible, true)
         verify(String(label.text).indexOf("Google Tasks") >= 0)
+        verify(String(label.text).indexOf("not connected") === -1, "connected backend must not show a disconnected label")
+        compare(widget.googleTasksSyncButtonItem.visible, true, "sync button must be visible when connected")
+        compare(widget.googleTasksLoginButtonItem.buttonText, "Sign out")
     }
 }

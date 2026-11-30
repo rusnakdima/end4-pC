@@ -2,9 +2,11 @@
 
 import hashlib
 import importlib.util
+import json
 import os
 import pathlib
 import tempfile
+import time
 import unittest
 from urllib.parse import parse_qs, urlparse
 
@@ -70,6 +72,36 @@ class GoogleTasksOauthTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][0], "https://oauth2.googleapis.com/token")
         self.assertEqual(calls[0][1]["grant_type"], "refresh_token")
+
+    def test_load_client_unwraps_google_console_installed_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "client.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(
+                    {
+                        "installed": {
+                            "client_id": "desktop.apps.googleusercontent.com",
+                            "client_secret": "secret",
+                            "project_id": "unused",
+                        }
+                    },
+                    handle,
+                )
+            self.assertEqual(
+                cli.load_client(path),
+                ("desktop.apps.googleusercontent.com", "secret"),
+            )
+
+    def test_is_connected_uses_refresh_token_when_access_token_expired(self):
+        token = {"access_token": "expired", "refresh_token": "r", "expires_at": 1}
+        self.assertTrue(cli.is_connected(token))
+        self.assertFalse(cli.is_connected({"access_token": "expired", "expires_at": 1}))
+
+    def test_normalize_token_sets_expires_at_from_expires_in(self):
+        normalized = cli.normalize_token({"access_token": "a", "expires_in": 3600})
+        self.assertIn("expires_at", normalized)
+        self.assertGreater(normalized["expires_at"], time.time() + 3500)
+        self.assertEqual(normalized["access_token"], "a")
 
 
 if __name__ == "__main__":

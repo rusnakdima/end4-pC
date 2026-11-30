@@ -18,6 +18,7 @@ Singleton {
     property var backend: GoogleTasks
     property var list: []
 
+    readonly property bool connected: root.remoteMode
     readonly property bool remoteMode: root.backend !== null && root.backend.connected === true
     readonly property var lists: root.remoteMode && root.backend.lists ? root.backend.lists : []
     readonly property string currentListId: root.remoteMode && root.backend.currentListId ? root.backend.currentListId : ""
