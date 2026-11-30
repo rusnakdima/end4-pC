@@ -187,4 +187,63 @@ ShellRoot {
             if (SpeechToText.recording) SpeechToText.stopRecording();
         }
     }
+
+    // Voice assistant: the service owns the state, this shell owns the side
+    // effects. Both entry points (GUI button, headset key, IPC) land on the
+    // same toggle, so the flow is identical whichever one was pressed.
+    CompositorGlobalShortcut {
+        name: "voiceAssistantToggle"
+        description: "Toggles the voice assistant"
+
+        onPressed: VoiceAssistant.toggle()
+    }
+
+    Connections {
+        target: VoiceAssistant
+
+        function onDictationStartRequested(): void {
+            SpeechToText.toggleDictation("assistant");
+        }
+        function onDictationStopRequested(): void {
+            if (SpeechToText.recording) SpeechToText.stopRecording();
+        }
+        function onAssistantRequested(text): void {
+            Ai.sendUserMessage(text);
+        }
+    }
+
+    Connections {
+        target: SpeechToText
+
+        function onTranscriptReady(text): void {
+            if (SpeechToText.deliveryMode === "assistant")
+                VoiceAssistant.acceptTranscript(text);
+        }
+        function onRecordingChanged(): void {
+            VoiceAssistant.syncRecorderState(SpeechToText.recording, SpeechToText.transcribing);
+        }
+        function onTranscribingChanged(): void {
+            VoiceAssistant.syncRecorderState(SpeechToText.recording, SpeechToText.transcribing);
+        }
+    }
+
+    IpcHandler {
+        target: "voiceAssistant"
+
+        function toggle(): void {
+            VoiceAssistant.toggle();
+        }
+        function start(): void {
+            if (VoiceAssistant.state !== "listening") VoiceAssistant.activate();
+        }
+        function stop(): void {
+            if (VoiceAssistant.state === "listening") VoiceAssistant.toggle();
+        }
+        function close(): void {
+            VoiceAssistant.closeChat();
+        }
+        function status(): string {
+            return JSON.stringify(VoiceAssistant.status());
+        }
+    }
 }

@@ -301,7 +301,7 @@ Singleton {
         }
 
         const mode = root.deliveryMode;
-        if (mode === "chat") return; // AiChat consumes transcriptReady itself.
+        if (mode === "chat" || mode === "assistant") return; // AiChat / VoiceAssistant consume transcriptReady themselves.
 
         if (mode === "clipboard" || mode === "both") {
             Quickshell.clipboardText = trimmed;
