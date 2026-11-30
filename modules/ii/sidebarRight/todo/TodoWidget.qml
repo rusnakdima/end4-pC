@@ -38,6 +38,8 @@ Item {
         anchors.fill: parent
         spacing: 0
 
+        GoogleTasksAccountRow {}
+
         SecondaryTabBar {
             id: tabBar
             currentIndex: swipeView.currentIndex
