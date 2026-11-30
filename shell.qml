@@ -203,6 +203,11 @@ ShellRoot {
 
         function onDictationStartRequested(): void {
             SpeechToText.toggleDictation("assistant");
+            // A muted or disabled microphone makes toggleDictation() refuse the
+            // start without changing recorder state. Clear the listening flag
+            // instead of leaving the bar button and chat mic stuck.
+            if (!SpeechToText.recording && !SpeechToText.transcribing)
+                VoiceAssistant.syncRecorderState(false, false);
         }
         function onDictationStopRequested(): void {
             if (SpeechToText.recording) SpeechToText.stopRecording();

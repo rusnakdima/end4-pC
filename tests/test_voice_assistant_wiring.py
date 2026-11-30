@@ -52,6 +52,12 @@ class VoiceAssistantWiringTest(unittest.TestCase):
             block(SHELL, "function onDictationStartRequested"),
         )
 
+    def test_shell_clears_listening_when_start_is_refused(self):
+        handler = block(SHELL, "function onDictationStartRequested", 650)
+        self.assertIn("SpeechToText.recording", handler)
+        self.assertIn("SpeechToText.transcribing", handler)
+        self.assertIn("VoiceAssistant.syncRecorderState(false, false)", handler)
+
     def test_shell_stops_dictation_on_stop_request(self):
         handler = block(SHELL, "function onDictationStopRequested")
         self.assertIn("SpeechToText.recording", handler)
