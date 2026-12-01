@@ -206,8 +206,8 @@ def test_relocated_pages_declare_local_helpers():
     assert 'function isUsed(' in quick
     assert 'readonly property color leftIconColor' in quick
     assert 'readonly property var barOptions: Config.options.bar' in quick
-    assert 'function setSidebarToggleEnabled(' in quick
-    assert 'function moveSidebarToggle(' in quick
+    assert 'function setSidebarToggleEnabled(' not in quick, 'dead quick-toggle helper'
+    assert 'function moveSidebarToggle(' not in quick, 'dead quick-toggle helper'
     control = (PAGES / 'ControlCenterConfig.qml').read_text()
     # Control Center owns only its own settings; the bar helper declarations
     # were unused there and must not survive the relocation.
@@ -626,10 +626,6 @@ def test_toggle_rows_use_specific_valid_icons():
             'notifications', 'keyboard', 'sports_esports',
             'screenshot_region', 'colorize',
         )),
-        'QuickConfig.qml': ('sidebarToggleIcon', (
-            'wifi', 'bluetooth', 'coffee', 'mic', 'volume_up', 'bedtime',
-            'play_pause', 'android',
-        )),
     }
     for name, (helper, icons) in cases.items():
         text = (PAGES / name).read_text()
@@ -894,22 +890,21 @@ def test_control_center_sections_are_relocated_by_type():
     assert page_titles('ControlCenterConfig.qml') == [
         'Control Center toggles', 'Related settings'
     ], page_titles('ControlCenterConfig.qml')
-    assert 'Sidebar quick toggles' in page_titles('QuickConfig.qml')
+    assert 'Sidebar quick toggles' not in page_titles('QuickConfig.qml'), \
+        'quick toggles are managed from the right panel, not in Settings'
     assert 'Utility buttons' in page_titles('ToolsConfig.qml')
     assert 'Bar layout' not in page_titles('ControlCenterConfig.qml')
-    # A title-only check is not enough: the option bindings themselves must
-    # have exactly one owner. Control Center must not retain the sidebar
-    # quick-toggle controls it used to host.
+    # No Settings pane may carry a redundant quick-toggle editor.
+    for path in PAGES.glob('*.qml'):
+        assert 'Sidebar quick toggles' not in page_titles(path.name), path.name
     control = (PAGES / 'ControlCenterConfig.qml').read_text()
     quick = (PAGES / 'QuickConfig.qml').read_text()
     assert 'Config.options.sidebar.quickToggles' not in control
-    assert 'Config.options.sidebar.quickToggles.style' in quick
-    assert 'Config.options.sidebar.quickToggles.android.columns' in quick
+    assert 'Config.options.sidebar.quickToggles' not in quick
 
 
 def test_relocated_sections_have_a_single_owner():
     expected = {
-        'Sidebar quick toggles': 'QuickConfig.qml',
         'Utility buttons': 'ToolsConfig.qml',
         'Control Center toggles': 'ControlCenterConfig.qml', 'Related settings': 'ControlCenterConfig.qml',
     }

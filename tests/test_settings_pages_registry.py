@@ -110,7 +110,6 @@ class SettingsPagesRegistryTest(unittest.TestCase):
             "Config.options.notifications.timeout",
             "Config.options.bar.indicators.notifications.showUnreadCount",
             "Config.options.launcher",
-            "Config.options.sidebar.quickToggles",
             "Config.options.time.format",
             "Config.options.time.secondPrecision",
             "Config.options.time.showDate",

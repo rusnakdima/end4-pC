@@ -29,59 +29,6 @@ ContentPage {
     }
     function isUsed(id) { return page.usedWidgets.includes(id) }
 
-    // Sidebar quick toggles were relocated out of ControlCenterConfig.
-    readonly property var sidebarToggleTypes: ["network", "bluetooth", "idleInhibitor", "mic", "audio", "nightLight", "liveWallpaper", "waydroid"]
-
-    readonly property var sidebarToggleIcons: ({
-        network: "wifi",
-        bluetooth: "bluetooth",
-        idleInhibitor: "coffee",
-        mic: "mic",
-        audio: "volume_up",
-        nightLight: "bedtime",
-        liveWallpaper: "play_pause",
-        waydroid: "android"
-    })
-
-    readonly property var sidebarToggleLabels: ({
-        network: Translation.tr("Network"),
-        bluetooth: Translation.tr("Bluetooth"),
-        idleInhibitor: Translation.tr("Keep awake"),
-        mic: Translation.tr("Microphone"),
-        audio: Translation.tr("Audio"),
-        nightLight: Translation.tr("Night light"),
-        liveWallpaper: Translation.tr("Live wallpaper"),
-        waydroid: Translation.tr("Waydroid")
-    })
-
-    function sidebarToggleIcon(type) { return page.sidebarToggleIcons[type] ?? "tune" }
-
-    function setSidebarToggleEnabled(type, enabled) {
-        const toggles = Config.options.sidebar.quickToggles.android.toggles ?? [];
-        const next = [];
-        for (const entry of toggles) {
-            if (entry.type !== type) next.push(entry);
-        }
-        if (enabled) next.push({ size: 1, type: type });
-        Config.options.sidebar.quickToggles.android.toggles = next;
-    }
-
-    function sidebarToggleEnabled(type) {
-        const toggles = Config.options.sidebar.quickToggles.android.toggles ?? [];
-        return toggles.some(entry => entry.type === type);
-    }
-
-    function moveSidebarToggle(type, delta) {
-        const toggles = Config.options.sidebar.quickToggles.android.toggles ?? [];
-        const index = toggles.findIndex(entry => entry.type === type);
-        const target = index + delta;
-        if (index < 0 || target < 0 || target >= toggles.length) return;
-        const next = toggles.slice();
-        const moved = next.splice(index, 1)[0];
-        next.splice(target, 0, moved);
-        Config.options.sidebar.quickToggles.android.toggles = next;
-    }
-
     readonly property color leftIconColor: {
         const name = Config.options.custom.iconColor || "onLayer0"
         return Appearance.colors[`col${name.charAt(0).toUpperCase()}${name.slice(1)}`] ?? Appearance.colors.colOnLayer0
@@ -791,69 +738,5 @@ ContentPage {
             }
         }
 
-        ContentSection {
-            icon: "tune"
-            shape: MaterialShape.Shape.Bun
-            title: Translation.tr("Sidebar quick toggles")
-            Layout.fillWidth: true
-
-            GroupedList {
-                Layout.fillWidth: true
-                // Relocated from Control Center: these two controls own the
-                // sidebar quick-toggle style and its column count.
-                ConfigSwitch {
-                    id: sidebarTogglesEnabled
-                    buttonIcon: "dashboard_customize"
-                    text: Translation.tr("Android-style quick toggles")
-                    checked: Config.options.sidebar.quickToggles.style === "android"
-                    onCheckedChanged: Config.options.sidebar.quickToggles.style = checked ? "android" : "default"
-                }
-                ConfigSpinBox {
-                    id: toggleColumns
-                    text: Translation.tr("Toggle columns")
-                    value: Config.options.sidebar.quickToggles.android.columns
-                    from: 2
-                    to: 8
-                    onValueChanged: Config.options.sidebar.quickToggles.android.columns = value
-                    ConfigBinding {
-                        target: toggleColumns
-                        property: "value"
-                        value: Config.options.sidebar.quickToggles.android.columns
-                    }
-                }
-                // The wrapper lets GroupedList measure the whole list as one
-                // row; a bare Repeater would leave its delegates at (0,0).
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Repeater {
-                        model: page.sidebarToggleTypes
-                        delegate: ConfigRow {
-                            required property string modelData
-                            ConfigSwitch {
-                                property bool isEnabled: page.sidebarToggleEnabled(modelData)
-                                buttonIcon: page.sidebarToggleIcon(modelData)
-                                text: page.sidebarToggleLabels[modelData] ?? modelData
-                                checked: isEnabled
-                                onUserToggled: value => {
-                                    isEnabled = value
-                                    page.setSidebarToggleEnabled(modelData, value)
-                                }
-                            }
-                            RippleButton {
-                                enabled: page.sidebarToggleEnabled(modelData)
-                                buttonText: "↑"
-                                onClicked: page.moveSidebarToggle(modelData, -1)
-                            }
-                            RippleButton {
-                                enabled: page.sidebarToggleEnabled(modelData)
-                                buttonText: "↓"
-                                onClicked: page.moveSidebarToggle(modelData, 1)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

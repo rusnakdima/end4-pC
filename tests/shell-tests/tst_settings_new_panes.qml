@@ -54,7 +54,6 @@ TestCase {
     function test_control_center_page_has_both_toggle_lists() {
         const page = testCase.loadPage("ControlCenterConfig.qml");
         verify(testCase.hasSection(page, "Control Center"), "Control Center page must have a Control Center section");
-        verify(testCase.hasSection(page, "Sidebar quick toggles"), "Control Center page must render sidebar quick toggles");
         verify(testCase.hasSection(page, "Action Center toggles"), "Control Center page must render action center toggles");
         page.destroy();
     }
