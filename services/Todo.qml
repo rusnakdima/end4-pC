@@ -16,12 +16,18 @@ Singleton {
     id: root
     property var filePath: Directories.todoPath
     property var backend: GoogleTasks
+    property var secondaryBackend: MongoTasks
     property var list: []
 
-    readonly property bool connected: root.remoteMode
-    readonly property bool remoteMode: root.backend !== null && root.backend.connected === true
-    readonly property var lists: root.remoteMode && root.backend.lists ? root.backend.lists : []
-    readonly property string currentListId: root.remoteMode && root.backend.currentListId ? root.backend.currentListId : ""
+    readonly property var activeBackend: (root.backend !== null && root.backend.connected === true)
+        ? root.backend
+        : ((root.secondaryBackend !== null && root.secondaryBackend.connected === true)
+            ? root.secondaryBackend
+            : null)
+    readonly property bool connected: root.activeBackend !== null
+    readonly property bool remoteMode: root.connected
+    readonly property var lists: root.remoteMode && root.activeBackend && root.activeBackend.lists ? root.activeBackend.lists : []
+    readonly property string currentListId: root.remoteMode && root.activeBackend && root.activeBackend.currentListId ? root.activeBackend.currentListId : ""
 
     function updateFromBackend() {
         if (!root.remoteMode) {
@@ -29,7 +35,7 @@ Singleton {
             return;
         }
 
-        const source = root.backend.currentListTasks || [];
+        const source = root.activeBackend.currentListTasks || [];
         const mapped = [];
         for (let i = 0; i < source.length; ++i) {
             mapped.push({
@@ -49,7 +55,7 @@ Singleton {
 
     function addItem(item) {
         if (root.remoteMode) {
-            root.backend.addTask(item.content ?? "");
+            root.activeBackend.addTask(item.content ?? "");
             return;
         }
         appendLocalItem(item)
@@ -57,7 +63,7 @@ Singleton {
 
     function addTask(desc) {
         if (root.remoteMode) {
-            root.backend.addTask(desc);
+            root.activeBackend.addTask(desc);
             return;
         }
         appendLocalItem({
@@ -71,7 +77,7 @@ Singleton {
             return;
 
         if (root.remoteMode) {
-            root.backend.setDone(index, done);
+            root.activeBackend.setDone(index, done);
             return;
         }
 
@@ -94,7 +100,7 @@ Singleton {
             return;
 
         if (root.remoteMode) {
-            root.backend.deleteTask(index);
+            root.activeBackend.deleteTask(index);
             return;
         }
 
@@ -105,13 +111,18 @@ Singleton {
     }
 
     function selectList(id) {
-        if (root.backend && root.backend.selectList)
-            root.backend.selectList(id);
+        if (root.activeBackend && root.activeBackend.selectList)
+            root.activeBackend.selectList(id);
     }
 
     function syncRemote() {
         if (root.backend && root.backend.sync)
             root.backend.sync();
+    }
+
+    function syncSecondary() {
+        if (root.secondaryBackend && root.secondaryBackend.sync)
+            root.secondaryBackend.sync();
     }
 
     function loginRemote() {
@@ -124,10 +135,20 @@ Singleton {
             root.backend.logout();
     }
 
+    function loginSecondary() {
+        if (root.secondaryBackend && root.secondaryBackend.login)
+            root.secondaryBackend.login();
+    }
+
+    function logoutSecondary() {
+        if (root.secondaryBackend && root.secondaryBackend.logout)
+            root.secondaryBackend.logout();
+    }
+
     function refresh() {
         if (root.remoteMode) {
-            if (root.backend.sync)
-                root.backend.sync();
+            if (root.activeBackend.sync)
+                root.activeBackend.sync();
             else
                 root.updateFromBackend();
             return;
@@ -140,9 +161,18 @@ Singleton {
     }
 
     onBackendChanged: root.updateFromBackend()
+    onSecondaryBackendChanged: root.updateFromBackend()
+    onActiveBackendChanged: root.updateFromBackend()
 
     Connections {
         target: root.backend
+        function onConnectedChanged() { root.updateFromBackend() }
+        function onCurrentListTasksChanged() { root.updateFromBackend() }
+        function onCurrentListIdChanged() { root.updateFromBackend() }
+    }
+
+    Connections {
+        target: root.secondaryBackend
         function onConnectedChanged() { root.updateFromBackend() }
         function onCurrentListTasksChanged() { root.updateFromBackend() }
         function onCurrentListIdChanged() { root.updateFromBackend() }

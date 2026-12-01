@@ -18,6 +18,7 @@ TestCase {
 
     property string savedFilePath: ""
     property var savedBackend: null
+    property var savedSecondaryBackend: null
 
     QtObject {
         id: fakeBackend
@@ -41,6 +42,25 @@ TestCase {
         function refresh() { lastCall = "refresh"; }
     }
 
+    QtObject {
+        id: fakeSecondaryBackend
+        property bool connected: false
+        property var lists: [{ id: "m1", title: "Mongo List" }]
+        property string currentListId: "m1"
+        property var currentListTasks: []
+        property string lastCall: ""
+        property string lastArg: ""
+
+        function addTask(title) { lastCall = "addTask"; lastArg = title; }
+        function setDone(index, done) { lastCall = done ? "setDone" : "setUnfinished"; lastArg = String(index); }
+        function deleteTask(index) { lastCall = "deleteTask"; lastArg = String(index); }
+        function selectList(id) { lastCall = "selectList"; lastArg = id; }
+        function sync() { lastCall = "sync"; }
+        function login() { lastCall = "login"; }
+        function logout() { lastCall = "logout"; }
+        function refresh() { lastCall = "refresh"; }
+    }
+
     Process {
         id: seedProc
     }
@@ -48,6 +68,7 @@ TestCase {
     function init() {
         testCase.savedFilePath = Todo.filePath;
         testCase.savedBackend = Todo.backend;
+        testCase.savedSecondaryBackend = Todo.secondaryBackend;
 
         seedProc.command = ["sh", "-c", "mkdir -p \"$1\" && printf '%s' '[{\"content\":\"Local one\",\"done\":false}]' > \"$2\"",
             "seed", testCase.tempDir, testCase.localTodoPath];
@@ -56,6 +77,7 @@ TestCase {
 
         Todo.filePath = testCase.localTodoPath;
         Todo.backend = fakeBackend;
+        Todo.secondaryBackend = null;
         fakeBackend.connected = true;
         fakeBackend.currentListTasks = [
             { googleId: "g1", content: "Remote one", done: false },
@@ -68,6 +90,7 @@ TestCase {
     function cleanup() {
         Todo.filePath = testCase.savedFilePath;
         Todo.backend = testCase.savedBackend;
+        Todo.secondaryBackend = testCase.savedSecondaryBackend;
         Todo.refresh();
         wait(50);
     }
@@ -107,4 +130,62 @@ TestCase {
         tryVerify(function() { return Todo.list.length === 2 && Todo.list[1].content === "Local two"; }, 5000);
         compare(Todo.list[0].content, "Local one");
     }
+
+    function test_google_backend_takes_priority_over_secondary() {
+        Todo.backend = fakeBackend;
+        Todo.secondaryBackend = fakeSecondaryBackend;
+        fakeBackend.connected = true;
+        fakeSecondaryBackend.connected = true;
+        fakeBackend.currentListTasks = [
+            { googleId: "g1", content: "Google one", done: false }
+        ];
+        fakeSecondaryBackend.currentListTasks = [
+            { googleId: "m1", content: "Mongo one", done: false }
+        ];
+        fakeBackend.lastCall = "";
+        fakeSecondaryBackend.lastCall = "";
+        Todo.refresh();
+        wait(50);
+
+        compare(Todo.list.length, 1);
+        compare(Todo.list[0].content, "Google one");
+
+        Todo.addTask("Google new");
+        compare(fakeBackend.lastCall, "addTask");
+        compare(fakeBackend.lastArg, "Google new");
+        compare(fakeSecondaryBackend.lastCall, "");
+    }
+
+    function test_secondary_backend_is_used_when_primary_disconnected() {
+        Todo.backend = fakeBackend;
+        Todo.secondaryBackend = fakeSecondaryBackend;
+        fakeBackend.connected = false;
+        fakeSecondaryBackend.connected = true;
+        fakeSecondaryBackend.currentListTasks = [
+            { googleId: "m1", content: "Mongo one", done: false }
+        ];
+        fakeSecondaryBackend.lastCall = "";
+        Todo.refresh();
+        tryVerify(function() { return Todo.list.length === 1 && Todo.list[0].content === "Mongo one"; }, 5000);
+
+        Todo.addTask("Mongo new");
+        compare(fakeSecondaryBackend.lastCall, "addTask");
+        compare(fakeSecondaryBackend.lastArg, "Mongo new");
+        compare(fakeBackend.lastCall, "");
+    }
+
+    function test_no_duplicate_writes_when_both_backends_connected() {
+        Todo.backend = fakeBackend;
+        Todo.secondaryBackend = fakeSecondaryBackend;
+        fakeBackend.connected = true;
+        fakeSecondaryBackend.connected = true;
+        fakeBackend.lastCall = "";
+        fakeSecondaryBackend.lastCall = "";
+
+        Todo.addTask("Once");
+        compare(fakeBackend.lastCall, "addTask");
+        compare(fakeBackend.lastArg, "Once");
+        compare(fakeSecondaryBackend.lastCall, "");
+    }
+
 }
