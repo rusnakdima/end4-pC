@@ -185,7 +185,7 @@ Singleton {
                         "notificationId": newNotifObject.notificationId,
                         "interval": NotificationUtils.popupInterval(
                             notification.expireTimeout,
-                            ((t => (t > 0 && t < 1000) ? t * 1000 : (t > 0 ? t : 7000))(Config?.options.notifications.timeout)
+                            (Config?.options.notifications.timeout > 0 && Config?.options.notifications.timeout < 1000 ? Config.options.notifications.timeout * 1000 : (Config?.options.notifications.timeout > 0 ? Config.options.notifications.timeout : 7000))
                         ),
                     });
                 }
