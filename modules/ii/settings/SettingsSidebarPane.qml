@@ -28,9 +28,10 @@ Rectangle {
 
     readonly property var navSections: [
         { id: "account", title: QT_TR_NOOP("Account"), groups: ["profile", "config-backups"] },
-        { id: "connectivity", title: QT_TR_NOOP("Connectivity"), groups: ["connectivity", "network", "sound", "notifications"] },
-        { id: "appearance", title: QT_TR_NOOP("Display & Appearance"), groups: ["appearance", "displays", "menu-bar", "control-center", "spotlight"] },
-        { id: "desktop", title: QT_TR_NOOP("Desktop & Dock"), groups: ["desktop"] },
+        { id: "connectivity", title: QT_TR_NOOP("Connectivity"), groups: ["connectivity", "network"] },
+        { id: "appearance", title: QT_TR_NOOP("Display & Appearance"), groups: ["appearance", "displays"] },
+        { id: "shell-dock", title: QT_TR_NOOP("Shell & Dock"), groups: ["shell-dock", "spotlight"] },
+        { id: "desktop", title: QT_TR_NOOP("Wallpaper"), groups: ["desktop"] },
         { id: "system", title: QT_TR_NOOP("System"), groups: ["advanced", "general", "system", "keyboard"] },
         { id: "about", title: QT_TR_NOOP("About"), groups: ["about"] }
     ]

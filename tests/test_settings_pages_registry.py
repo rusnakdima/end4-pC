@@ -44,9 +44,19 @@ class SettingsPagesRegistryTest(unittest.TestCase):
 
     def test_sidebar_groups_are_declared(self):
         self.assertIn("readonly property var groups:", self.source)
-        for group in ("profile", "sound", "network", "notifications", "menu-bar",
-                      "control-center", "spotlight", "config-backups", "connectivity"):
+        for group in ("profile", "network", "spotlight", "config-backups", "connectivity",
+                      "shell-dock", "general"):
             self.assertIn('"%s"' % group, self.source.split("readonly property var groups:")[1].split("]")[0])
+
+    def test_pages_are_grouped_by_where_they_belong(self):
+        by_id = {}
+        for line in self.page_lines():
+            page_id = line.split('id: "')[1].split('"')[0]
+            by_id[page_id] = line
+        for page_id in ("bar", "menu-bar", "control-center", "quick", "docklock"):
+            self.assertIn('group: "shell-dock"', by_id[page_id], page_id)
+        for page_id in ("sound", "notifications"):
+            self.assertIn('group: "general"', by_id[page_id], page_id)
 
     def test_new_page_ids_are_registered(self):
         ids = []

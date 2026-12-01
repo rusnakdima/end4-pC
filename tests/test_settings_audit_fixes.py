@@ -697,8 +697,8 @@ def test_power_battery_dead_declarations_are_removed():
 
 EXPECTED_GROUPS = [
     "profile", "config-backups",
-    "connectivity", "network", "sound", "notifications",
-    "appearance", "displays", "menu-bar", "control-center", "spotlight",
+    "connectivity", "network",
+    "appearance", "displays", "shell-dock", "spotlight",
     "desktop",
     "advanced", "general", "system", "keyboard",
     "about",
@@ -706,8 +706,9 @@ EXPECTED_GROUPS = [
 
 EXPECTED_NAV_SECTIONS = [
     ("account", ["profile", "config-backups"]),
-    ("connectivity", ["connectivity", "network", "sound", "notifications"]),
-    ("appearance", ["appearance", "displays", "menu-bar", "control-center", "spotlight"]),
+    ("connectivity", ["connectivity", "network"]),
+    ("appearance", ["appearance", "displays"]),
+    ("shell-dock", ["shell-dock", "spotlight"]),
     ("desktop", ["desktop"]),
     ("system", ["advanced", "general", "system", "keyboard"]),
     ("about", ["about"]),
