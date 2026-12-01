@@ -402,6 +402,35 @@ def command_sync(args, token_store):
         return 1
 
 
+def command_import_local(args, token_store):
+    """Explicit re-import: new local items only, even after an earlier import."""
+    mirror = Mirror(args.mirror_file)
+    token = token_store.load()
+    try:
+        if not is_connected(token):
+            raise RuntimeError("Google Tasks is not connected")
+        local_todo = str(getattr(args, "local_todo", "") or "").strip()
+        if not local_todo:
+            raise RuntimeError("local todo path is required")
+        client = build_client(args, token_store)
+        # Discover/select a list first, then force a fresh import into it.
+        mirror.sync(client)
+        mirror.import_local_todo(
+            local_todo, mirror.data.get("currentListId", ""), force=True
+        )
+        mirror.sync(client)
+        print_snapshot(mirror_snapshot("import-local", args, mirror, token_store.load()))
+        return 0
+    except Exception as error:
+        print_snapshot(
+            mirror_snapshot(
+                "import-local", args, mirror, token_store.load(),
+                ok=False, error=str(error),
+            )
+        )
+        return 1
+
+
 def command_lists(args, token_store):
     mirror = Mirror(args.mirror_file)
     if not mirror.data.get("lists"):
@@ -571,6 +600,8 @@ def build_parser():
     subparsers.add_parser("login")
     sync_parser = subparsers.add_parser("sync")
     sync_parser.add_argument("--local-todo", default="")
+    import_local_parser = subparsers.add_parser("import-local")
+    import_local_parser.add_argument("--local-todo", dest="local_todo", default="")
     subparsers.add_parser("lists")
     select_parser = subparsers.add_parser("select")
     select_parser.add_argument("--list-id", dest="list_id", default="")
@@ -597,6 +628,7 @@ def main(argv=None):
         "status": command_status,
         "login": command_login,
         "sync": command_sync,
+        "import-local": command_import_local,
         "lists": command_lists,
         "select": command_select,
         "add": command_add,

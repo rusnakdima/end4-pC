@@ -126,6 +126,10 @@ Singleton {
         root.enqueue("sync", ["--local-todo", root.localTodoPath], true, false);
     }
 
+    function importLocal() {
+        root.enqueue("import-local", ["--local-todo", root.localTodoPath], true, false);
+    }
+
     function selectList(id) {
         root.enqueue("select", ["--list-id", id], true, false);
     }
