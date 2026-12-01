@@ -11,9 +11,12 @@ RippleButton {
     property int magnifyId: -1
     readonly property var magnifyValue: root.magnifyId >= 0 ? (DockMagnify.values[root.magnifyId] ?? null) : null
     readonly property bool magnifyActive: DockStyle.magnifying && root.magnifiable
+    // DockAppIcon's Loader has no implicit height, so deriving the width from
+    // implicitHeight - insets collapses horizontal dock buttons to a few pixels.
+    // Use the same slot width as the pinned apps instead.
     readonly property real naturalWidth: DockStyle.vertical
         ? implicitBackgroundWidth + leftInset + rightInset
-        : implicitHeight - topInset - bottomInset
+        : DockStyle.buttonSize
 
     Layout.fillHeight: !DockStyle.vertical
     Layout.fillWidth: DockStyle.vertical

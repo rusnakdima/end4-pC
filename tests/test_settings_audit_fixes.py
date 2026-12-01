@@ -541,6 +541,23 @@ def test_dock_active_apps_has_a_real_layout_size():
         'an inner layout anchored to parent collapses the unpinned app row'
 
 
+def test_dock_buttons_have_a_slot_sized_width():
+    """Horizontal dock buttons must be a full slot wide, not height minus insets.
+
+    DockAppButton's content (DockAppIcon) has no implicit height, so subtracting
+    the insets from RippleButton's 30px minimum height collapses unpinned
+    running apps to a 4px sliver in the dock's GridLayout.
+    """
+    text = (ROOT / 'modules/common/widgets/DockButton.qml').read_text()
+    match = re.search(r'readonly property real naturalWidth:(.*?)\n\s*implicitWidth:', text, re.S)
+    assert match, 'DockButton must define naturalWidth from explicit dock metrics'
+    body = match.group(1)
+    assert 'implicitHeight - topInset - bottomInset' not in body, \
+        'a content item without an implicit height collapses horizontal dock buttons'
+    assert 'DockStyle.buttonSize' in body, \
+        'horizontal dock buttons must use the same slot width as pinned apps'
+
+
 def test_all_settings_catalog_owns_options_once():
     """The advanced pane owns uncatalogued options and never exposes internals."""
     catalog = (ROOT / 'services/ConfigOptionCatalog.qml').read_text()
@@ -1038,6 +1055,7 @@ ALL_TESTS = [
     test_unified_settings_toolbar_has_collapse_expand_all,
     test_app_theming_controls_are_not_duplicated_in_settings,
     test_dock_active_apps_has_a_real_layout_size,
+    test_dock_buttons_have_a_slot_sized_width,
     test_all_settings_catalog_owns_options_once,
     test_network_management_stays_in_settings,
     test_catalog_options_have_controls_and_matching_defaults,
