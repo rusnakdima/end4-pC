@@ -1,0 +1,150 @@
+pragma Singleton
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.modules.common
+import qs.modules.common.functions
+
+/**
+ * Thin QML wrapper around the MongoDB task CLI. The CLI owns credentials,
+ * validation, and Atlas Data API calls; this service only routes commands and
+ * exposes the JSON snapshot it prints.
+ */
+Singleton {
+    id: root
+
+    property string cliPath: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/tasks/mongo_tasks_cli.py"))
+    property string configFilePath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/custom/mongo-tasks/config.json`)
+    property string mirrorFilePath: FileUtils.trimFileProtocol(`${Directories.state}/user/mongo-tasks.json`)
+
+    property bool connected: false
+    property bool syncing: false
+    property string error: ""
+
+    property var lists: []
+    property string currentListId: ""
+    property var tasks: []
+    property int pending: 0
+
+    readonly property var currentListTasks: root.tasks.filter(task => task.listId === root.currentListId)
+
+    property string lastCommand: ""
+    property var lastArgs: []
+
+    property var queue: []
+    property var active: null
+
+    function enqueue(command, args, record) {
+        root.queue.push({
+            command: command,
+            args: Array.isArray(args) ? args.slice() : [],
+            record: !!record
+        });
+        root.pump();
+    }
+
+    function pump() {
+        if (root.syncing || root.queue.length === 0)
+            return;
+
+        root.active = root.queue.shift();
+        root.syncing = true;
+        root.error = "";
+
+        if (root.active.record) {
+            root.lastCommand = root.active.command;
+            root.lastArgs = root.active.args.slice();
+        }
+
+        taskProc.command = ["python3", root.cliPath,
+            "--config-file", root.configFilePath,
+            "--mirror-file", root.mirrorFilePath,
+            root.active.command].concat(root.active.args);
+        taskProc.running = true;
+    }
+
+    function applyOutput(text, exitCode) {
+        let snapshot = null;
+        try {
+            snapshot = JSON.parse(text);
+        } catch (error) {
+            root.error = "Invalid MongoDB task CLI output";
+        }
+
+        if (snapshot !== null) {
+            root.connected = !!snapshot.connected;
+            root.lists = Array.isArray(snapshot.lists) ? snapshot.lists : [];
+            root.currentListId = snapshot.currentListId ?? "";
+            root.tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
+            root.pending = Array.isArray(snapshot.pending)
+                ? snapshot.pending.length
+                : Number(snapshot.pending ?? 0);
+            if (snapshot.error)
+                root.error = String(snapshot.error);
+            else if (snapshot.ok === false)
+                root.error = "MongoDB task command failed";
+        }
+
+        if (root.error === "" && exitCode !== undefined && exitCode !== 0)
+            root.error = `MongoDB task CLI exited with ${exitCode}`;
+
+        root.active = null;
+        root.syncing = false;
+        root.pump();
+    }
+
+    function refresh() {
+        root.enqueue("status", [], false);
+    }
+
+    function login() {
+        root.enqueue("login", [], true);
+    }
+
+    function sync() {
+        root.enqueue("sync", [], true);
+    }
+
+    function selectList(id) {
+        root.enqueue("select", ["--list-id", id], true);
+    }
+
+    function addTask(content) {
+        root.enqueue("add", ["--list-id", root.currentListId, "--title", content], true);
+    }
+
+    function setDone(index, done) {
+        const task = root.currentListTasks[index];
+        if (task === undefined) {
+            root.error = "No task at that index";
+            return;
+        }
+        root.enqueue(done ? "complete" : "uncomplete",
+            ["--task-id", task.googleId], true);
+    }
+
+    function deleteTask(index) {
+        const task = root.currentListTasks[index];
+        if (task === undefined) {
+            root.error = "No task at that index";
+            return;
+        }
+        root.enqueue("delete", ["--task-id", task.googleId], true);
+    }
+
+    function logout() {
+        root.enqueue("logout", [], true);
+    }
+
+    Process {
+        id: taskProc
+        stdout: StdioCollector {
+            id: stdoutCollector
+        }
+        onExited: code => root.applyOutput(stdoutCollector.text, code)
+    }
+
+    Component.onCompleted: root.refresh()
+}
