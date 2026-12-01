@@ -492,6 +492,16 @@ def test_restored_option_controls_are_owned_once():
         assert owners == [page_file], 'key %s owned by %s, expected %s' % (key, owners, page_file)
 
 
+def test_unified_settings_empty_pane_offers_navigation():
+    """A compact window with no open pane shows guidance instead of blank space."""
+    shell = (ROOT / 'modules/ii/settings/UnifiedSettingsContent.qml').read_text()
+    assert 'root.selectedPageId === ""' in shell
+    assert 'Translation.tr("Select a pane")' in shell
+    assert 'Translation.tr("Open navigation")' in shell
+    assert 'root.userSidebarOpen = true' in shell
+    assert 'Layout.fillHeight: true' in shell
+
+
 def test_unified_settings_toolbar_has_sidebar_toggle():
     """The top toolbar must let the user show/hide the sidebar."""
     shell = (ROOT / 'modules/ii/settings/UnifiedSettingsContent.qml').read_text()
@@ -1023,6 +1033,7 @@ ALL_TESTS = [
     test_bar_element_management_lives_only_in_the_layout_editor,
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
+    test_unified_settings_empty_pane_offers_navigation,
     test_unified_settings_toolbar_has_sidebar_toggle,
     test_unified_settings_toolbar_has_collapse_expand_all,
     test_app_theming_controls_are_not_duplicated_in_settings,

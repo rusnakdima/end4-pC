@@ -299,6 +299,41 @@ Item {
                 }
             }
 
+            Item {
+                id: emptyPane
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: root.selectedPageId === ""
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 12
+
+                    MaterialSymbol {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconSize: 48
+                        text: "explore"
+                        color: Appearance.colors.colPrimary
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: Translation.tr("Select a pane")
+                        color: Appearance.colors.colOnSurface
+                        font.pixelSize: Appearance.font.pixelSize.title
+                    }
+                    RippleButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        buttonIcon: "menu"
+                        buttonText: Translation.tr("Open navigation")
+                        onClicked: {
+                            root.userSidebarOpen = true
+                            root.focusSearch()
+                        }
+                    }
+                }
+            }
+
             Loader {
                 id: pageContentLoader
                 Layout.fillWidth: true
