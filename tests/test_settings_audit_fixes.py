@@ -452,18 +452,17 @@ def test_bar_layout_section_binds_real_config():
     assert 'applyBarLayoutPreset(newValue)' in section
 
 
-def test_bar_elements_block_manages_every_widget():
-    """The Bar pane owns one block for enabling/removing each bar element."""
+def test_bar_element_management_lives_only_in_the_layout_editor():
+    """The Bar pane has one element-management block: the drag-and-drop editor."""
     bar = (PAGES / 'BarConfig.qml').read_text()
-    assert 'title: Translation.tr("Bar elements")' in bar
-    assert 'function toggleWidget(' in bar
-    assert 'model: page.allWidgets' in bar, 'the element block must list every widget'
+    assert 'title: Translation.tr("Bar elements")' not in bar, \
+        'the redundant toggle block must not duplicate the layout editor'
+    assert 'function toggleWidget(' not in bar, 'dead per-widget toggle helper'
+    assert 'title: Translation.tr("Bar layout")' in bar
+    assert bar.count('LayoutSection {') == 3, 'the editor owns the three lanes'
     for widget in ('resources', 'workspaces', 'systemIcons', 'utilButtons',
                    'powerButton', 'avatar', 'media'):
-        assert '{ id: "%s"' % widget in bar, 'widget missing from the bar element list: ' + widget
-    for lane in ('leftLayout', 'middleLayout', 'rightLayout'):
-        assert 'barOptions.layouts.' + lane in bar
-    assert 'page.openWidgetSettings(' in bar, 'each element should reach its settings'
+        assert '{ id: "%s"' % widget in bar, 'widget missing from the editor catalog: ' + widget
 
 
 def test_bar_layout_editor_restored():
@@ -1013,7 +1012,7 @@ ALL_TESTS = [
     test_no_stale_relocated_quick_control_keys,
     test_dashboard_utility_cards_use_tools_keys,
     test_bar_layout_section_binds_real_config,
-    test_bar_elements_block_manages_every_widget,
+    test_bar_element_management_lives_only_in_the_layout_editor,
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
     test_app_theming_controls_are_in_settings,

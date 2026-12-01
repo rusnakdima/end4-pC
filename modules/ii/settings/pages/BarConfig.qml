@@ -12,7 +12,6 @@ ContentPage {
     readonly property var barOptions: Config.options.bar
 readonly property var notificationOptions: Config.options.notifications
     readonly property bool defaultWorkspacesDesign: (barOptions.workspaces.style ?? "default") === "default"
-    readonly property string barLayoutTitle: Translation.tr("Bar layout")
     forceWidth: true
 
     readonly property color leftIconColor: {
@@ -21,29 +20,29 @@ readonly property var notificationOptions: Config.options.notifications
     }
 
     property var allWidgets: [
-        { id: "leftSidebarButton", name: Translation.tr("Left Sidebar Button"),  icon: "left_panel_open",      lane: "left" },
-        { id: "workspaces",        name: Translation.tr("Workspaces"),           icon: "steppers",              lane: "left" },
-        { id: "weatherBar",        name: Translation.tr("Weather"),              icon: "flare",                 lane: "right" },
-        { id: "liveWallpaper",     name: Translation.tr("Live wallpaper"),        icon: "play_pause",            lane: "middle" },
-        { id: "media",             name: Translation.tr("Media"),                icon: "music_note",            lane: "middle" },
-        { id: "resources",         name: Translation.tr("Resources"),            icon: "empty_dashboard",       lane: "left" },
-        { id: "systemIcons",       name: Translation.tr("System Icons"),         icon: "info",                  lane: "right" },
-        { id: "networkSpeed",      name: Translation.tr("Network Speed"),        icon: "network_check",         lane: "left" },
-        { id: "clockWidget",       name: Translation.tr("Clock"),                icon: "schedule",              lane: "middle" },
-        { id: "utilButtons",       name: Translation.tr("Util Buttons"),         icon: "toggle_on",             lane: "right" },
-        { id: "sysTray",           name: Translation.tr("Tray"),                 icon: "inbox",                 lane: "right" },
-        { id: "batteryIndicator",  name: Translation.tr("Battery"),              icon: "battery_android_frame_full", lane: "right" },
-        { id: "bluetooth",         name: Translation.tr("Bluetooth"),            icon: "bluetooth",             lane: "right" },
-        { id: "activeWindow",      name: Translation.tr("Active Window"),        icon: "subtitles",             lane: "left" },
-        { id: "powerButton",       name: Translation.tr("Power Button"),         icon: "power_settings_new",    lane: "right" },
-        { id: "updatesCount",      name: Translation.tr("Updates"),              icon: "deployed_code_update",  lane: "right" },
-        { id: "docktoPanel",       name: Translation.tr("Dock to Panel"),        icon: "apps",                  lane: "left" },
-        { id: "visualizer",        name: Translation.tr("Visualizer"),           icon: "graphic_eq",            lane: "middle" },
-        { id: "hyprlandXkbIndicator", name: Translation.tr("Keyboard Layout"),   icon: "keyboard",              lane: "right" },
-        { id: "divisor",           name: Translation.tr("Divider"),              icon: "horizontal_distribute", lane: "middle" },
-        { id: "launcherButton",    name: Translation.tr("Launcher Button"),     icon: "search",                lane: "left" },
-        { id: "aiUsage",           name: Translation.tr("AI Usage"),            icon: "neurology",             lane: "left" },
-        { id: "avatar",            name: Translation.tr("Avatar"),              icon: "account_circle",        lane: "right" },
+        { id: "leftSidebarButton", name: Translation.tr("Left Sidebar Button"),  icon: "left_panel_open" },
+        { id: "workspaces",        name: Translation.tr("Workspaces"),           icon: "steppers" },
+        { id: "weatherBar",        name: Translation.tr("Weather"),              icon: "flare" },
+        { id: "liveWallpaper",     name: Translation.tr("Live wallpaper"),        icon: "play_pause" },
+        { id: "media",             name: Translation.tr("Media"),                icon: "music_note" },
+        { id: "resources",         name: Translation.tr("Resources"),            icon: "empty_dashboard" },
+        { id: "systemIcons",       name: Translation.tr("System Icons"),         icon: "info" },
+        { id: "networkSpeed",      name: Translation.tr("Network Speed"),        icon: "network_check" },
+        { id: "clockWidget",       name: Translation.tr("Clock"),                icon: "schedule" },
+        { id: "utilButtons",       name: Translation.tr("Util Buttons"),         icon: "toggle_on" },
+        { id: "sysTray",           name: Translation.tr("Tray"),                 icon: "inbox" },
+        { id: "batteryIndicator",  name: Translation.tr("Battery"),              icon: "battery_android_frame_full" },
+        { id: "bluetooth",         name: Translation.tr("Bluetooth"),            icon: "bluetooth" },
+        { id: "activeWindow",      name: Translation.tr("Active Window"),        icon: "subtitles" },
+        { id: "powerButton",       name: Translation.tr("Power Button"),         icon: "power_settings_new" },
+        { id: "updatesCount",      name: Translation.tr("Updates"),              icon: "deployed_code_update" },
+        { id: "docktoPanel",       name: Translation.tr("Dock to Panel"),        icon: "apps" },
+        { id: "visualizer",        name: Translation.tr("Visualizer"),           icon: "graphic_eq" },
+        { id: "hyprlandXkbIndicator", name: Translation.tr("Keyboard Layout"),   icon: "keyboard" },
+        { id: "divisor",           name: Translation.tr("Divider"),              icon: "horizontal_distribute" },
+        { id: "launcherButton",    name: Translation.tr("Launcher Button"),     icon: "search" },
+        { id: "aiUsage",           name: Translation.tr("AI Usage"),            icon: "neurology" },
+        { id: "avatar",            name: Translation.tr("Avatar"),              icon: "account_circle" },
     ]
 
     function availableFor(section) {
@@ -74,26 +73,6 @@ readonly property var notificationOptions: Config.options.notifications
 
     function isUsed(id) {
         return page.usedWidgets.includes(id)
-    }
-
-    // Add or remove a single element without disturbing the other lanes.
-    function toggleWidget(widgetId, enabled) {
-        const widget = page.allWidgets.find(w => w.id === widgetId)
-        const lane = widget?.lane ?? "right"
-        let lists = {
-            left: barOptions.layouts.leftLayout.slice(),
-            middle: barOptions.layouts.middleLayout.slice(),
-            right: barOptions.layouts.rightLayout.slice()
-        }
-        if (enabled) {
-            if (!lists[lane].includes(widgetId)) lists[lane].push(widgetId)
-        } else {
-            for (const key of ["left", "middle", "right"])
-                lists[key] = lists[key].filter(id => id !== widgetId)
-        }
-        barOptions.layouts.leftLayout = lists.left
-        barOptions.layouts.middleLayout = lists.middle
-        barOptions.layouts.rightLayout = lists.right
     }
 
     readonly property var widgetSections: ({
@@ -254,36 +233,6 @@ readonly property var notificationOptions: Config.options.notifications
                             }
                         }
                     }
-                }
-            }
-        }
-        ContentSection {
-            icon: "dashboard_customize"
-            shape: MaterialShape.Shape.Cookie6Sided
-            title: Translation.tr("Bar elements")
-            hint: Translation.tr("Enable an element to add it to the bar; turn it off to remove it")
-            hintIcon: "info"
-            Layout.fillWidth: true
-            GroupedList {
-                Layout.fillWidth: true
-                Repeater {
-                    model: page.allWidgets
-                    ConfigSwitch {
-                        required property var modelData
-                        buttonIcon: modelData.icon ?? ""
-                        text: modelData.name
-                        checked: page.isUsed(modelData.id)
-                        onCheckedChanged: {
-                            if (checked === page.isUsed(modelData.id)) return
-                            page.toggleWidget(modelData.id, checked)
-                        }
-                    }
-                }
-                RippleButton {
-                    Layout.fillWidth: true
-                    buttonIcon: "tune"
-                    buttonText: Translation.tr("Open layout editor")
-                    onClicked: page.goTo(page.barLayoutTitle, page.barLayoutTitle)
                 }
             }
         }
