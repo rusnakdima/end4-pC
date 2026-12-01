@@ -40,6 +40,8 @@ Item {
 
         GoogleTasksAccountRow {}
 
+        MongoTasksAccountRow {}
+
         SecondaryTabBar {
             id: tabBar
             currentIndex: swipeView.currentIndex
