@@ -492,6 +492,17 @@ def test_restored_option_controls_are_owned_once():
         assert owners == [page_file], 'key %s owned by %s, expected %s' % (key, owners, page_file)
 
 
+def test_unified_settings_toolbar_has_collapse_expand_all():
+    """The Settings window restores the collapse/expand all toolbar actions."""
+    shell = (ROOT / 'modules/ii/settings/UnifiedSettingsContent.qml').read_text()
+    assert 'text: "unfold_less"' in shell
+    assert 'text: "unfold_more"' in shell
+    assert 'root.setPageSectionsCollapsed(true)' in shell
+    assert 'root.setPageSectionsCollapsed(false)' in shell
+    assert 'Translation.tr("Collapse all")' in shell
+    assert 'Translation.tr("Expand all")' in shell
+
+
 def test_app_theming_controls_are_not_duplicated_in_settings():
     """App theming is managed from the right panel, not twice in Settings."""
     appearance = (PAGES / 'AppearanceConfig.qml').read_text()
@@ -1005,6 +1016,7 @@ ALL_TESTS = [
     test_bar_element_management_lives_only_in_the_layout_editor,
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
+    test_unified_settings_toolbar_has_collapse_expand_all,
     test_app_theming_controls_are_not_duplicated_in_settings,
     test_dock_active_apps_has_a_real_layout_size,
     test_all_settings_catalog_owns_options_once,

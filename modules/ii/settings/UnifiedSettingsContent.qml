@@ -261,6 +261,34 @@ Item {
                 }
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                Layout.fillHeight: false
+                visible: !root.narrow && root.selectedPageId !== ""
+                spacing: 6
+
+                Item { Layout.fillWidth: true }
+
+                // Collapse or expand every section of the page currently open.
+                // The state lives in settings.collapsedSections, the same list
+                // each section header toggles one by one.
+                IconToolbarButton {
+                    text: "unfold_less"
+                    onClicked: root.setPageSectionsCollapsed(true)
+                    StyledToolTip {
+                        text: Translation.tr("Collapse all")
+                    }
+                }
+                IconToolbarButton {
+                    text: "unfold_more"
+                    onClicked: root.setPageSectionsCollapsed(false)
+                    StyledToolTip {
+                        text: Translation.tr("Expand all")
+                    }
+                }
+            }
+
             Loader {
                 id: pageContentLoader
                 Layout.fillWidth: true
