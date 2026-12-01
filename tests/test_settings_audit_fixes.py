@@ -492,6 +492,17 @@ def test_restored_option_controls_are_owned_once():
         assert owners == [page_file], 'key %s owned by %s, expected %s' % (key, owners, page_file)
 
 
+def test_gtk_theme_combo_has_named_entries():
+    """ConfigComboBox needs value/displayName objects, not bare strings."""
+    appearance = (PAGES / 'AppearanceConfig.qml').read_text()
+    assert 'SystemTheming.gtkThemes.map(' in appearance, \
+        'GTK theme model must be mapped to {displayName, value} entries'
+    assert 'displayName: themeName' in appearance or 'displayName: t' in appearance
+    service = (ROOT / 'services/SystemTheming.qml').read_text()
+    assert 'currentGtkTheme' in service and 'gtkThemes' in service
+    assert 'indexOf(' in service, 'current theme must be kept even if the scan misses it'
+
+
 def test_app_theming_controls_are_in_settings():
     """External app theming is manageable from the main Settings window."""
     appearance = (PAGES / 'AppearanceConfig.qml').read_text()
@@ -1015,6 +1026,7 @@ ALL_TESTS = [
     test_bar_element_management_lives_only_in_the_layout_editor,
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
+    test_gtk_theme_combo_has_named_entries,
     test_app_theming_controls_are_in_settings,
     test_dock_active_apps_has_a_real_layout_size,
     test_all_settings_catalog_owns_options_once,

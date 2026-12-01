@@ -612,7 +612,7 @@ ContentPage {
                     Layout.fillWidth: true
                     buttonIcon: "palette"
                     text: Translation.tr("GTK theme")
-                    model: SystemTheming.gtkThemes
+                    model: SystemTheming.gtkThemes.map(t => ({ displayName: t, value: t }))
                     currentValue: SystemTheming.currentGtkTheme
                     onSelected: newValue => SystemTheming.applyGtkTheme(newValue)
                 }

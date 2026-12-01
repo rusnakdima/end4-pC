@@ -175,7 +175,12 @@ Singleton {
                     if (bucket && bucket in data) data[bucket].push(line)
                 }
                 root.iconThemes = data.ICON.filter(l => l !== "")
-                root.gtkThemes = data.GTK.filter(l => l !== "")
+                const gtkThemes = data.GTK.filter(l => l !== "")
+                // Keep the active theme visible even when the scan misses its
+                // directory, otherwise the Settings dropdown looks empty.
+                const current = data.CURRENT[1] ?? ""
+                if (current && gtkThemes.indexOf(current) === -1) gtkThemes.unshift(current)
+                root.gtkThemes = gtkThemes
                 root.cursorThemes = data.CURSOR.filter(l => l !== "")
                 root.currentIconTheme = data.CURRENT[0] ?? ""
                 root.currentGtkTheme = data.CURRENT[1] ?? ""
