@@ -1026,6 +1026,26 @@ install_sddm_user_watch() {
 }
 
 # ---------------------------------------------------------------------------
+# Avatar apply helper
+# ---------------------------------------------------------------------------
+install_avatar_apply() {
+    require_sudo "the avatar apply helper" || return 0
+    echo "[install] Installing avatar apply helper..."
+    $ELEVATE install -Dm755 "$SOURCE_DIR/scripts/profile/apply-avatar.sh" \
+        /usr/local/bin/end4pc-apply-avatar || return 1
+
+    local sudoers_file="/etc/sudoers.d/end4pc-apply-avatar-$TARGET_USER"
+    if [[ ! -f "$sudoers_file" ]]; then
+        if require_sudo "the avatar apply sudoers rule"; then
+            $ELEVATE tee "$sudoers_file" > /dev/null << EOF
+$TARGET_USER ALL=(ALL) NOPASSWD: /usr/local/bin/end4pc-apply-avatar
+EOF
+            $ELEVATE chmod 440 "$sudoers_file"
+        fi
+    fi
+}
+
+# ---------------------------------------------------------------------------
 # Wallpaper sync script
 # ---------------------------------------------------------------------------
 install_wallpaper_sync() {
@@ -1357,6 +1377,7 @@ main() {
     install_matugen_app_hooks
     install_sddm_theme
     install_sddm_user_watch
+    install_avatar_apply
     install_wallpaper_sync
     install_fonts
 

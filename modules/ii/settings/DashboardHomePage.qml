@@ -8,6 +8,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
+import Quickshell
 
 Item {
     id: root
@@ -72,6 +73,18 @@ Item {
 
     function sameDay(a, b) {
         return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    }
+
+    Connections {
+        target: Config.options.profile
+        function onAvatarPictureChanged() {
+            const path = Config.options.profile.avatarPicture;
+            if (path !== "")
+                Quickshell.execDetached([
+                    "sudo", "-n", "/usr/local/bin/end4pc-apply-avatar",
+                    path, SystemInfo.username
+                ]);
+        }
     }
 
     Component.onCompleted: {

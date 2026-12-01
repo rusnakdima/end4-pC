@@ -1075,6 +1075,20 @@ if [[ $do_sddm -eq 1 ]]; then
         "${elevate[@]}" systemctl daemon-reload 2>/dev/null || true
         "${elevate[@]}" systemctl enable --now end4pc-sddm-users.path 2>/dev/null \
             || { echo "  !! could not enable end4pc-sddm-users.path" >&2; fail=1; }
+
+    echo "== avatar apply helper =="
+    if "${elevate[@]}" install -Dm755 "$src/scripts/profile/apply-avatar.sh" \
+        /usr/local/bin/end4pc-apply-avatar 2>/dev/null; then
+        sudoers_file="/etc/sudoers.d/end4pc-apply-avatar-${TARGET_USER}"
+        if [[ ! -f "$sudoers_file" ]]; then
+            printf '%s ALL=(ALL) NOPASSWD: /usr/local/bin/end4pc-apply-avatar\n' "$TARGET_USER" \
+                | "${elevate[@]}" tee "$sudoers_file" >/dev/null
+            "${elevate[@]}" chmod 440 "$sudoers_file"
+        fi
+    else
+        echo "  !! could not install avatar apply helper (run with sudo)" >&2
+        fail=1
+    fi
     else
         echo "  !! could not install SDDM account watcher (run with sudo)" >&2
         fail=1
