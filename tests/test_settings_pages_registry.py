@@ -63,7 +63,7 @@ class SettingsPagesRegistryTest(unittest.TestCase):
         for line in self.page_lines():
             ids.append(line.split('id: "')[1].split('"')[0])
         for page_id in ("profile", "sound", "network", "notifications", "menu-bar",
-                        "control-center", "spotlight", "config-backups"):
+                        "control-center", "spotlight", "config-backups", "all-settings"):
             self.assertEqual(ids.count(page_id), 1, page_id)
 
     def test_existing_page_ids_still_exist_once(self):

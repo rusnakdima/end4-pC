@@ -93,6 +93,7 @@ Singleton {
             list.push({ id: "niri-input", category: "System", group: "keyboard", order: 29, name: Translation.tr("Input"), icon: "trackpad_input", file: "NiriInput.qml" });
             list.push({ id: "niri-decoration", category: "System", group: "appearance", order: 30, name: Translation.tr("Decoration"), icon: "deblur", file: "NiriDecoration.qml" });
         }
+        list.push({ id: "all-settings", category: "System", group: "general", order: 19, summary: "Advanced config options", name: Translation.tr("All settings"), icon: "tune", file: "AllSettingsConfig.qml" });
         list.push({ id: "about", category: "About", group: "about", order: 99, name: Translation.tr("About"), icon: "info", file: "About.qml" });
         return list.map(page => Object.assign({}, page, {
             summary: page.summary ?? "",

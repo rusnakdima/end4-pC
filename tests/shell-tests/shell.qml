@@ -75,6 +75,7 @@ ShellRoot {
         "tst_hotspot_clients.qml",
         "tst_waydroid_service.qml",
         "tst_settings_escape.qml",
+        "tst_all_settings.qml",
         "tst_navigation_rail.qml",
         "tst_favicon.qml",
         "tst_voice_assistant.qml", "tst_compositor_detect.qml"

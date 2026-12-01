@@ -479,6 +479,24 @@ def test_restored_option_controls_are_owned_once():
         assert owners == [page_file], 'key %s owned by %s, expected %s' % (key, owners, page_file)
 
 
+def test_all_settings_catalog_owns_options_once():
+    """The advanced pane owns uncatalogued options and never exposes internals."""
+    catalog = (ROOT / 'services/ConfigOptionCatalog.qml').read_text()
+    paths = re.findall(r'path:\s*"([^"]+)"', catalog)
+    assert len(paths) >= 15, 'expected a useful advanced-option catalog'
+    hidden_match = re.search(r'hiddenPaths:\s*\[(.*?)\]', catalog, re.S)
+    assert hidden_match
+    hidden = re.findall(r'"([^"]+)"', hidden_match.group(1))
+    texts = {path.name: path.read_text() for path in PAGES.glob('*.qml')}
+    for option in paths:
+        owners = [name for name, text in texts.items() if option in text]
+        assert owners == ['AllSettingsConfig.qml'], \
+            'catalog option %s owned by %s' % (option, owners)
+    for internal in hidden:
+        assert not any(internal in text for text in texts.values()), \
+            'internal key leaked into a Settings pane: ' + internal
+
+
 def test_toggle_rows_use_specific_valid_icons():
     valid = {
         line.strip() for line in
@@ -881,6 +899,7 @@ ALL_TESTS = [
     test_bar_layout_section_binds_real_config,
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
+    test_all_settings_catalog_owns_options_once,
     test_toggle_rows_use_specific_valid_icons,
     test_new_settings_titles_have_translation_keys,
     test_ripple_button_paints_button_icon,
