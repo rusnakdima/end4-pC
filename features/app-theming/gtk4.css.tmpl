@@ -18,20 +18,20 @@ separator {
     border-color: #{{outline}};
 }
 
-button,
-button.flat {
+button:not(.titlebutton),
+button.flat:not(.titlebutton) {
     color: #{{onSurface}};
     border-color: #{{outline}};
 }
 
-button:checked,
-button:active,
+button:not(.titlebutton):checked,
+button:not(.titlebutton):active,
 button.suggested-action {
     background-color: #{{primary}};
     color: #{{onPrimary}};
 }
 
-button:disabled {
+button:not(.titlebutton):disabled {
     color: rgba(0, 0, 0, 0.35);
 }
 

@@ -28,22 +28,21 @@ window.background .frame,
     border-color: @md3_outline;
 }
 
-button,
-button.flat {
+button:not(.titlebutton),
+button.flat:not(.titlebutton) {
     color: @md3_on_surface;
     border-color: @md3_outline;
 }
 
-button:checked,
-button:active,
+button:not(.titlebutton):checked,
+button:not(.titlebutton):active,
 .suggested-action,
 button.suggested-action {
     background-color: @md3_primary;
     color: @md3_on_primary;
 }
 
-button:disabled,
-button:insensitive {
+button:not(.titlebutton):disabled {
     color: alpha(@md3_on_surface, 0.4);
 }
 
@@ -91,8 +90,7 @@ treeview.view:selected {
 
 /* Thunar draws its navigation buttons as .linked > button; flatten those too. */
 .thunar .linked > button,
-.thunar toolbar button,
-.thunar headerbar button {
+.thunar toolbar button {
     border: none;
     box-shadow: none;
     background-color: transparent;

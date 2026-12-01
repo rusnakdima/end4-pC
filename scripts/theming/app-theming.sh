@@ -441,7 +441,7 @@ apply_qt() {
     set_config_key "$XDG_CONFIG_HOME/kdeglobals" General ColorScheme Matugen
 
     if [[ "$NO_EXTERNAL" != "1" && -f "$MATERIAL_QT" ]]; then
-        bash "$MATERIAL_QT" >/dev/null 2>&1 || true
+        bash "$MATERIAL_QT" "$MODE" >/dev/null 2>&1 || true
     fi
 
     # Dolphin is the Qt/KDE reference app; its toggle gates the live signal.

@@ -5,6 +5,8 @@ XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Optional mode override: first CLI arg or APP_THEMING_MODE (light|dark).
+MODE_INPUT="${1:-${APP_THEMING_MODE:-}}"
 # Derive the config root from this script's location so the same file works
 # from the repo, from an installed end4-pC config, and under the test harness.
 CONFIG_DIR="${APP_THEMING_SCRIPT_DIR:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
@@ -18,7 +20,14 @@ resolved_value() {
 	printf '%s' "${value:-$fallback}"
 }
 
+# Mode resolution: an explicit argument or APP_THEMING_MODE wins, so the
+# Kvantum palette follows the shell's mode even when gsettings is stale.
+# Fall back to gsettings for callers that do not pass a mode.
 get_light_dark() {
+	if [[ "$MODE_INPUT" == "dark" || "$MODE_INPUT" == "light" ]]; then
+		echo "$MODE_INPUT"
+		return 0
+	fi
 	current_mode=$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | tr -d "'")
 	if [[ "$current_mode" == "prefer-dark" ]]; then
 		echo "dark"
@@ -69,11 +78,15 @@ apply_qt() {
 		source_file="$folder_path/$light_source"
 		[[ -f "$source_file" ]] || return 0
 		cp "$source_file" "$destination"
+		# Dolphin's transparent view reveals a light/white background in both
+		# modes; force an opaque view so it follows base.color.
+		sed -i 's/^transparent_dolphin_view=.*/transparent_dolphin_view=false/' "$destination"
 		python "$CONFIG_DIR/scripts/kvantum/adwsvg.py"
 	else
 		source_file="$folder_path/$dark_source"
 		[[ -f "$source_file" ]] || return 0
 		cp "$source_file" "$destination"
+		sed -i 's/^transparent_dolphin_view=.*/transparent_dolphin_view=false/' "$destination"
 		python "$CONFIG_DIR/scripts/kvantum/adwsvgDark.py"
 	fi
 }
