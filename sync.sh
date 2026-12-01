@@ -44,6 +44,8 @@ Options:
   --version            Print version and exit.
   -n, --dry-run        Show what would change, write nothing, reload nothing.
   --no-reload          Skip `hyprctl reload`.
+  --no-audio-restart   Deploy the WirePlumber fragment but do not restart
+                       WirePlumber (takes effect at next login).
   --check              Run tests/qml-compile-check.sh first; abort on failure.
   --force              Sync even while the session is locked (dangerous: a
                        hot-reload can kill the lock screen).
@@ -72,6 +74,7 @@ need_value() { [[ $# -ge 2 ]] || die "$1 needs a value"; }
 
 dry_run=0
 do_reload=1
+audio_restart=1
 do_check=0
 force=0
 keybinds_only=0
@@ -84,6 +87,7 @@ while (($#)); do
         --version) printf 'end4-pC sync %s\n' "$VERSION"; exit 0 ;;
         --dry-run|-n) dry_run=1 ;;
         --no-reload)  do_reload=0 ;;
+        --no-audio-restart) audio_restart=0 ;;
         --check)      do_check=1 ;;
         --force)      force=1 ;;
         --keybinds-only) keybinds_only=1 ;;
@@ -932,6 +936,31 @@ if [[ $keybinds_only -eq 0 ]]; then
         echo "       skipped: dots/.config/hypr is not in this checkout"
     fi
 
+    # Bluetooth volume: copy only our WirePlumber fragment. That directory is
+    # user-owned and may hold unrelated config, so never sync it with --delete.
+    wp_src="$src/dots/.config/wireplumber/wireplumber.conf.d"
+    wp_dest="$TARGET_HOME/.config/wireplumber/wireplumber.conf.d"
+    if [[ -d "$wp_src" ]]; then
+        echo "== WirePlumber ($wp_dest) =="
+        if [[ $dry_run -eq 1 ]]; then
+            for f in "$wp_src"/*; do
+                [[ -f "$f" ]] && echo "       would write: wireplumber.conf.d/${f##*/}"
+            done
+        else
+            mkdir -p "$wp_dest"
+            local_ok=1
+            for f in "$wp_src"/*; do
+                [[ -f "$f" ]] || continue
+                install -Dm644 "$f" "$wp_dest/${f##*/}" || local_ok=0
+                echo "       wrote: wireplumber.conf.d/${f##*/}"
+            done
+            [[ $local_ok -eq 1 ]] || { echo "  !! WirePlumber fragment copy failed" >&2; fail=1; }
+            if [[ $(id -u) -eq 0 ]]; then
+                chown "$TARGET_USER:" "$wp_dest"/* 2>/dev/null || true
+            fi
+        fi
+    fi
+
     # User edits win: put them back on top of the fresh deploy.
     restore_user_edits
 
@@ -964,6 +993,15 @@ if [[ $keybinds_only -eq 0 ]]; then
         verify_tree "hyprland" "$src/dots/.config/hypr" "$hypr_dest" \
             "${hypr_diff_keep[@]}" \
             ${verify_user_hypr_skip[@]+"${verify_user_hypr_skip[@]}"}
+    fi
+    if [[ -d "$src/dots/.config/wireplumber" ]]; then
+        if diff -rq "$src/dots/.config/wireplumber/wireplumber.conf.d" \
+                "$TARGET_HOME/.config/wireplumber/wireplumber.conf.d" >/dev/null 2>&1; then
+            echo "OK  WirePlumber config matches the checkout"
+        else
+            echo "!! WirePlumber config is NOT in sync" >&2
+            fail=1
+        fi
     fi
 else
     echo "== tree sync skipped (--keybinds-only) =="
@@ -1083,6 +1121,34 @@ if [[ $do_reload -eq 1 ]]; then
         END4PC_TARGET_USER="$TARGET_USER" \
         "$src/scripts/hyprland/reload-shell.sh" \
         || { echo "  !! shell reload failed" >&2; fail=1; }
+fi
+
+# Apply the WirePlumber fragment now. This briefly interrupts Bluetooth
+# audio; --no-audio-restart leaves it for the next login.
+if [[ $audio_restart -eq 1 && -n "${wp_dest:-}" && -d "$wp_dest" ]]; then
+    echo "== WirePlumber restart =="
+    wp_prefix=()
+    if [[ $(id -u) -eq 0 && "$TARGET_USER" != root ]] && command -v runuser >/dev/null 2>&1; then
+        wp_uid=$(id -u "$TARGET_USER" 2>/dev/null || echo 0)
+        wp_prefix=(runuser -u "$TARGET_USER" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$wp_uid/bus")
+    fi
+    # The restart can drop the Bluetooth link; reconnect what was connected.
+    wp_connected=""
+    if command -v bluetoothctl >/dev/null 2>&1; then
+        wp_connected=$("${wp_prefix[@]}" bluetoothctl devices Connected 2>/dev/null | awk '/^Device /{print $2}' | tr '\n' ' ')
+    fi
+    if "${wp_prefix[@]}" systemctl --user restart wireplumber >/dev/null 2>&1; then
+        echo "OK  WirePlumber restarted (Bluetooth software volume active)"
+        if [[ -n "$wp_connected" ]]; then
+            sleep 2
+            for mac in $wp_connected; do
+                "${wp_prefix[@]}" timeout 15 bluetoothctl connect "$mac" >/dev/null 2>&1 || true
+            done
+        fi
+    else
+        echo "!! could not restart WirePlumber; log out and back in to apply" >&2
+        fail=1
+    fi
 fi
 
 # Final status: the live shell is path-launched, so `qs -c end4-pC` cannot

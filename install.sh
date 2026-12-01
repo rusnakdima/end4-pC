@@ -60,6 +60,8 @@ Options:
   --no-app-theming-hook      Do not install matugen post-hooks.
   --no-theme-packages        Do not install compatible GTK/Qt theme packages.
   --no-reload                Do not reload the running quickshell theme.
+  --no-audio-restart         Deploy the WirePlumber fragment but do not restart
+                             WirePlumber (takes effect at next login).
   --reload-sddm              Ask to restart SDDM after deploying the greeter
                              (interactive only; ends active sessions).
   --                         Stop option parsing.
@@ -74,6 +76,7 @@ Environment (flags take precedence; binary variables must be 0 or 1):
   APP_THEMING_MATUGEN_HOOK=0 Same as --no-app-theming-hook.
   APP_THEME_PACKAGES=0       Same as --no-theme-packages.
   RELOAD_SHELL=0             Same as --no-reload.
+  AUDIO_RESTART=0            Same as --no-audio-restart.
   RELOAD_SDDM=1              Same as --reload-sddm.
   VNC_MODE / VNC_AUDIO / VNC_AUTOLOGIN  Same as the matching flags.
 
@@ -110,6 +113,7 @@ APP_THEMING_QT_ENV="${APP_THEMING_QT_ENV:-1}"
 APP_THEMING_MATUGEN_HOOK="${APP_THEMING_MATUGEN_HOOK:-1}"
 APP_THEME_PACKAGES="${APP_THEME_PACKAGES:-1}"
 RELOAD_SHELL="${RELOAD_SHELL:-1}"
+AUDIO_RESTART="${AUDIO_RESTART:-1}"
 RELOAD_SDDM="${RELOAD_SDDM:-0}"
 OFFLINE="${OFFLINE:-0}"
 OFFLINE_WHEELHOUSE="${OFFLINE_WHEELHOUSE:-}"
@@ -141,6 +145,7 @@ while (($#)); do
         --no-app-theming-hook) APP_THEMING_MATUGEN_HOOK=0 ;;
         --no-theme-packages) APP_THEME_PACKAGES=0 ;;
         --no-reload) RELOAD_SHELL=0 ;;
+        --no-audio-restart) AUDIO_RESTART=0 ;;
         --reload-sddm) RELOAD_SDDM=1 ;;
         --) shift; break ;;
         -*) die "unknown option: $1 (try --help)" ;;
@@ -158,6 +163,7 @@ check_01 APP_THEMING_QT_ENV "$APP_THEMING_QT_ENV"
 check_01 APP_THEMING_MATUGEN_HOOK "$APP_THEMING_MATUGEN_HOOK"
 check_01 APP_THEME_PACKAGES "$APP_THEME_PACKAGES"
 check_01 RELOAD_SHELL "$RELOAD_SHELL"
+check_01 AUDIO_RESTART "$AUDIO_RESTART"
 check_01 RELOAD_SDDM "$RELOAD_SDDM"
 check_01 VNC_AUTOLOGIN "$VNC_AUTOLOGIN"
 case "$VNC_MODE" in full|mirror) ;; *) die "invalid --vnc-mode '$VNC_MODE' (expected full or mirror)" ;; esac
@@ -383,6 +389,60 @@ install_hyprland_config() {
     if [[ -d "$src/hyprland/shellOverrides" ]]; then
         mkdir -p "$dest/hyprland/shellOverrides"
         rsync -a --ignore-existing "$src/hyprland/shellOverrides/" "$dest/hyprland/shellOverrides/"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Bluetooth volume (WirePlumber)
+# ---------------------------------------------------------------------------
+# Some headsets ignore AVRCP volume: pavucontrol and the shell change the
+# percentage but the loudness stays the same. The fragment forces PipeWire
+# software attenuation. The directory is user-owned, so only our file is
+# copied — never a --delete sync.
+install_wireplumber_config() {
+    local src="$DOTS_SOURCE/.config/wireplumber/wireplumber.conf.d"
+    local dest="$TARGET_HOME/.config/wireplumber/wireplumber.conf.d"
+    local file
+    [[ -d "$src" ]] || {
+        echo "[install] WARN: no WirePlumber fragment in dots/.config/wireplumber" >&2
+        return
+    }
+    echo "[install] Deploying WirePlumber audio config..."
+    mkdir -p "$dest"
+    for file in "$src"/*; do
+        [[ -f "$file" ]] || continue
+        deploy_atomic "$file" "$dest/${file##*/}"
+    done
+    if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" ]]; then
+        chown "$TARGET_USER:" "$dest"/* 2>/dev/null || true
+    fi
+}
+
+restart_wireplumber() {
+    local -a prefix=()
+    if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" && "$TARGET_USER" != root ]] \
+            && command -v runuser >/dev/null 2>&1; then
+        local uid
+        uid=$(id -u "$TARGET_USER" 2>/dev/null || echo 0)
+        prefix=(runuser -u "$TARGET_USER" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus")
+    fi
+    # Restarting WirePlumber drops the Bluetooth link on some stacks. Remember
+    # what was connected and reconnect it so the desktop does not lose audio.
+    local connected=""
+    if command -v bluetoothctl >/dev/null 2>&1; then
+        connected=$("${prefix[@]}" bluetoothctl devices Connected 2>/dev/null | awk '/^Device /{print $2}' | tr '\n' ' ')
+    fi
+    if "${prefix[@]}" systemctl --user restart wireplumber >/dev/null 2>&1; then
+        echo "[install] WirePlumber restarted (Bluetooth software volume active)"
+        if [[ -n "$connected" ]]; then
+            sleep 2
+            local mac
+            for mac in $connected; do
+                "${prefix[@]}" timeout 15 bluetoothctl connect "$mac" >/dev/null 2>&1 || true
+            done
+        fi
+    else
+        echo "[install] WARN: could not restart WirePlumber; log out and back in to apply." >&2
     fi
 }
 
@@ -949,6 +1009,23 @@ install_sddm_theme() {
 }
 
 # ---------------------------------------------------------------------------
+# SDDM account watcher
+# ---------------------------------------------------------------------------
+install_sddm_user_watch() {
+    require_sudo "the SDDM account watcher" || return 0
+    echo "[install] Installing SDDM account watcher..."
+    $ELEVATE install -Dm755 "$SOURCE_DIR/scripts/sddm/refresh-sddm-users.sh" \
+        /usr/local/bin/end4pc-sddm-users-refresh || return 1
+    $ELEVATE install -Dm644 "$SOURCE_DIR/systemd/system/end4pc-sddm-users.service" \
+        /etc/systemd/system/end4pc-sddm-users.service || return 1
+    $ELEVATE install -Dm644 "$SOURCE_DIR/systemd/system/end4pc-sddm-users.path" \
+        /etc/systemd/system/end4pc-sddm-users.path || return 1
+    $ELEVATE systemctl daemon-reload 2>/dev/null || true
+    $ELEVATE systemctl enable --now end4pc-sddm-users.path 2>/dev/null \
+        || echo "[install] WARN: could not enable end4pc-sddm-users.path" >&2
+}
+
+# ---------------------------------------------------------------------------
 # Wallpaper sync script
 # ---------------------------------------------------------------------------
 install_wallpaper_sync() {
@@ -1146,6 +1223,8 @@ verify() {
         test -f "$TARGET_HOME/.config/oh-my-posh/themes/atomic.omp.json"
     check "~/.config/illogical-impulse/config.json exists" \
         test -f "$TARGET_HOME/.config/illogical-impulse/config.json"
+    check "WirePlumber Bluetooth software-volume fragment exists" \
+        test -f "$TARGET_HOME/.config/wireplumber/wireplumber.conf.d/80-end4pc-bt-software-volume.conf"
     check "~/.local/state/quickshell/.venv exists" \
         test -d "$TARGET_HOME/.local/state/quickshell/.venv"
     check "~/.config/ii-sddm-theme/sddm-wallpaper-sync.sh exists" \
@@ -1255,6 +1334,10 @@ main() {
     install_qs_config
     install_lock_guard
     install_hyprland_config
+    install_wireplumber_config
+    if [[ $AUDIO_RESTART -eq 1 ]]; then
+        restart_wireplumber
+    fi
     install_keybind_defaults
     patch_hyprland_env
     patch_hyprland_lua
@@ -1273,6 +1356,7 @@ main() {
     apply_qt_style_env
     install_matugen_app_hooks
     install_sddm_theme
+    install_sddm_user_watch
     install_wallpaper_sync
     install_fonts
 
