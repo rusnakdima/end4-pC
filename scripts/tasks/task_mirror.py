@@ -48,6 +48,7 @@ class Mirror:
 
     def flush(self, client):
         pending = list(self.data.get("pending") or [])
+        self.last_flush_error = None
         remaining = []
         for index, op in enumerate(pending):
             try:
@@ -67,9 +68,10 @@ class Mirror:
                     client.delete_task(op.get("listId", ""), op.get("googleId", ""))
                 else:
                     continue
-            except Exception:
+            except Exception as error:
                 # Stop at the first failure; that operation and every later
                 # one stay queued in their original order.
+                self.last_flush_error = error
                 remaining = pending[index:]
                 break
         self.data["pending"] = remaining
@@ -79,9 +81,6 @@ class Mirror:
     def import_local_todo(self, path, list_id):
         if self.data.get("localImportDone"):
             return 0
-        import json
-        import pathlib
-
         try:
             with pathlib.Path(path).open("r", encoding="utf-8") as handle:
                 items = json.load(handle)
@@ -111,7 +110,9 @@ class Mirror:
         return count
 
     def sync(self, client):
-        self.flush(client)
+        remaining = self.flush(client)
+        if remaining:
+            raise RuntimeError(str(self.last_flush_error or "queued task operation failed"))
         lists = client.list_tasklists()
         tasks = []
         for entry in lists:

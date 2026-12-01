@@ -48,6 +48,8 @@ class FakeTransport:
         self.requests.append((url, method, body, api_key))
         for key, payload in self.responses.items():
             if key in url:
+                if isinstance(payload, Exception):
+                    raise payload
                 return json.loads(json.dumps(payload))
         raise AssertionError(f"unexpected request: {method} {url}")
 
@@ -196,6 +198,18 @@ class MongoTasksSyncTest(unittest.TestCase):
         deletes = [request for request in transport.requests if "deleteOne" in request[0]]
         self.assertEqual(len(deletes), 1)
         self.assertEqual(deletes[0][2]["filter"]["_id"], "t1")
+
+    def test_offline_mutation_reports_connected_true(self):
+        transport = FakeTransport(
+            {
+                "/action/find": {"documents": []},
+                "/action/insertOne": RuntimeError("connection refused"),
+            }
+        )
+        code, payload = self.run_cli(self.cli_argv("add", "--title", "Milk"), transport)
+        self.assertEqual(code, 1)
+        self.assertTrue(payload["connected"])
+        self.assertEqual(payload["error"], "connection refused")
 
     def test_flush_stops_at_first_failure_and_keeps_order(self):
         mirror = cli.Mirror(self.mirror_file)

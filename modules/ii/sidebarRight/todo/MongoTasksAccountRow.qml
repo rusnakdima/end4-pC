@@ -9,8 +9,8 @@ RowLayout {
     id: root
 
     readonly property var mongoTasksStatusLabelItem: mongoTasksStatusLabel
-    readonly property var mongoTasksConnectButton: mongoTasksConnectButton
-    readonly property var mongoTasksDisconnectButton: mongoTasksDisconnectButton
+    readonly property var mongoTasksConnectButton: mongoConnectButton
+    readonly property var mongoTasksDisconnectButton: mongoDisconnectButton
     readonly property var mongoTasksListComboItem: mongoTasksListCombo
 
     Layout.fillWidth: true
@@ -21,14 +21,16 @@ RowLayout {
     spacing: 6
 
     function listIndexFor(id) {
-        for (var i = 0; i < Todo.lists.length; i++) {
-            if (Todo.lists[i].id === id)
+        for (var i = 0; i < root.mongoLists.length; i++) {
+            if (root.mongoLists[i].id === id)
                 return i;
         }
         return -1;
     }
 
     readonly property bool mongoConnected: Todo.secondaryBackend !== null && Todo.secondaryBackend.connected === true
+    readonly property var mongoLists: (Todo.secondaryBackend !== null && Todo.secondaryBackend.lists) ? Todo.secondaryBackend.lists : []
+    readonly property string mongoCurrentListId: (Todo.secondaryBackend !== null && Todo.secondaryBackend.currentListId) ? Todo.secondaryBackend.currentListId : ""  // Todo.currentListId follows active backend, not this row
 
     StyledText {
         id: mongoTasksStatusLabel
@@ -42,7 +44,7 @@ RowLayout {
     }
 
     RippleButton {
-        id: mongoTasksConnectButton
+        id: mongoConnectButton
         objectName: "mongoTasksConnectButton"
         Layout.alignment: Qt.AlignVCenter
         visible: !root.mongoConnected
@@ -51,7 +53,7 @@ RowLayout {
     }
 
     RippleButton {
-        id: mongoTasksDisconnectButton
+        id: mongoDisconnectButton
         objectName: "mongoTasksDisconnectButton"
         Layout.alignment: Qt.AlignVCenter
         visible: root.mongoConnected
@@ -73,13 +75,13 @@ RowLayout {
         objectName: "mongoTasksListCombo"
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredWidth: 140
-        visible: root.mongoConnected && Todo.lists.length > 0
-        model: Todo.lists
+        visible: root.mongoConnected && root.mongoLists.length > 0
+        model: root.mongoLists  // Todo.lists follows the active backend, not this row
         textRole: "title"
-        currentIndex: listIndexFor(Todo.currentListId)
+        currentIndex: root.listIndexFor(root.mongoCurrentListId)
         onCurrentIndexChanged: {
-            var list = Todo.lists[currentIndex];
-            if (list && list.id !== Todo.currentListId && Todo.secondaryBackend && Todo.secondaryBackend.selectList)
+            var list = root.mongoLists[currentIndex];
+            if (list && list.id !== root.mongoCurrentListId && Todo.secondaryBackend && Todo.secondaryBackend.selectList)
                 Todo.secondaryBackend.selectList(list.id);
         }
     }

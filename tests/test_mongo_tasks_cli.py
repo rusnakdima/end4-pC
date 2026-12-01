@@ -120,6 +120,81 @@ class MongoTasksCliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertFalse(self.config_file.exists())
 
+    def test_login_uses_existing_config_when_flags_are_omitted(self):
+        self.config_file.write_text(
+            json.dumps(
+                {
+                    "api_key": "secret-key",
+                    "app_id": "app-123",
+                    "data_source": "Cluster0",
+                    "database": "end4pc",
+                    "collection": "tasks",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        def transport(url, method="GET", body=None, api_key=None):
+            return {"documents": []}
+
+        code = cli.main(self.cli_argv("login"), transport=transport)
+        self.assertEqual(code, 0)
+        self.assertTrue(self.config_file.exists())
+
+    def test_login_syncs_mirror_after_success(self):
+        def transport(url, method="GET", body=None, api_key=None):
+            if "/action/find" in url:
+                return {"documents": [{"_id": "t1", "content": "Milk", "done": False}]}
+            return {}
+
+        code = cli.main(
+            self.cli_argv(
+                "login",
+                "--api-key", "secret-key",
+                "--app-id", "app-123",
+                "--data-source", "Cluster0",
+                "--database", "end4pc",
+                "--collection", "tasks",
+            ),
+            transport=transport,
+        )
+        self.assertEqual(code, 0)
+        mirror = json.loads(self.mirror_file.read_text(encoding="utf-8"))
+        self.assertEqual([task["googleId"] for task in mirror["tasks"]], ["t1"])
+
+    def test_logout_removes_mirror(self):
+        self.config_file.write_text(json.dumps({"api_key": "secret-key", "app_id": "app-123"}), encoding="utf-8")
+        self.mirror_file.write_text(json.dumps({"tasks": [{"googleId": "t1"}]}), encoding="utf-8")
+
+        code = cli.main(self.cli_argv("logout"))
+        self.assertEqual(code, 0)
+        self.assertFalse(self.config_file.exists())
+        self.assertFalse(self.mirror_file.exists())
+
+    def test_insert_task_uses_string_id(self):
+        client = cli.MongoTasksClient(
+            {
+                "api_key": "secret-key",
+                "app_id": "app-123",
+                "data_source": "Cluster0",
+                "database": "end4pc",
+                "collection": "tasks",
+            },
+            transport=lambda url, method="POST", body=None, api_key=None: {"insertedId": "ignored"},
+        )
+        requests = []
+        original = client._request
+
+        def capture(action, body):
+            requests.append((action, body))
+            return {"insertedId": "ignored"}
+
+        client._request = capture
+        result = client.insert_task("mongo", "Milk")
+        self.assertEqual(result["id"], "ignored")
+        self.assertEqual(requests[0][0], "insertOne")
+        self.assertIsInstance(requests[0][1]["document"]["_id"], str)
+
     def _run(self, command, *extra, transport=None):
         import io
         import contextlib

@@ -8,6 +8,7 @@ import pathlib
 import sys
 import urllib.error
 import urllib.request
+import uuid
 
 from scripts.tasks.google_tasks_cli import mirror_snapshot, print_snapshot, snapshot
 from scripts.tasks.task_mirror import Mirror
@@ -108,12 +109,13 @@ def command_status(args):
 
 
 def command_login(args, transport=None):
+    existing = load_config(args.config_file)
     config = {
-        "api_key": str(getattr(args, "api_key", "") or "").strip(),
-        "app_id": str(getattr(args, "app_id", "") or "").strip(),
-        "data_source": str(getattr(args, "data_source", "") or "").strip(),
-        "database": str(getattr(args, "database", "") or "").strip(),
-        "collection": str(getattr(args, "collection", "") or "").strip(),
+        "api_key": str(getattr(args, "api_key", "") or existing.get("api_key", "") or "").strip(),
+        "app_id": str(getattr(args, "app_id", "") or existing.get("app_id", "") or "").strip(),
+        "data_source": str(getattr(args, "data_source", "") or existing.get("data_source", "") or "").strip(),
+        "database": str(getattr(args, "database", "") or existing.get("database", "") or "").strip(),
+        "collection": str(getattr(args, "collection", "") or existing.get("collection", "") or "").strip(),
     }
     ok, error = validate_connection(config, transport)
     if not ok:
@@ -122,22 +124,23 @@ def command_login(args, transport=None):
         return 1
     save_config(args.config_file, config)
     mirror = Mirror(args.mirror_file)
-    mirror.data["lists"] = [dict(DEFAULT_LIST)]
-    mirror.data["currentListId"] = "mongo"
-    mirror.data["tasks"] = []
-    mirror.data["pending"] = []
-    mirror.data["localImportDone"] = False
-    mirror.save()
+    client = MongoTasksClient(config, transport)
+    mirror.sync(client)
     safe_args = {key: value for key, value in vars(args).items() if key != "api_key"}
-    print_snapshot(snapshot("login", safe_args, connected=True, lists=[dict(DEFAULT_LIST)], currentListId="mongo"))
+    print_snapshot(
+        mirror_snapshot(
+            "login", argparse.Namespace(**safe_args), mirror, {}, connected=True
+        )
+    )
     return 0
 
 
 def command_logout(args):
-    try:
-        pathlib.Path(args.config_file).unlink()
-    except FileNotFoundError:
-        pass
+    for target in (args.config_file, args.mirror_file):
+        try:
+            pathlib.Path(target).unlink()
+        except FileNotFoundError:
+            pass
     print_snapshot(snapshot("logout", vars(args), connected=False))
     return 0
 
@@ -176,8 +179,12 @@ class MongoTasksClient:
         return tasks
 
     def insert_task(self, list_id, title):
-        payload = self._request("insertOne", {"document": {"content": str(title), "done": False}})
-        return {"id": str(payload.get("insertedId", ""))}
+        doc_id = uuid.uuid4().hex
+        payload = self._request(
+            "insertOne",
+            {"document": {"_id": doc_id, "content": str(title), "done": False}},
+        )
+        return {"id": str(payload.get("insertedId") or doc_id)}
 
     def patch_task(self, list_id, task_id, fields):
         update = {"$set": {}}
@@ -270,7 +277,10 @@ def command_add(args, transport=None):
         print_snapshot(mirror_snapshot("add", args, mirror, {}, connected=True))
         return 0
     except Exception as error:
-        print_snapshot(mirror_snapshot("add", args, mirror, {}, ok=False, error=str(error)))
+        connected = bool(load_config(args.config_file))
+        print_snapshot(
+            mirror_snapshot("add", args, mirror, {}, ok=False, error=str(error), connected=connected)
+        )
         return 1
 
 
@@ -301,7 +311,10 @@ def command_set_done(args, transport, done):
         print_snapshot(mirror_snapshot(args.command, args, mirror, {}, connected=True))
         return 0
     except Exception as error:
-        print_snapshot(mirror_snapshot(args.command, args, mirror, {}, ok=False, error=str(error)))
+        connected = bool(load_config(args.config_file))
+        print_snapshot(
+            mirror_snapshot(args.command, args, mirror, {}, ok=False, error=str(error), connected=connected)
+        )
         return 1
 
 
@@ -325,7 +338,10 @@ def command_delete(args, transport=None):
         print_snapshot(mirror_snapshot("delete", args, mirror, {}, connected=True))
         return 0
     except Exception as error:
-        print_snapshot(mirror_snapshot("delete", args, mirror, {}, ok=False, error=str(error)))
+        connected = bool(load_config(args.config_file))
+        print_snapshot(
+            mirror_snapshot("delete", args, mirror, {}, ok=False, error=str(error), connected=connected)
+        )
         return 1
 
 
