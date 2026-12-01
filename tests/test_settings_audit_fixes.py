@@ -497,6 +497,50 @@ def test_all_settings_catalog_owns_options_once():
             'internal key leaked into a Settings pane: ' + internal
 
 
+def qml_block_containing(text, needle):
+    idx = text.index(needle)
+    starts = [i for i, char in enumerate(text[:idx]) if char == '{']
+    for start in reversed(starts):
+        depth = 0
+        for j in range(start, len(text)):
+            if text[j] == '{':
+                depth += 1
+            elif text[j] == '}':
+                depth -= 1
+                if depth == 0:
+                    if j > idx:
+                        return text[start:j + 1]
+                    break
+    return ''
+
+
+def test_catalog_options_have_controls_and_matching_defaults():
+    """Catalog metadata is enforced: every path renders once with its default."""
+    catalog = (ROOT / 'services/ConfigOptionCatalog.qml').read_text()
+    page = (PAGES / 'AllSettingsConfig.qml').read_text()
+    config = (ROOT / 'modules/common/Config.qml').read_text()
+    for path in re.findall(r'path:\s*"([^"]+)"', catalog):
+        assert path in page, 'catalog option has no control in the all-settings pane: ' + path
+    match = re.search(r'defaults:\s*\(\{(.*?)\}\)', catalog, re.S)
+    assert match
+    for path, raw in re.findall(r'"([^"]+)"\s*:\s*(true|false|\d+(?:\.\d+)?|"[^"]+")', match.group(1)):
+        leaf = path.split('.')[-1]
+        prop_type = 'bool' if raw in ('true', 'false') else (
+            'string' if raw.startswith('"') else ('real' if '.' in raw else 'int'))
+        assert re.search(r'property\s+%s\s+%s:\s*%s' % (prop_type, leaf, re.escape(raw)), config), \
+            'catalog default for %s does not match Config.qml: %s' % (path, raw)
+
+
+def test_hosted_nav_test_matches_registry():
+    """The hosted nav test must assert the same section order as the registry."""
+    hosted = (ROOT / 'tests/shell-tests/tst_unified_settings.qml').read_text()
+    match = re.search(r'JSON\.stringify\(ids\),\s*JSON\.stringify\(\[(.*?)\]\)', hosted, re.S)
+    assert match, 'hosted nav test no longer pins a section order'
+    ids = re.findall(r'"([^"]+)"', match.group(1))
+    assert ids == [section for section, _ in EXPECTED_NAV_SECTIONS], ids
+    assert '"shell-dock"' in hosted, 'hosted test must know about the new section'
+
+
 def test_all_settings_reset_backs_up_first():
     """Bulk reset of advanced options is backed up before writing defaults."""
     catalog = (ROOT / 'services/ConfigOptionCatalog.qml').read_text()
@@ -505,10 +549,14 @@ def test_all_settings_reset_backs_up_first():
     defaults = re.findall(r'"([^"]+)"\s*:', match.group(1))
     assert len(defaults) >= 15, 'every catalog path needs a default'
     page = (PAGES / 'AllSettingsConfig.qml').read_text()
-    assert 'ConfigBackups.exportBackup(' in page
+    assert 'ConfigBackups.exportBackupThen(' in page, 'reset must wait for the backup process'
     assert 'Config.setNestedValue(' in page
-    assert page.index('ConfigBackups.exportBackup(') < page.index('Config.setNestedValue('), \
+    assert page.index('ConfigBackups.exportBackupThen(') < page.index('Config.setNestedValue('), \
         'backup must happen before any default is written'
+    service = (ROOT / 'services/ConfigBackups.qml').read_text()
+    assert 'Process {' in service and 'onExited' in service
+    assert 'function exportBackupThen(' in service
+    assert 'backupFailed(' in service, 'a failed backup must be reported, not silently ignored'
 
 
 def test_network_management_stays_in_settings():
@@ -521,6 +569,8 @@ def test_network_management_stays_in_settings():
     assert 'Quickshell.execDetached' not in wifi
     assert 'Quickshell.execDetached' not in bluetooth
     assert 'nm-connection-editor' not in network
+    assert 'advanced connection profiles are not available' in network, \
+        'the removed editor capability must be stated honestly in the pane'
 
 
 def test_toggle_rows_use_specific_valid_icons():
@@ -927,6 +977,8 @@ ALL_TESTS = [
     test_restored_option_controls_are_owned_once,
     test_all_settings_catalog_owns_options_once,
     test_network_management_stays_in_settings,
+    test_catalog_options_have_controls_and_matching_defaults,
+    test_hosted_nav_test_matches_registry,
     test_all_settings_reset_backs_up_first,
     test_toggle_rows_use_specific_valid_icons,
     test_new_settings_titles_have_translation_keys,

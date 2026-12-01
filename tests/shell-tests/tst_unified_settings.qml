@@ -542,16 +542,18 @@ TestCase {
         const sidebar = testCase.content.sidebarItem;
         const ids = sidebar.navSections.map(section => section.id);
         compare(JSON.stringify(ids),
-            JSON.stringify(["account", "connectivity", "appearance", "desktop", "system", "about"]),
+            JSON.stringify(["account", "connectivity", "appearance", "shell-dock",
+                            "desktop", "system", "about"]),
             "nav sections must follow the agreed order: " + ids);
         const appearance = sidebar.navSections.find(section => section.id === "appearance");
         verify(appearance.title === "Display & Appearance",
             "the third nav section must be Display & Appearance");
-        // The Bar page is registered in the `menu-bar` group, so its nav row
-        // lands under Display & Appearance together with Menu Bar itself.
-        for (const group of ["menu-bar", "control-center", "spotlight"]) {
-            verify(appearance.groups.indexOf(group) !== -1,
-                group + " must be grouped under Display & Appearance");
+        const shellDock = sidebar.navSections.find(section => section.id === "shell-dock");
+        verify(shellDock !== undefined, "shell-dock section must exist");
+        verify(shellDock.title === "Shell & Dock", "shell-dock must be titled Shell & Dock");
+        for (const group of ["shell-dock", "spotlight"]) {
+            verify(shellDock.groups.indexOf(group) !== -1,
+                group + " must be grouped under Shell & Dock");
         }
     }
 

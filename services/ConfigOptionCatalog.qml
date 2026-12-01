@@ -26,6 +26,9 @@ Singleton {
                 { path: "windowSwitcher.cardWidth", label: "Card width", type: "spin", icon: "dashboard_customize", from: 200, to: 800 },
                 { path: "windowSwitcher.scope", label: "Window scope", type: "select", icon: "apps", options: ["all", "monitor", "workspace"] },
                 { path: "windowSwitcher.viewMode", label: "View mode", type: "select", icon: "grid_view", options: ["list", "grid"] },
+                { path: "windowSwitcher.gridColumns", label: "Grid columns", type: "spin", icon: "grid_view", from: 0, to: 8 },
+                { path: "windowSwitcher.workspaceScope", label: "Workspace scope", type: "select", icon: "steppers", options: ["monitor", "all"] },
+                { path: "windowSwitcher.workspacesPerMonitor", label: "Workspaces per monitor", type: "spin", icon: "steppers", from: 1, to: 20 },
                 { path: "overviewWindows.enable", label: "Overview Windows", type: "switch", icon: "open_in_full" }
             ]
         },
@@ -68,6 +71,9 @@ Singleton {
         "windowSwitcher.cardWidth": 400,
         "windowSwitcher.scope": "all",
         "windowSwitcher.viewMode": "list",
+        "windowSwitcher.gridColumns": 0,
+        "windowSwitcher.workspaceScope": "monitor",
+        "windowSwitcher.workspacesPerMonitor": 10,
         "overviewWindows.enable": true,
         "osk.layout": "qwerty_full",
         "osk.pinnedOnStartup": false,

@@ -54,7 +54,7 @@ ContentPage {
                 ConfigRow {
                     StyledText {
                         Layout.fillWidth: true
-                        text: Translation.tr("Saved networks, passwords and connections are managed in Wi-Fi")
+                        text: Translation.tr("Wi-Fi manages saved networks; advanced connection profiles are not available here")
                         color: Appearance.m3colors.m3onSurfaceVariant
                         wrapMode: Text.Wrap
                     }

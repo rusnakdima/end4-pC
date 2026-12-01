@@ -17,8 +17,12 @@ Singleton {
 
     signal backupsChanged()
     signal backupCreated(string path)
+    signal backupFailed(string path)
     signal backupRestored(string path)
     signal resetDone()
+
+    property string lastBackupPath: ""
+    property var pendingBackupCallback: null
 
     FolderListModel {
         id: backupsModel
@@ -50,6 +54,34 @@ Singleton {
         Quickshell.execDetached(["cp", root.configPath, path]);
         root.backupCreated(path);
         return true;
+    }
+
+    /* Backup first, then run `callback` only after cp has actually finished.
+     * Config writes are debounced, so a detached cp could otherwise snapshot
+     * the post-reset file and leave the user with no way back. */
+    function exportBackupThen(label, callback) {
+        root.ensureBackupDir();
+        const safeLabel = String(label ?? "manual").replace(/[^a-zA-Z0-9_-]/g, "-");
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        root.lastBackupPath = `${root.backupDir}/${stamp}-${safeLabel}.json`;
+        root.pendingBackupCallback = callback ?? null;
+        backupProcess.exec(["cp", root.configPath, root.lastBackupPath]);
+        return true;
+    }
+
+    Process {
+        id: backupProcess
+        onExited: (exitCode) => {
+            const done = root.lastBackupPath;
+            const callback = root.pendingBackupCallback;
+            root.pendingBackupCallback = null;
+            if (exitCode !== 0) {
+                root.backupFailed(done);
+                return;
+            }
+            root.backupCreated(done);
+            if (callback) callback();
+        }
     }
 
     function importBackup(path, confirm) {

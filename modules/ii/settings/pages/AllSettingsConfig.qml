@@ -16,11 +16,12 @@ ContentPage {
     property bool resetArmed: false
 
     function resetAdvanced() {
-        ConfigBackups.exportBackup("before-all-settings-reset");
-        const defaults = ConfigOptionCatalog.defaults;
-        for (const path of ConfigOptionCatalog.paths) {
-            if (path in defaults) Config.setNestedValue(path, defaults[path]);
-        }
+        ConfigBackups.exportBackupThen("before-all-settings-reset", () => {
+            const defaults = ConfigOptionCatalog.defaults;
+            for (const path of ConfigOptionCatalog.paths) {
+                if (path in defaults) Config.setNestedValue(path, defaults[path]);
+            }
+        });
     }
 
     ColumnLayout {
@@ -68,6 +69,30 @@ ContentPage {
                         { displayName: Translation.tr("Grid"), icon: "grid_view", value: "grid" }
                     ]
                     onSelected: newValue => Config.options.windowSwitcher.viewMode = newValue
+                }
+                ConfigSpinBox {
+                    icon: "grid_view"
+                    text: Translation.tr("Grid columns")
+                    value: Config.options.windowSwitcher.gridColumns
+                    from: 0; to: 8
+                    onValueChanged: Config.options.windowSwitcher.gridColumns = value
+                }
+                ConfigSelectionArray {
+                    text: Translation.tr("Workspace scope")
+                    icon: "steppers"
+                    currentValue: Config.options.windowSwitcher.workspaceScope
+                    options: [
+                        { displayName: Translation.tr("Monitor"), icon: "monitor", value: "monitor" },
+                        { displayName: Translation.tr("All monitors"), icon: "apps", value: "all" }
+                    ]
+                    onSelected: newValue => Config.options.windowSwitcher.workspaceScope = newValue
+                }
+                ConfigSpinBox {
+                    icon: "steppers"
+                    text: Translation.tr("Workspaces per monitor")
+                    value: Config.options.windowSwitcher.workspacesPerMonitor
+                    from: 1; to: 20
+                    onValueChanged: Config.options.windowSwitcher.workspacesPerMonitor = value
                 }
                 ConfigSwitch {
                     buttonIcon: "open_in_full"
