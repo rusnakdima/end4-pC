@@ -81,3 +81,6 @@ credentials, and returns the widget to local-only mode.
 
 Live Google login is a manual check: it requires your own Google account and
 consent in a browser. Automated tests use a fake CLI and never contact Google.
+
+MongoDB can also be configured as a secondary task backend. See
+`docs/mongodb-tasks.md`.
