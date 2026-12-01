@@ -183,6 +183,14 @@ Singleton {
     function desiredOpacity(winOrClass, rules, titleArg) { return root.disablesOpacity(winOrClass, rules, titleArg); }
     function opacityDisabled(winOrClass, rules, titleArg) { return root.disablesOpacity(winOrClass, rules, titleArg); }
 
+    // Whether a rule wants its window in the theme's "Always On Top" state,
+    // which is Hyprland's window pin (Super + P). The PiP marker is reused so
+    // no schema change is needed; the title is forwarded for the same reason
+    // as the opacity predicate.
+    function wantsAlwaysOnTop(winOrClass, rules, titleArg) {
+        return root.matchRule(winOrClass, rules, titleArg)?.disableOpacity === true;
+    }
+
     // The bounding box of every enabled screen, in the layout coordinates
     // the compositor uses for windows. Null when no screen is known yet.
     // Mirrored outputs have the same geometry as their source, so they do
@@ -329,21 +337,22 @@ Singleton {
             // opacity = "1 1" multiplies the global 0.85 by 1 and changes
             // nothing. Verified against Hyprland 0.57.2.
             if (disableOpacity) props.push("opaque = true");
-            // An upstream rules.lua pins PiP windows (pin = true), which makes
-            // them unmovable. The theme overrides that here so a PiP window
-            // can still be dragged after a lock/unlock cycle.
-            if (disableOpacity) props.push("pin = false");
+            // "Always On Top" in this theme is Hyprland's window pin (Super + P).
+            // A PiP rule keeps its window pinned so it stays visible over the
+            // other windows. rules.lua pins PiP too, and this rule wins because
+            // the shell overrides load last.
+            if (disableOpacity) props.push("pin = true");
             if (props.length === 0) continue;
             lines.push(`hl.window_rule({ ${matchClause}, ${props.join(", ")} })`);
             // A title may only become known after the window is created, so
             // also match the initial title (the one Hyprland sees at creation)
-            // for the opacity override. Emitted as a separate rule so the two
-            // matchers are ORed instead of ANDed.
+            // for the opacity and pin overrides. Emitted as a separate rule so
+            // the two matchers are ORed instead of ANDed.
             if (disableOpacity && titlePattern.length > 0) {
                 const initialMatchParts = [];
                 if (classPattern.length > 0) initialMatchParts.push(`class = "${classPattern}"`);
                 initialMatchParts.push(`initial_title = "${titlePattern}"`);
-                lines.push(`hl.window_rule({ match = { ${initialMatchParts.join(", ")} }, opaque = true, pin = false })`);
+                lines.push(`hl.window_rule({ match = { ${initialMatchParts.join(", ")} }, opaque = true, pin = true })`);
             }
         }
         return lines.join("\n") + "\n";
@@ -644,13 +653,36 @@ Singleton {
             opaqueOwned.delete(address);
         }
         for (const address of opaqueWanted) opaqueOwned.add(address);
+        const ownedOpacity = Array.from(opaqueOwned);
+        if (ownedOpacity.join("\n") !== root.ownedOpacity().join("\n")) root.setOwnedOpacity(ownedOpacity);
+
+        // "Always On Top" (the window pin) is asserted here as well as in the
+        // rules file: the rule only runs when a window is created, and the pin
+        // has to be restored for a PiP that was open before its rule existed
+        // or that survived a reload. The dispatcher takes an explicit action,
+        // so a repeated reconcile never flips an already-pinned window.
+        const pinnedWanted = new Set();
+        for (const win of clients) {
+            if (!root.wantsAlwaysOnTop(win, root.appRules)) continue;
+            if (win.pinned !== true) root.setPinned(win.address, true);
+            pinnedWanted.add(win.address);
+        }
+        const pinnedOwned = new Set(root.ownedPinned().filter(address => alive.has(address)));
+        for (const address of Array.from(pinnedOwned)) {
+            if (pinnedWanted.has(address)) continue;
+            // The rule is gone; unpin only a window this service pinned.
+            const win = clients.find(client => client.address === address);
+            if (win && win.pinned === true) root.setPinned(address, false);
+            pinnedOwned.delete(address);
+        }
+        for (const address of pinnedWanted) pinnedOwned.add(address);
+        const ownedPinned = Array.from(pinnedOwned);
+        if (ownedPinned.join("\n") !== root.ownedPinned().join("\n")) root.setOwnedPinned(ownedPinned);
 
         const current = root.ownedFloats();
         if (plan.owned.join("\n") !== current.join("\n")) root.setOwnedFloats(plan.owned);
         const currentSpans = root.ownedSpans();
         if (plan.spans.join("\n") !== currentSpans.join("\n")) root.setOwnedSpans(plan.spans);
-        const ownedOpacity = Array.from(opaqueOwned);
-        if (ownedOpacity.join("\n") !== root.ownedOpacity().join("\n")) root.setOwnedOpacity(ownedOpacity);
     }
 
     function setFloat(address, floating) {
@@ -691,6 +723,15 @@ Singleton {
 
     function setWindowProp(address, prop, value) {
         Hyprland.dispatch(`hl.dsp.window.set_prop({ window = "address:${address}", prop = "${prop}", value = "${value}" })`);
+    }
+
+    // A rule only runs at window creation, so this is what pins a PiP that
+    // was already open when the rule was added or that survived a reload.
+    // The action is explicit rather than a toggle, so a repeated reconcile
+    // can never flip an already-pinned window back.
+    function setPinned(address, pinned) {
+        if (!address) return;
+        Hyprland.dispatch(`hl.dsp.window.pin({ window = "address:${address}", action = "${pinned ? "on" : "off"}" })`);
     }
 
     // The windows this service floated. They live in the persisted session
@@ -750,6 +791,24 @@ Singleton {
         root.setOwnedOpacity(owned.filter(entry => entry !== address));
     }
 
+    // The windows this service pinned for an "Always On Top" rule. Kept in
+    // the session state so a shell that restarts knows which pins to hand
+    // back once the rule is switched off.
+    function ownedPinned() {
+        return Array.from(Persistent.states.windowMode.ownedPinned ?? []);
+    }
+
+    function setOwnedPinned(list) {
+        Persistent.states.windowMode.ownedPinned = list;
+    }
+
+    function forgetPinned(address) {
+        if (!address) return;
+        const owned = root.ownedPinned();
+        if (!owned.includes(address)) return;
+        root.setOwnedPinned(owned.filter(entry => entry !== address));
+    }
+
     function rememberSpan(address) {
         if (!address) return;
         const owned = root.ownedSpans();
@@ -788,7 +847,9 @@ Singleton {
         const rule = root.matchRule(win, root.appRules);
         // Disable opacity at runtime too: the compositor rule only matches
         // at window creation, and a PiP window's title may not be known yet
-        // then, so apply it here based on the current title.
+        // then, so apply it here based on the current title. The "Always On
+        // Top" pin is left to reconcile(), which reads a fresh client list
+        // that already includes the state the creation rule applied.
         if (rule?.disableOpacity === true) {
             root.setOpacity(address, true);
         }
@@ -826,6 +887,7 @@ Singleton {
                 root.forgetFloating(address);
                 root.forgetSpan(address);
                 root.forgetOpacity(address);
+                root.forgetPinned(address);
             }
         }
     }
@@ -885,6 +947,7 @@ Singleton {
                 "ownedFloats": root.ownedFloats(),
                 "ownedSpans": root.ownedSpans(),
                 "ownedOpacity": root.ownedOpacity(),
+                "ownedPinned": root.ownedPinned(),
                 "rulesKnown": root.rulesKnown,
                 "pendingWrite": root.pendingWrite
             });

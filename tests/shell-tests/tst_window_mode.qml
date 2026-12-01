@@ -468,7 +468,7 @@ TestCase {
         const src = WindowMode.rulesSource("tiling", rules, null);
         verify(src.indexOf('title = "Picture-in-Picture"') !== -1);
         verify(src.indexOf("opaque = true") !== -1);
-        verify(src.indexOf("pin = false") !== -1);
+        verify(src.indexOf("pin = true") !== -1);
     }
 
     function test_a_title_scoped_opacity_rule_also_matches_the_initial_title() {
@@ -480,7 +480,25 @@ TestCase {
         const src = WindowMode.rulesSource("tiling", rules, null);
         verify(src.indexOf('initial_title = "Picture-in-Picture"') !== -1);
         compare(src.match(/opaque = true/g).length, 2);
-        compare(src.match(/pin = false/g).length, 2);
+        compare(src.match(/pin = true/g).length, 2);
+    }
+
+    function test_a_rule_without_the_pip_marker_never_pins() {
+        // "Always On Top" is only for rules that carry the PiP marker; a
+        // floating rule for any other app must not pin its window.
+        const source = WindowMode.rulesSource("tiling", [{ "class": "firefox", "mode": "stacking" }], null);
+        verify(source.indexOf("firefox") !== -1);
+        verify(source.indexOf("pin =") === -1);
+    }
+
+    function test_wants_always_on_top_uses_the_pip_marker_and_title() {
+        const rules = [{ "class": "zen", "title": "Picture-in-Picture", "mode": "stacking", "disableOpacity": true }];
+        compare(WindowMode.wantsAlwaysOnTop({ "class": "zen", "title": "Picture-in-Picture" }, rules), true);
+        compare(WindowMode.wantsAlwaysOnTop({ "class": "zen", "title": "Mozilla Zen" }, rules), false);
+        compare(WindowMode.wantsAlwaysOnTop("kitty", [{ "class": "kitty", "mode": "stacking" }]), false);
+        // The title argument is forwarded for string callers, as it is for
+        // the opacity predicate.
+        compare(WindowMode.wantsAlwaysOnTop("zen", rules, "Picture-in-Picture"), true);
     }
 
     function test_disables_opacity_considers_the_title_too() {
