@@ -498,13 +498,49 @@ is_patched() {
     return 1
 }
 
-raw_sha() { sha256sum "$1" 2>/dev/null | awk '{print $1}'; }
-stream_sha() { sha256sum 2>/dev/null | awk '{print $1}'; }
+# Hashing files one at a time spawns sha256sum+awk per file: ~43s for the ~5k
+# files in a deployed tree, and sync.sh hashes it three times. Hash whole
+# trees in one process each and look the values up instead. -z emits NUL-
+# terminated records, so paths with whitespace survive intact.
+declare -A _SHA_CACHE=()
+bulk_hash() {
+    local root="$1" line hash path
+    [[ -d "$root" ]] || return 0
+    while IFS= read -r -d '' line; do
+        [[ ${#line} -ge 66 ]] || continue
+        hash="${line:0:64}"
+        path="${line:66}"
+        _SHA_CACHE["$path"]="$hash"
+    done < <(find "$root" -type f -print0 2>/dev/null \
+             | xargs -0 -r sha256sum -z 2>/dev/null)
+}
+build_hash_cache() {
+    _SHA_CACHE=()
+    bulk_hash "$src"
+    bulk_hash "$qs_dest"
+    if [[ -d "$src/dots/.config/hypr" ]]; then
+        bulk_hash "$src/dots/.config/hypr"
+        bulk_hash "$hypr_dest"
+    fi
+}
+# These helpers set RESULT_SHA instead of printing it. A `$(func ...)` call
+# forks a subshell; with ~5k files hashed several times per sync that alone
+# cost minutes. Only the handful of install-patched files still need a pipe.
+RESULT_SHA=""
+raw_sha() {
+    local cached="${_SHA_CACHE[$1]:-}"
+    if [[ -n "$cached" ]]; then RESULT_SHA="$cached"; return 0; fi
+    # Rare: a file created after the cache was built.
+    RESULT_SHA=$(sha256sum "$1" 2>/dev/null)
+    RESULT_SHA="${RESULT_SHA%% *}"
+    return 0
+}
 
 live_sha() {
     local ns="$1" rel="$2" live="$3"
     if [[ "$ns" == "quickshell" ]] && is_patched "$rel"; then
-        awk '1' "$live" | stream_sha
+        RESULT_SHA=$(awk '1' "$live" | sha256sum)
+        RESULT_SHA="${RESULT_SHA%% *}"
     else
         raw_sha "$live"
     fi
@@ -512,9 +548,10 @@ live_sha() {
 
 project_sha_of() {
     local ns="$1" rel="$2" srcfile="$3"
-    [[ -f "$srcfile" ]] || return 1
+    [[ -f "$srcfile" ]] || { RESULT_SHA=""; return 1; }
     if [[ "$ns" == "quickshell" ]] && is_patched "$rel"; then
-        patch_form "$srcfile" | awk '1' | stream_sha
+        RESULT_SHA=$(patch_form "$srcfile" | awk '1' | sha256sum)
+        RESULT_SHA="${RESULT_SHA%% *}"
     else
         raw_sha "$srcfile"
     fi
@@ -543,8 +580,10 @@ write_manifest() {
         [[ "$rel" == .git/* ]] && continue
         [[ -f "$live" ]] || continue
         srcfile="$src/$rel"
-        pv=$(project_sha_of "quickshell" "$rel" "$srcfile" 2>/dev/null || true)
-        lv=$(live_sha "quickshell" "$rel" "$live")
+        project_sha_of "quickshell" "$rel" "$srcfile" 2>/dev/null || true
+        pv="$RESULT_SHA"
+        live_sha "quickshell" "$rel" "$live"
+        lv="$RESULT_SHA"
         printf 'quickshell/%s\t%s\t%s\n' "$rel" "$lv" "$pv" >> "$tmp"
     done < <(find "$qs_dest" -type f -not -path "$qs_dest/.sync/*" -print0 2>/dev/null)
     if [[ -d "$src/dots/.config/hypr" ]]; then
@@ -552,8 +591,10 @@ write_manifest() {
             rel="${live#"$hypr_dest"/}"
             [[ -f "$live" ]] || continue
             srcfile="$src/dots/.config/hypr/$rel"
-            pv=$(project_sha_of "hypr" "$rel" "$srcfile" 2>/dev/null || true)
-            lv=$(live_sha "hypr" "$rel" "$live")
+            project_sha_of "hypr" "$rel" "$srcfile" 2>/dev/null || true
+            pv="$RESULT_SHA"
+            live_sha "hypr" "$rel" "$live"
+            lv="$RESULT_SHA"
             printf 'hypr/%s\t%s\t%s\n' "$rel" "$lv" "$pv" >> "$tmp"
         done < <(find "$hypr_dest" -type f -print0 2>/dev/null)
     fi
@@ -567,7 +608,8 @@ is_user_edit() {
     if [[ "$ns" == "quickshell" && "$rel" == "sync.sh" ]]; then return 1; fi
     local key="$ns/$rel" lv prev_live
     [[ -n "$project_sha" ]] || return 1
-    lv=$(live_sha "$ns" "$rel" "$live")
+    live_sha "$ns" "$rel" "$live"
+    lv="$RESULT_SHA"
     [[ "$lv" == "$project_sha" ]] && return 1
     prev_live="${MAN_LIVE[$key]:-}"
     if [[ -n "$prev_live" ]]; then
@@ -599,13 +641,18 @@ snapshot_user_edits() {
             [[ "$rel" == .git/* ]] && { rm -f "$f"; continue; }
             if [[ "$ns" == "quickshell" ]]; then live="$qs_dest/$rel"; else live="$hypr_dest/$rel"; fi
             if [[ ! -f "$live" ]]; then rm -f "$f"; continue; fi
-            if [[ "$ns" == "quickshell" ]]; then project_sha=$(project_sha_of "quickshell" "$rel" "$src/$rel" 2>/dev/null || true)
-            else project_sha=$(project_sha_of "hypr" "$rel" "$src/dots/.config/hypr/$rel" 2>/dev/null || true); fi
+            if [[ "$ns" == "quickshell" ]]; then
+                project_sha_of "quickshell" "$rel" "$src/$rel" 2>/dev/null || true
+            else
+                project_sha_of "hypr" "$rel" "$src/dots/.config/hypr/$rel" 2>/dev/null || true
+            fi
+            project_sha="$RESULT_SHA"
             # Keep a known edit as long as live still differs from the project.
             # The manifest cannot be used here: after a restore it records the
             # user's own bytes as the baseline, so is_user_edit would report
             # "no change" and we would drop the edit on the second run.
-            lv=$(live_sha "$ns" "$rel" "$live")
+            live_sha "$ns" "$rel" "$live"
+            lv="$RESULT_SHA"
             if [[ -n "$project_sha" && "$lv" == "$project_sha" ]]; then rm -f "$f"; fi
         done < <(find "$user_layer/$ns" -type f -print0 2>/dev/null)
     done
@@ -618,7 +665,8 @@ snapshot_user_edits() {
         [[ -r "$live" ]] || continue
         srcfile="$src/$rel"
         [[ -f "$srcfile" ]] || continue
-        project_sha=$(project_sha_of "quickshell" "$rel" "$srcfile")
+        project_sha_of "quickshell" "$rel" "$srcfile"
+        project_sha="$RESULT_SHA"
         is_user_edit "quickshell" "$rel" "$live" "$project_sha" || continue
         key="quickshell/$rel"
         [[ -f "$user_layer/$key" ]] && continue   # already a known edit
@@ -637,7 +685,8 @@ snapshot_user_edits() {
             [[ -r "$live" ]] || continue
             srcfile="$src/dots/.config/hypr/$rel"
             [[ -f "$srcfile" ]] || continue
-            project_sha=$(project_sha_of "hypr" "$rel" "$srcfile")
+            project_sha_of "hypr" "$rel" "$srcfile"
+            project_sha="$RESULT_SHA"
             is_user_edit "hypr" "$rel" "$live" "$project_sha" || continue
             key="hypr/$rel"
             [[ -f "$user_layer/$key" ]] && continue   # already a known edit
@@ -886,6 +935,7 @@ echo "target: $TARGET_USER ($TARGET_HOME)"
 
 if [[ $keybinds_only -eq 0 ]]; then
     # Snapshot user edits BEFORE rsync --delete can overwrite them.
+    [[ $dry_run -eq 1 ]] || build_hash_cache
     snapshot_user_edits
 
     sync_tree "quickshell ($qs_dest)" \
@@ -940,6 +990,7 @@ if [[ $keybinds_only -eq 0 ]]; then
     # user-owned and may hold unrelated config, so never sync it with --delete.
     wp_src="$src/dots/.config/wireplumber/wireplumber.conf.d"
     wp_dest="$TARGET_HOME/.config/wireplumber/wireplumber.conf.d"
+    wp_changed=0
     if [[ -d "$wp_src" ]]; then
         echo "== WirePlumber ($wp_dest) =="
         if [[ $dry_run -eq 1 ]]; then
@@ -951,7 +1002,16 @@ if [[ $keybinds_only -eq 0 ]]; then
             local_ok=1
             for f in "$wp_src"/*; do
                 [[ -f "$f" ]] || continue
-                install -Dm644 "$f" "$wp_dest/${f##*/}" || local_ok=0
+                dest="$wp_dest/${f##*/}"
+                # Restarting WirePlumber drops the Bluetooth link. Only do it
+                # when the fragment really changed, so an ordinary sync leaves
+                # a connected headset alone.
+                if cmp -s "$f" "$dest"; then
+                    echo "       unchanged: wireplumber.conf.d/${f##*/}"
+                    continue
+                fi
+                install -Dm644 "$f" "$dest" || local_ok=0
+                wp_changed=1
                 echo "       wrote: wireplumber.conf.d/${f##*/}"
             done
             [[ $local_ok -eq 1 ]] || { echo "  !! WirePlumber fragment copy failed" >&2; fail=1; }
@@ -1018,6 +1078,7 @@ generate_keybind_lua
 # project update. Written after generation so the manifest's baseline is the
 # generated bytes. Skipped in --keybinds-only mode, which never deploys trees.
 if [[ $dry_run -eq 0 && $keybinds_only -eq 0 ]]; then
+    build_hash_cache
     write_manifest
 fi
 
@@ -1138,8 +1199,13 @@ if [[ $do_reload -eq 1 ]]; then
 fi
 
 # Apply the WirePlumber fragment now. This briefly interrupts Bluetooth
-# audio; --no-audio-restart leaves it for the next login.
-if [[ $audio_restart -eq 1 && -n "${wp_dest:-}" && -d "$wp_dest" ]]; then
+# audio; --no-audio-restart leaves it for the next login. An unchanged
+# fragment needs no restart at all, which keeps sync off the BT link.
+if [[ $audio_restart -eq 1 && ${wp_changed:-0} -eq 0 ]]; then
+    echo "== WirePlumber restart skipped (fragment unchanged) =="
+fi
+if [[ $audio_restart -eq 1 && ${wp_changed:-0} -eq 1 \
+      && -n "${wp_dest:-}" && -d "$wp_dest" ]]; then
     echo "== WirePlumber restart =="
     wp_prefix=()
     if [[ $(id -u) -eq 0 && "$TARGET_USER" != root ]] && command -v runuser >/dev/null 2>&1; then

@@ -27,6 +27,8 @@ grep -q 'wireplumber.conf.d' "$ROOT/sync.sh" ||
     fail 'sync.sh does not deploy the fragment'
 grep -q 'systemctl --user restart wireplumber' "$ROOT/sync.sh" ||
     fail 'sync.sh does not restart WirePlumber'
+grep -q 'wp_changed' "$ROOT/sync.sh" ||
+    fail 'sync.sh restarts WirePlumber even when the fragment did not change'
 grep -q -- '--no-audio-restart' "$ROOT/sync.sh" ||
     fail 'sync.sh has no --no-audio-restart opt-out'
 
