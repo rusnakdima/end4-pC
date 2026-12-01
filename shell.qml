@@ -53,6 +53,8 @@ ShellRoot {
     Component.onCompleted: {
         MaterialThemeLoader.reapplyTheme()
         Hyprsunset.load()
+        // Start the post-reload Bluetooth restore check in this engine too.
+        BluetoothRestore.ensureLoaded()
 
         wallpaperInitTimer.start()
         windowModeInitTimer.start()

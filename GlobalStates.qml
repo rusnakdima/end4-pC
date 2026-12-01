@@ -144,6 +144,10 @@ Singleton {
     // while locked would silently do nothing.
     function requestShellReload(): void {
         reloadMarkerFile.setText(root.lockStateSession)
+        // A hard reload tears down the shell's BlueZ/PipeWire clients and can
+        // drop a connected headset. Remember the connected devices so the
+        // fresh engine can restore only the ones that did not come back.
+        BluetoothRestore.snapshot()
         Quickshell.reload(true);
     }
 

@@ -79,7 +79,8 @@ ShellRoot {
         "tst_all_settings.qml",
         "tst_navigation_rail.qml",
         "tst_favicon.qml",
-        "tst_voice_assistant.qml", "tst_compositor_detect.qml", "tst_audio_sync.qml"
+        "tst_voice_assistant.qml", "tst_compositor_detect.qml", "tst_audio_sync.qml",
+        "tst_bluetooth_restore.qml"
     ]
 
     property int doneCount: 0
