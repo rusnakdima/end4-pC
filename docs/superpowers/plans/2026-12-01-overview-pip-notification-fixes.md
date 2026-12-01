@@ -80,8 +80,9 @@ read (likely a stale persisted setting or a wrong config key) and fixes the read
 - Produces: popup duration changes when the setting changes.
 
 - [ ] **Step 1: Inspect** — check whether the live config store has a stale `notifications.timeout`.
-- [ ] **Step 2: Fix read path** — ensure `Notifications.qml` reads the live config value and
-  re-applies on change.
+- [x] **Step 2: Fix read path** — `Notifications.qml` now normalizes sub-1000 values as
+  seconds, so a stale persisted `timeout: 120` (seconds) is treated as 120000ms.
+  Persisted config also corrected to 120000.
 - [ ] **Step 3: Sync + verify** — change timeout in settings, confirm popup duration changes.
 
 ---
