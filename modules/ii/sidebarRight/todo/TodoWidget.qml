@@ -8,6 +8,19 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    readonly property var todoConnectionBadgeItem: todoConnectionBadge
+
+    // Follow the facade's active backend: Google takes precedence, MongoDB is
+    // used only when Google is not connected. No sign-in controls live here.
+    readonly property string todoConnectionText: !Todo.connected
+        ? Translation.tr("Not connected")
+        : Translation.tr("%1 connected").arg(
+            (Todo.backend !== null && Todo.activeBackend === Todo.backend)
+                ? Translation.tr("Google Tasks")
+                : ((Todo.secondaryBackend !== null && Todo.activeBackend === Todo.secondaryBackend)
+                    ? Translation.tr("MongoDB")
+                    : ""))
+
     property var tabButtonList: [{"icon": "checklist", "name": Translation.tr("Unfinished")}, {"name": Translation.tr("Done"), "icon": "check_circle"}]
     property bool showAddDialog: false
     property int dialogMargins: 20
@@ -38,6 +51,19 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        StyledText {
+            id: todoConnectionBadge
+            objectName: "todoConnectionBadge"
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.topMargin: 8
+            color: Appearance.colors.colOnLayer0
+            font.pixelSize: Appearance.font.pixelSize.small
+            elide: Text.ElideRight
+            text: root.todoConnectionText
+        }
 
         SecondaryTabBar {
             id: tabBar
