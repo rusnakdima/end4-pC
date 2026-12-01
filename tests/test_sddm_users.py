@@ -225,3 +225,64 @@ class ListUsersTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from types import SimpleNamespace
+
+
+class DoctorTests(unittest.TestCase):
+    def test_reports_successful_ad_login(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home" / "d.rusnak"
+            home.mkdir(parents=True)
+            sssd = root / "sssd.conf"
+            sssd.write_text(
+                "[domain/example]\n"
+                "id_provider = ad\n"
+                "fallback_homedir = /home/%u\n"
+            )
+            pam = root / "system-login"
+            pam.write_text("session required pam_mkhomedir.so skel=/etc/skel/ umask=0022\n")
+            passwd_line = "d.rusnak:x:1354406175:1354406175::/home/d.rusnak:/bin/bash\n"
+
+            def runner(command, **kwargs):
+                if command == ["systemctl", "is-active", "sssd"]:
+                    return SimpleNamespace(returncode=0, stdout="")
+                if command[:2] == ["getent", "passwd"]:
+                    return SimpleNamespace(returncode=0, stdout=passwd_line)
+                return SimpleNamespace(returncode=1, stdout="")
+
+            results = sddm_users.doctor(
+                "d.rusnak",
+                sssd_conf=sssd,
+                pam_conf=pam,
+                runner=runner,
+            )
+            self.assertTrue(all(ok for ok, _ in results))
+            self.assertTrue(any("resolves through NSS" in message for _, message in results))
+
+    def test_reports_missing_pam_mkhomedir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sssd = root / "sssd.conf"
+            sssd.write_text("id_provider = ad\n")
+            pam = root / "system-login"
+            pam.write_text("session required pam_unix.so\n")
+            passwd_line = "d.rusnak:x:1354406175:1354406175::/home/d.rusnak:/bin/bash\n"
+
+            def runner(command, **kwargs):
+                if command == ["systemctl", "is-active", "sssd"]:
+                    return SimpleNamespace(returncode=0, stdout="")
+                if command[:2] == ["getent", "passwd"]:
+                    return SimpleNamespace(returncode=0, stdout=passwd_line)
+                return SimpleNamespace(returncode=1, stdout="")
+
+            results = sddm_users.doctor(
+                "d.rusnak",
+                sssd_conf=sssd,
+                pam_conf=pam,
+                runner=runner,
+            )
+            self.assertFalse(all(ok for ok, _ in results))
+            self.assertTrue(any("pam_mkhomedir" in message for _, message in results))

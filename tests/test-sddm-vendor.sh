@@ -46,6 +46,10 @@ done
 # 4b. The greeter falls back to "Other user" when userModel is empty.
 grep -q 'userCount' "$ROOT/sddm/ii-sddm-theme/Components/UserButton.qml" ||
     fail 'UserButton does not guard the user model index'
+# The greeter must not hardcode a personal account or avatar.
+if grep -q 'dmitriy' "$ROOT/sddm/ii-sddm-theme/Components/UserButton.qml"; then
+    fail 'UserButton still hardcodes the dmitriy account'
+fi
 
 # 5. Generated background binaries are not tracked.
 tracked="$(cd "$ROOT" && git ls-files 'sddm/ii-sddm-theme/Backgrounds/background.*')"

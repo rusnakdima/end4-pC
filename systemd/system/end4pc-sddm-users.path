@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch accounts and SDDM config for the greeter user list
+
+[Path]
+PathChanged=/etc/passwd
+PathChanged=/etc/sddm.conf
+PathChanged=/etc/sddm.conf.d
+Unit=end4pc-sddm-users.service
+
+[Install]
+WantedBy=multi-user.target

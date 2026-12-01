@@ -75,3 +75,7 @@ state. Nothing was logged out.
   org.freedesktop.DisplayManager.Seat.SwitchToGreeter` succeeds from a terminal.
 - **The original apps are gone:** that is not the intended behavior. Report it
   with `loginctl list-sessions` output from before and after the switch.
+
+- **AD/Kerberos accounts:** SDDM hides SID-mapped accounts by default. Use
+  **Other user…** to log into an allowed AD account; the lock screen’s
+  **Show all accounts** option lists them as well.

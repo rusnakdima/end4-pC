@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh the SDDM greeter after account changes
+Documentation=file:/usr/local/bin/end4pc-sddm-users-refresh
+After=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/end4pc-sddm-users-refresh

@@ -96,6 +96,16 @@ Item {
         implicitWidth: avatarSize
         implicitHeight: avatarSize
 
+        property int candidateIndex: 0
+        property var avatarCandidates: [
+            "file:///var/lib/AccountsService/icons/" + picture.userName,
+            "file:///usr/share/sddm/faces/" + picture.userName + ".face.icon",
+            "file:///home/" + picture.userName + "/.face.icon",
+            "file:///home/" + picture.userName + "/.face"
+        ]
+
+        onUserNameChanged: candidateIndex = 0
+
         Rectangle {
             anchors.fill: parent
             radius: width / 2
@@ -106,12 +116,17 @@ Item {
             Image {
                 id: faceImage
                 anchors.fill: parent
-                source: "file:///home/" + picture.userName + "/.face"
+                source: picture.avatarCandidates[picture.candidateIndex] || ""
                 sourceSize.width: width * 2
                 sourceSize.height: height * 2
                 fillMode: Image.PreserveAspectCrop
                 cache: false
                 visible: status === Image.Ready
+                onStatusChanged: {
+                    if (status === Image.Error
+                            && picture.candidateIndex < picture.avatarCandidates.length - 1)
+                        picture.candidateIndex++;
+                }
                 layer.enabled: true
                 layer.effect: OpacityMask {
                     maskSource: Rectangle {
