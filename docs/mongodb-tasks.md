@@ -2,12 +2,18 @@
 
 The Tasks widget can use MongoDB as a secondary task store. Google Tasks
 remains the primary backend when it is connected; MongoDB is used when Google
-Tasks is unavailable; the local JSON file remains the final fallback.
+Tasks is unavailable; the local JSON file remains the default source of truth
+when neither backend is connected.
 
 This bridge follows the same pattern as Google Tasks: QML never stores
 credentials. A small Python CLI owns connection validation and Atlas Data API
 calls. The CLI uses only the Python standard library and does not require
 `pymongo`.
+
+Backend setup lives in **Settings > Tasks & Sync** (System group). The Tasks
+widget itself only shows tasks, a read-only connection badge, and a
+**Manage sync in Settings** button that opens that page. Connection, sync,
+list selection, and import controls are no longer in the widget.
 
 ## 1. MongoDB Atlas setup
 
@@ -26,10 +32,10 @@ The Data API endpoint used by the CLI is:
 https://data.mongodb-api.com/app/<app-id>/endpoint/data/v1/action/<action>
 ```
 
-## 2. Connect
+## 2. Connect in Settings
 
-Open the Tasks widget in the right sidebar and click **Connect MongoDB**. Enter
-or save the Atlas settings through the CLI:
+Open **Settings > Tasks & Sync** and click **Connect MongoDB**. Enter or save
+the Atlas settings through the CLI:
 
 ```bash
 python3 scripts/tasks/mongo_tasks_cli.py login \
@@ -54,10 +60,19 @@ $XDG_STATE_HOME/end4-pC/user/mongo-tasks.json
 
 (default: `~/.local/state/end4-pC/user/mongo-tasks.json`).
 
-The widget then shows the connection status, **Sync now**, and a list selector.
-All MongoDB tasks are mapped into the same task shape used by the widget.
+The Settings page then shows the connection status, **Sync now**, and a list
+selector. All MongoDB tasks are mapped into the same task shape used by the
+widget.
 
-## 3. Backend order
+## 3. Local JSON is the default
+
+Until a backend is connected, tasks stay in the local JSON file at
+`Directories.todoPath` (`$XDG_STATE_HOME/end4-pC/user/todo.json`, by default
+`~/.local/state/end4-pC/user/todo.json`). That file is the source of truth for
+tasks while no cloud backend is connected; adding, completing, and deleting
+tasks in the widget writes to it.
+
+## 4. Backend order
 
 The Todo facade chooses backends in this order:
 
@@ -68,7 +83,31 @@ The Todo facade chooses backends in this order:
 Mutations are sent only to the selected backend. When both Google Tasks and
 MongoDB are connected, MongoDB is not written to, avoiding duplicate tasks.
 
-## 4. Daily use
+## 5. Importing local tasks into MongoDB
+
+On the first sync after connecting, the widget calls the CLI as
+`sync --local-todo <path>` (with `<path>` set to `Directories.todoPath`). This
+imports the existing local tasks once. Later normal syncs do not import them
+again.
+
+For local tasks added *after* that first import, use an explicit re-import:
+
+- In **Settings > Tasks & Sync**, click **Import local tasks now** in the
+  MongoDB row (the service call is `MongoTasks.importLocal()`), or
+- run the CLI:
+
+  ```bash
+  python3 scripts/tasks/mongo_tasks_cli.py import-local --local-todo <path>
+  ```
+
+`import-local --local-todo <path>` imports only tasks that have not been seen
+before. The mirror records a fingerprint of each imported task in
+`localImportedContents`, so repeated syncs and repeated manual imports create
+no duplicate tasks. Mirrors created before fingerprints existed backfill them
+from their existing cloud snapshot, so upgrading cannot duplicate tasks that
+were imported earlier.
+
+## 6. Daily use
 
 - Add, complete, and delete tasks in the widget as usual.
 - Changes are queued locally while offline and flushed on the next sync.
@@ -80,22 +119,23 @@ MongoDB are connected, MongoDB is not written to, avoiding duplicate tasks.
 
   Other commands are `status`, `login`, `lists`, `select --list-id ID`,
   `add --title TEXT`, `complete --task-id ID`, `uncomplete --task-id ID`,
-  `delete --task-id ID`, and `logout`.
+  `delete --task-id ID`, `import-local --local-todo <path>`, and `logout`.
 
-## 5. Android
+## 7. Android
 
 No custom Android app or Android login is part of this theme. MongoDB tasks
 are available on Android only through whatever MongoDB client or application
 you choose to use with the same Atlas data. The theme does not provide an
 Android MongoDB client.
 
-## 6. Sign out
+## 8. Sign out
 
-Click the disconnect button in the Tasks widget, or run:
+Click the disconnect button in **Settings > Tasks & Sync**, or run:
 
 ```bash
 python3 scripts/tasks/mongo_tasks_cli.py logout
 ```
 
-This clears the stored MongoDB settings and returns the widget to the next
-available backend.
+This clears the stored MongoDB settings and returns tasks to the next
+available backend, falling back to the local JSON file when no backend is
+connected.
