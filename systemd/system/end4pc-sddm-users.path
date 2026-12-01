@@ -5,6 +5,7 @@ Description=Watch accounts and SDDM config for the greeter user list
 PathChanged=/etc/passwd
 PathChanged=/etc/sddm.conf
 PathChanged=/etc/sddm.conf.d
+PathChanged=/usr/share/sddm/faces
 Unit=end4pc-sddm-users.service
 
 [Install]
