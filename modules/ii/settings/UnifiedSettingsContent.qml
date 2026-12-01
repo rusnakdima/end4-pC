@@ -265,8 +265,18 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 36
                 Layout.fillHeight: false
-                visible: !root.narrow && root.selectedPageId !== ""
+                visible: true
                 spacing: 6
+
+                IconToolbarButton {
+                    text: root.sidebarVisible ? "left_panel_close" : "left_panel_open"
+                    onClicked: root.toggleSidebar()
+                    StyledToolTip {
+                        text: root.sidebarVisible
+                            ? Translation.tr("Hide sidebar")
+                            : Translation.tr("Show sidebar")
+                    }
+                }
 
                 Item { Layout.fillWidth: true }
 

@@ -1995,5 +1995,7 @@
     "Reset advanced options": "Reset advanced options",
     "Workspaces per monitor": "Workspaces per monitor",
     "Monitor": "Monitor",
-    "Wi-Fi manages saved networks; advanced connection profiles are not available here": "Wi-Fi manages saved networks; advanced connection profiles are not available here"
+    "Wi-Fi manages saved networks; advanced connection profiles are not available here": "Wi-Fi manages saved networks; advanced connection profiles are not available here",
+    "Hide sidebar": "Hide sidebar",
+    "Show sidebar": "Show sidebar"
 }

@@ -492,6 +492,13 @@ def test_restored_option_controls_are_owned_once():
         assert owners == [page_file], 'key %s owned by %s, expected %s' % (key, owners, page_file)
 
 
+def test_unified_settings_toolbar_has_sidebar_toggle():
+    """The top toolbar must let the user show/hide the sidebar."""
+    shell = (ROOT / 'modules/ii/settings/UnifiedSettingsContent.qml').read_text()
+    assert 'left_panel_close' in shell and 'left_panel_open' in shell
+    assert 'root.toggleSidebar()' in shell
+
+
 def test_unified_settings_toolbar_has_collapse_expand_all():
     """The Settings window restores the collapse/expand all toolbar actions."""
     shell = (ROOT / 'modules/ii/settings/UnifiedSettingsContent.qml').read_text()
@@ -1016,6 +1023,7 @@ ALL_TESTS = [
     test_bar_element_management_lives_only_in_the_layout_editor,
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
+    test_unified_settings_toolbar_has_sidebar_toggle,
     test_unified_settings_toolbar_has_collapse_expand_all,
     test_app_theming_controls_are_not_duplicated_in_settings,
     test_dock_active_apps_has_a_real_layout_size,
