@@ -48,7 +48,7 @@ python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[
     "$tmp/rt/wayland-9"
 cat > "$tmp/bin/qs" <<'SH'
 #!/bin/sh
-echo "SIG=$HYPRLAND_INSTANCE_SIGNATURE" >> "$MOCK_LOG"
+echo "CALL:$* SIG=$HYPRLAND_INSTANCE_SIGNATURE DISPLAY=$WAYLAND_DISPLAY" >> "$MOCK_LOG"
 if [ "$3" = "ipc" ] && [ "$5" = "lock" ]; then echo unlocked; fi
 exit 0
 SH
@@ -56,11 +56,17 @@ cat > "$tmp/bin/hyprctl" <<'SH'
 #!/bin/sh
 exit 0
 SH
-chmod 755 "$tmp/bin/qs" "$tmp/bin/hyprctl"
+# No running shell in this scenario: the helper must reach the start branch.
+cat > "$tmp/bin/pgrep" <<'SH'
+#!/bin/sh
+exit 1
+SH
+chmod 755 "$tmp/bin/qs" "$tmp/bin/hyprctl" "$tmp/bin/pgrep"
 : > "$tmp/log"
 PATH="$tmp/bin:$PATH" XDG_RUNTIME_DIR="$tmp/rt" WAYLAND_DISPLAY= \
     HYPRLAND_INSTANCE_SIGNATURE=STALE MOCK_LOG="$tmp/log" \
     bash "$HELPER" >/dev/null 2>&1 || true
+sleep 0.3
 grep -q 'SIG=LIVE' "$tmp/log" ||
     fail 'helper trusted a stale HYPRLAND_INSTANCE_SIGNATURE'
 grep -q 'SIG=STALE' "$tmp/log" &&
@@ -72,5 +78,38 @@ live_sig=$(PATH="$tmp/bin:$PATH" XDG_RUNTIME_DIR="$tmp/rt" \
     bash "$ROOT/scripts/hyprland/live-hypr-instance.sh" 2>/dev/null)
 [[ "$live_sig" = "LIVE" ]] ||
     fail "live-hypr-instance.sh returned '$live_sig' instead of LIVE"
+
+# 8. A path-launched shell is found by process and addressed by instance id.
+#    `qs -c end4-pC ipc show` cannot see it, and starting a second shell would
+#    duplicate the lock surface and bar.
+cat > "$tmp/bin/pgrep" <<'SH'
+#!/bin/sh
+echo 999990
+exit 0
+SH
+cat > "$tmp/id-helper" <<'SH'
+#!/bin/sh
+echo DEMO_ID
+SH
+chmod 755 "$tmp/bin/pgrep" "$tmp/id-helper"
+: > "$tmp/log"
+PATH="$tmp/bin:$PATH" XDG_RUNTIME_DIR="$tmp/rt" WAYLAND_DISPLAY=wayland-1 \
+    HYPRLAND_INSTANCE_SIGNATURE=LIVE MOCK_LOG="$tmp/log" \
+    END4PC_SHELL_ID_HELPER="$tmp/id-helper" \
+    HOME="$tmp/home" bash "$HELPER" >/dev/null 2>&1 || true
+grep -q 'CALL:ipc --id DEMO_ID call wallpapers reloadShell' "$tmp/log" ||
+    fail 'path-launched shell was not reloaded by instance id'
+grep -q 'DISPLAY=wayland-9' "$tmp/log" ||
+    fail 'helper trusted a stale WAYLAND_DISPLAY'
+grep -q 'starting one from' "$tmp/log" &&
+    fail 'helper started a duplicate shell'
+
+# 9. sync.sh must resolve the live compositor/shell, not inherited state.
+grep -q 'live-hypr-instance.sh' "$ROOT/sync.sh" ||
+    fail 'sync.sh does not resolve the live Hyprland instance'
+grep -q -- '--id' "$ROOT/sync.sh" ||
+    fail 'sync.sh does not address the path-launched shell by instance id'
+grep -q 'qs -c end4-pC ipc show' "$ROOT/sync.sh" &&
+    fail 'sync.sh still checks the path-launched shell by config name'
 
 echo 'PASS: safe shell reload contract'

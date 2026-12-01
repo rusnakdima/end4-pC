@@ -45,7 +45,10 @@ fi
 # Discover the display from the target user's runtime dir instead of assuming
 # wayland-1: installers are frequently run from a TTY or over ssh.
 display="${WAYLAND_DISPLAY:-}"
-if [[ -z "$display" ]]; then
+# A caller (TTY, sudo, old session) can export a display whose socket no longer
+# exists. Only trust it when it is actually bound in this runtime dir.
+if [[ -z "$display" || ! -S "$runtime_dir/$display" ]]; then
+    display=""
     best=""
     for sock in "$runtime_dir"/wayland-*; do
         [[ -S "$sock" ]] || continue
@@ -100,22 +103,37 @@ fi
 env_args=("WAYLAND_DISPLAY=$display" "XDG_RUNTIME_DIR=$runtime_dir")
 [[ -n "$signature" ]] && env_args+=("HYPRLAND_INSTANCE_SIGNATURE=$signature")
 
-# A reload while the lock surface is up destroys it (incident 2026-11-12).
-state="$(as_target "${env_args[@]}" qs -c end4-pC ipc call lock status 2>/dev/null)" || state=""
-if [[ "$state" == "locked" ]]; then
-    echo "$PROG: session is locked -- skipping shell reload"
-    exit 0
-fi
+shell_config="$target_home/.config/quickshell/end4-pC"
+id_helper="${END4PC_SHELL_ID_HELPER:-$shell_config/scripts/hyprland/live-shell-id.sh}"
 
-if as_target "${env_args[@]}" qs -c end4-pC ipc show >/dev/null 2>&1; then
-    if as_target "${env_args[@]}" qs -c end4-pC ipc call wallpapers reloadShell >/dev/null 2>&1; then
-        echo "$PROG: quickshell theme reloaded via IPC"
+# The live shell is path-launched (`qs -n -p <config>`), so `qs -c end4-pC`
+# cannot see it. Find it by process, then address it by the instance id from
+# `qs list --all`. Never start a second shell while one is already running.
+shell_pattern='(^|/)qs .*(-c end4-pC|-p [^[:space:]]*/end4-pC)$'
+shell_pids="$(as_target "${env_args[@]}" pgrep -f "$shell_pattern" 2>/dev/null || true)"
+
+if [[ -n "$shell_pids" ]]; then
+    shell_id="$(as_target "${env_args[@]}" bash "$id_helper" "$shell_config/shell.qml" 2>/dev/null || true)"
+    if [[ -z "$shell_id" ]]; then
+        echo "$PROG: shell is running but its IPC instance was not found; refusing to start a duplicate" >&2
+        exit 1
+    fi
+
+    # A reload while the lock surface is up destroys it (incident 2026-11-12).
+    state="$(as_target "${env_args[@]}" qs ipc --id "$shell_id" call lock status 2>/dev/null)" || state=""
+    if [[ "$state" == locked* ]]; then
+        echo "$PROG: session is locked -- skipping shell reload"
+        exit 0
+    fi
+
+    if as_target "${env_args[@]}" qs ipc --id "$shell_id" call wallpapers reloadShell >/dev/null 2>&1; then
+        echo "$PROG: quickshell theme reloaded via IPC (instance $shell_id)"
     else
         echo "$PROG: IPC reload failed; run Super+/ reload bind manually" >&2
         exit 1
     fi
 else
-    echo "$PROG: no running shell; starting one from $target_home/.config/quickshell/end4-pC"
-    as_target "${env_args[@]}" qs -n -p "$target_home/.config/quickshell/end4-pC" >/dev/null 2>&1 &
+    echo "$PROG: no running shell; starting one from $shell_config"
+    as_target "${env_args[@]}" qs -n -p "$shell_config" >/dev/null 2>&1 &
     disown 2>/dev/null || true
 fi

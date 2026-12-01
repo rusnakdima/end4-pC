@@ -173,22 +173,37 @@ session_locked() {
         # mid-lock incident happened exactly that way.
         local runtime_dir="/run/user/$(id -u "$TARGET_USER" 2>/dev/null || echo 0)"
         [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" ]] && runtime_dir="$XDG_RUNTIME_DIR"
-        local signature="${HYPRLAND_INSTANCE_SIGNATURE:-}"
-        if [[ -z "$signature" ]]; then
-            local d
-            for d in "$runtime_dir"/hypr/*; do
-                [[ -d "$d" ]] && signature="$(basename "$d")"
+        # The newest hypr/* directory can belong to a compositor that crashed
+        # on startup. Ask the shared resolver which instance owns a socket.
+        local signature display sock shell_id
+        signature="$(XDG_RUNTIME_DIR="$runtime_dir" \
+            bash "$qs_dest/scripts/hyprland/live-hypr-instance.sh" 2>/dev/null)" || signature=""
+        display="${WAYLAND_DISPLAY:-}"
+        if [[ -z "$display" || ! -S "$runtime_dir/$display" ]]; then
+            display=""
+            for sock in "$runtime_dir"/wayland-*; do
+                [[ -S "$sock" ]] && { display="${sock##*/}"; break; }
             done
         fi
-        local -a env_args=("WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-1}" "XDG_RUNTIME_DIR=$runtime_dir")
+        local -a env_args=("XDG_RUNTIME_DIR=$runtime_dir")
+        [[ -n "$display" ]] && env_args+=("WAYLAND_DISPLAY=$display")
         [[ -n "$signature" ]] && env_args+=("HYPRLAND_INSTANCE_SIGNATURE=$signature")
+        local -a run_prefix=()
         if [[ $(id -u) -eq 0 && "$TARGET_USER" != root ]] && command -v runuser >/dev/null 2>&1; then
-            st=$(runuser -u "$TARGET_USER" -- env "${env_args[@]}" qs -c end4-pC ipc call lock status 2>/dev/null) || st=""
+            run_prefix=(runuser -u "$TARGET_USER" --)
+        fi
+        # The live shell is path-launched; `qs -c end4-pC` cannot see it.
+        shell_id="$("${run_prefix[@]}" env "${env_args[@]}" \
+            bash "$qs_dest/scripts/hyprland/live-shell-id.sh" "$qs_dest/shell.qml" 2>/dev/null)" || shell_id=""
+        if [[ -n "$shell_id" ]]; then
+            st=$("${run_prefix[@]}" env "${env_args[@]}" \
+                qs ipc --id "$shell_id" call lock status 2>/dev/null) || st=""
         else
-            st=$(env "${env_args[@]}" qs -c end4-pC ipc call lock status 2>/dev/null) || st=""
+            st=$("${run_prefix[@]}" env "${env_args[@]}" \
+                qs -c end4-pC ipc call lock status 2>/dev/null) || st=""
         fi
     fi
-    [[ "$st" == "locked" ]] && return 0
+    [[ "$st" == locked* ]] && return 0
     pgrep -x hyprlock >/dev/null 2>&1 && return 0
     return 1
 }
@@ -1009,14 +1024,47 @@ if [[ $do_sddm -eq 1 ]]; then
         END4PC_TARGET_USER="$TARGET_USER" \
         "$src/scripts/sddm/deploy-theme.sh" "${local_args[@]}" \
         || { echo "  !! SDDM deployment failed" >&2; fail=1; }
+
+    echo "== SDDM account watcher =="
+    elevate=()
+    [[ $(id -u) -ne 0 ]] && elevate=(sudo)
+    if "${elevate[@]}" install -Dm755 "$src/scripts/sddm/refresh-sddm-users.sh" \
+        /usr/local/bin/end4pc-sddm-users-refresh 2>/dev/null; then
+        "${elevate[@]}" install -Dm644 "$src/systemd/system/end4pc-sddm-users.service" \
+            /etc/systemd/system/end4pc-sddm-users.service 2>/dev/null
+        "${elevate[@]}" install -Dm644 "$src/systemd/system/end4pc-sddm-users.path" \
+            /etc/systemd/system/end4pc-sddm-users.path 2>/dev/null
+        "${elevate[@]}" systemctl daemon-reload 2>/dev/null || true
+        "${elevate[@]}" systemctl enable --now end4pc-sddm-users.path 2>/dev/null \
+            || { echo "  !! could not enable end4pc-sddm-users.path" >&2; fail=1; }
+    else
+        echo "  !! could not install SDDM account watcher (run with sudo)" >&2
+        fail=1
+    fi
 fi
 
 if [[ $do_reload -eq 1 ]]; then
+    # hyprctl also needs the live instance: a stale signature inherited from a
+    # caller (TTY, sudo, old session) makes reload fail with "Couldn't connect".
+    live_runtime_dir="/run/user/$(id -u "$TARGET_USER" 2>/dev/null || echo 0)"
+    [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" ]] && live_runtime_dir="$XDG_RUNTIME_DIR"
+    live_signature="$(XDG_RUNTIME_DIR="$live_runtime_dir" \
+        bash "$qs_dest/scripts/hyprland/live-hypr-instance.sh" 2>/dev/null)" || live_signature=""
+    live_display="${WAYLAND_DISPLAY:-}"
+    if [[ -z "$live_display" || ! -S "$live_runtime_dir/$live_display" ]]; then
+        live_display=""
+        for sock in "$live_runtime_dir"/wayland-*; do
+            [[ -S "$sock" ]] && { live_display="${sock##*/}"; break; }
+        done
+    fi
+    hypr_env=("XDG_RUNTIME_DIR=$live_runtime_dir")
+    [[ -n "$live_display" ]] && hypr_env+=("WAYLAND_DISPLAY=$live_display")
+    [[ -n "$live_signature" ]] && hypr_env+=("HYPRLAND_INSTANCE_SIGNATURE=$live_signature")
     if command -v hyprctl >/dev/null 2>&1; then
         echo "== hyprctl reload =="
-        hyprctl reload >/dev/null 2>&1 || { echo "  !! reload failed" >&2; fail=1; }
+        env "${hypr_env[@]}" hyprctl reload >/dev/null 2>&1 || { echo "  !! reload failed" >&2; fail=1; }
         sleep 0.5
-        ce=$(hyprctl configerrors 2>&1)
+        ce=$(env "${hypr_env[@]}" hyprctl configerrors 2>&1)
         if [[ -n "${ce// /}" ]]; then
             echo "!! Hyprland reports config errors:" >&2
             printf '%s\n' "$ce" | sed 's/^/       /' >&2
@@ -1037,10 +1085,30 @@ if [[ $do_reload -eq 1 ]]; then
         || { echo "  !! shell reload failed" >&2; fail=1; }
 fi
 
-if command -v qs >/dev/null 2>&1 && qs -c end4-pC ipc show >/dev/null 2>&1; then
-    echo "OK  quickshell is running and reachable as -c end4-pC"
-elif [[ $fail -eq 0 ]]; then
-    echo "note: quickshell is not running (QML is picked up on next start)"
+# Final status: the live shell is path-launched, so `qs -c end4-pC` cannot
+# see it. Resolve the live compositor/session and address it by instance id.
+if command -v qs >/dev/null 2>&1; then
+    final_runtime="/run/user/$(id -u "$TARGET_USER" 2>/dev/null || echo 0)"
+    [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" ]] && final_runtime="$XDG_RUNTIME_DIR"
+    final_sig="$(XDG_RUNTIME_DIR="$final_runtime" \
+        bash "$qs_dest/scripts/hyprland/live-hypr-instance.sh" 2>/dev/null)" || final_sig=""
+    final_display="${WAYLAND_DISPLAY:-}"
+    if [[ -z "$final_display" || ! -S "$final_runtime/$final_display" ]]; then
+        final_display=""
+        for sock in "$final_runtime"/wayland-*; do
+            [[ -S "$sock" ]] && { final_display="${sock##*/}"; break; }
+        done
+    fi
+    final_env=("XDG_RUNTIME_DIR=$final_runtime")
+    [[ -n "$final_display" ]] && final_env+=("WAYLAND_DISPLAY=$final_display")
+    [[ -n "$final_sig" ]] && final_env+=("HYPRLAND_INSTANCE_SIGNATURE=$final_sig")
+    final_id="$(env "${final_env[@]}" \
+        bash "$qs_dest/scripts/hyprland/live-shell-id.sh" "$qs_dest/shell.qml" 2>/dev/null)" || final_id=""
+    if [[ -n "$final_id" ]] && env "${final_env[@]}" qs ipc --id "$final_id" show >/dev/null 2>&1; then
+        echo "OK  quickshell is running (instance $final_id)"
+    elif [[ $fail -eq 0 ]]; then
+        echo "note: quickshell is not running (QML is picked up on next start)"
+    fi
 fi
 
 if [[ $fail -eq 0 ]]; then
