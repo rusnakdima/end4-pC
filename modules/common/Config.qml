@@ -679,6 +679,7 @@ Singleton {
                     property bool showPerformanceProfileToggle: false
                     property bool showScreenRecord: false
                     property bool showSttToggle: false
+                    property bool showVoiceAssistantToggle: true
                 }
 
                 property JsonObject workspaces: JsonObject {

@@ -21,6 +21,19 @@ Singleton {
     property bool chatVisible: false
     property string pendingTranscript: ""
 
+    // Remember the previous state so we can play a sound when listening
+    // starts and when it finishes, without firing on every state write.
+    property string _prevState: "idle"
+
+    onStateChanged: {
+        if (root.state === "listening" && root._prevState !== "listening") {
+            Quickshell.execDetached(["paplay", "/usr/share/sounds/freedesktop/stereo/message.oga"]);
+        } else if (root._prevState === "listening" && root.state !== "listening") {
+            Quickshell.execDetached(["paplay", "/usr/share/sounds/freedesktop/stereo/complete.oga"]);
+        }
+        root._prevState = root.state;
+    }
+
     readonly property bool enabled: Config.options.voiceAssistant.enabled
 
     signal dictationStartRequested()

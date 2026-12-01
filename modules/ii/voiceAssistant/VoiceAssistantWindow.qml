@@ -27,9 +27,14 @@ Window {
     width: Config.options.voiceAssistant.windowWidth
     height: Config.options.voiceAssistant.windowHeight
 
-    screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? null
-    x: root.screen ? root.screen.x + root.screen.width - root.width - 24 : 0
-    y: root.screen ? root.screen.y + root.screen.height - root.height - 24 : 0
+    // Qt Quick's Window.screen is a QScreen, not a QuickshellScreenInfo, so
+    // assigning Quickshell.screens[...] fails at runtime ("Unable to assign
+    // QuickshellScreenInfo to QQuickScreenInfo"). Derive the geometry from the
+    // focused screen instead and let Qt pick the monitor from the position.
+    readonly property var focusedScreen: WM.focusedScreen
+        ?? (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
+    x: focusedScreen ? focusedScreen.x + focusedScreen.width - root.width - 24 : 0
+    y: focusedScreen ? focusedScreen.y + focusedScreen.height - root.height - 24 : 0
 
     ColumnLayout {
         anchors.fill: parent

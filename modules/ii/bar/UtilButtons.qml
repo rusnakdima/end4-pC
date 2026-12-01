@@ -263,6 +263,7 @@ Item {
         // own visibility setting.
         Loader {
             active: Config.options.voiceAssistant.enabled
+                && (Config.options.bar.utilButtons.showVoiceAssistantToggle ?? true)
             visible: active
             sourceComponent: isMaterial ? voiceAssistantM3 : legacyVoiceAssistant
         }

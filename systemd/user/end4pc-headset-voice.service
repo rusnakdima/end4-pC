@@ -1,0 +1,12 @@
+[Unit]
+Description=end4-pC headset voice assistant button watcher
+After=bluetooth.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.config/quickshell/end4-pC/scripts/headset-voice-button.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

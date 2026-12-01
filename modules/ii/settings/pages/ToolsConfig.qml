@@ -343,75 +343,83 @@ ContentPage {
 
             GroupedList {
                 Layout.fillWidth: true
-                ConfigRow {
-                    uniform: true
+                // Adaptive grid: 1 column on narrow panes, 2 on medium, 3 on wide.
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width > 900 ? 3 : (width > 560 ? 2 : 1)
+                    columnSpacing: 4
+                    rowSpacing: 4
+
                     ConfigSwitch {
+                        Layout.fillWidth: true
                         buttonIcon: "screenshot_region"
                         text: Translation.tr("Screen snip")
                         checked: barOptions.utilButtons.showScreenSnip
                         onCheckedChanged: { barOptions.utilButtons.showScreenSnip = checked }
                     }
                     ConfigSwitch {
+                        Layout.fillWidth: true
                         buttonIcon: "colorize"
                         text: Translation.tr("Color picker")
                         checked: barOptions.utilButtons.showColorPicker
                         onCheckedChanged: { barOptions.utilButtons.showColorPicker = checked }
                     }
-                }
-                ConfigRow {
-                    uniform: true
                     ConfigSwitch {
+                        Layout.fillWidth: true
                         buttonIcon: "keyboard"
                         text: Translation.tr("Keyboard toggle")
                         checked: barOptions.utilButtons.showKeyboardToggle
                         onCheckedChanged: { barOptions.utilButtons.showKeyboardToggle = checked }
                     }
                     ConfigSwitch {
+                        Layout.fillWidth: true
                         buttonIcon: "mic"
                         text: Translation.tr("Mic toggle")
                         checked: barOptions.utilButtons.showMicToggle
                         onCheckedChanged: { barOptions.utilButtons.showMicToggle = checked }
                     }
-                }
-                ConfigRow {
-                    uniform: true
                     ConfigSwitch {
+                        Layout.fillWidth: true
                         buttonIcon: "dark_mode"
                         text: Translation.tr("Dark/Light toggle")
                         checked: barOptions.utilButtons.showDarkModeToggle
                         onCheckedChanged: { barOptions.utilButtons.showDarkModeToggle = checked }
                     }
                     ConfigSwitch {
+                        Layout.fillWidth: true
                         buttonIcon: "speed"
                         text: Translation.tr("Performance Profile")
                         checked: barOptions.utilButtons.showPerformanceProfileToggle
                         onCheckedChanged: { barOptions.utilButtons.showPerformanceProfileToggle = checked }
                     }
-                }
-                ConfigRow {
-                    uniform: true
                     ConfigSwitch {
+                        Layout.fillWidth: true
                         buttonIcon: "screen_record"
                         text: Translation.tr("Record Screen")
                         checked: barOptions.utilButtons.showScreenRecord
                         onCheckedChanged: { barOptions.utilButtons.showScreenRecord = checked }
                     }
                     ConfigSwitch {
+                        Layout.fillWidth: true
                         buttonIcon: "speech_to_text"
                         text: Translation.tr("Speech to Text")
                         checked: barOptions.utilButtons.showSttToggle
                         onCheckedChanged: { barOptions.utilButtons.showSttToggle = checked }
                     }
-                }
-                ConfigRow {
-                    uniform: true
                     ConfigSwitch {
+                        Layout.fillWidth: true
+                        buttonIcon: "auto_awesome"
+                        text: Translation.tr("Voice Assistant")
+                        checked: barOptions.utilButtons.showVoiceAssistantToggle
+                        onCheckedChanged: { barOptions.utilButtons.showVoiceAssistantToggle = checked }
+                    }
+                    ConfigSwitch {
+                        Layout.fillWidth: true
                         buttonIcon: "imagesmode"
                         text: Translation.tr("Wallpapers Toggle")
                         checked: barOptions.utilButtons.showWallpaperToggle
                         onCheckedChanged: { barOptions.utilButtons.showWallpaperToggle = checked }
                     }
-                    ConfigRowSpacer {}
                 }
             }
         }
