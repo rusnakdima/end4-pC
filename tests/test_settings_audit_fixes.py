@@ -493,6 +493,17 @@ def test_restored_option_controls_are_owned_once():
         assert owners == [page_file], 'key %s owned by %s, expected %s' % (key, owners, page_file)
 
 
+def test_dock_active_apps_has_a_real_layout_size():
+    """Unpinned running apps must get width from their layout, not a circular anchor."""
+    text = (ROOT / 'modules/ii/dock/DockActiveApps.qml').read_text()
+    types = re.findall(r'^\s*([A-Z]\w+)\s*\{', text, re.M)
+    assert types and types[0] == 'GridLayout', \
+        'DockActiveApps root must be a GridLayout that derives its own implicit size: %s' % types[:3]
+    assert 'model: root.activeUnpinned' in text
+    assert 'anchors.fill: parent' not in text, \
+        'an inner layout anchored to parent collapses the unpinned app row'
+
+
 def test_all_settings_catalog_owns_options_once():
     """The advanced pane owns uncatalogued options and never exposes internals."""
     catalog = (ROOT / 'services/ConfigOptionCatalog.qml').read_text()
@@ -990,6 +1001,7 @@ ALL_TESTS = [
     test_bar_elements_block_manages_every_widget,
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
+    test_dock_active_apps_has_a_real_layout_size,
     test_all_settings_catalog_owns_options_once,
     test_network_management_stays_in_settings,
     test_catalog_options_have_controls_and_matching_defaults,
