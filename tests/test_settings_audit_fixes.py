@@ -493,6 +493,21 @@ def test_restored_option_controls_are_owned_once():
         assert owners == [page_file], 'key %s owned by %s, expected %s' % (key, owners, page_file)
 
 
+def test_app_theming_controls_are_in_settings():
+    """External app theming is manageable from the main Settings window."""
+    appearance = (PAGES / 'AppearanceConfig.qml').read_text()
+    assert 'title: Translation.tr("App theming")' in appearance
+    for key in ('appTheming.enable', 'appTheming.gtk', 'appTheming.qt',
+                'appTheming.manageQtStyle', 'appTheming.preferredFamily'):
+        assert key in appearance, 'missing app theming control: ' + key
+    assert 'SystemTheming.gtkThemes' in appearance, 'GTK theme picker is missing'
+    assert 'SystemTheming.applyGtkTheme(' in appearance
+    service = (ROOT / 'services/SystemTheming.qml').read_text()
+    assert 'function redetectThemes(' in service
+    assert 'function applyAppTheming(' in service
+    assert 'theme-provision.sh' in service and 'app-theming.sh' in service
+
+
 def test_dock_active_apps_has_a_real_layout_size():
     """Unpinned running apps must get width from their layout, not a circular anchor."""
     text = (ROOT / 'modules/ii/dock/DockActiveApps.qml').read_text()
@@ -1001,6 +1016,7 @@ ALL_TESTS = [
     test_bar_elements_block_manages_every_widget,
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
+    test_app_theming_controls_are_in_settings,
     test_dock_active_apps_has_a_real_layout_size,
     test_all_settings_catalog_owns_options_once,
     test_network_management_stays_in_settings,

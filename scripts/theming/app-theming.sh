@@ -427,6 +427,12 @@ apply_qt() {
         set_config_key "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" Appearance color_scheme_path \
             "$XDG_CONFIG_HOME/qt6ct/colors/Matugen.conf"
         set_config_key "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" Appearance custom_palette true
+        # QT_STYLE_OVERRIDE is deliberately removed by apply_qtquick (it kills
+        # Kirigami apps). QtWidgets still need a style: qt6ct's proxy style is
+        # the per-app way to load Kvantum without that global env var.
+        set_config_key "$XDG_CONFIG_HOME/qt6ct/qt6ct.conf" Appearance style kvantum
+        # KDE apps ask KConfigWidgets for [General] widgetStyle (not [KDE]).
+        set_config_key "$XDG_CONFIG_HOME/kdeglobals" General widgetStyle qt6ct-style
     fi
 
     # Generate the scheme ourselves from the active palette, then point

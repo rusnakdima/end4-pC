@@ -1998,5 +1998,11 @@
     "Wi-Fi manages saved networks; advanced connection profiles are not available here": "Wi-Fi manages saved networks; advanced connection profiles are not available here",
     "Bar elements": "Bar elements",
     "Enable an element to add it to the bar; turn it off to remove it": "Enable an element to add it to the bar; turn it off to remove it",
-    "Open layout editor": "Open layout editor"
+    "Open layout editor": "Open layout editor",
+    "GTK and Qt/KDE windows follow the shell mode and palette": "GTK and Qt/KDE windows follow the shell mode and palette",
+    "Theme Qt/KDE apps": "Theme Qt/KDE apps",
+    "Manage Qt style": "Manage Qt style",
+    "MD3 for Thunar": "MD3 for Thunar",
+    "MD3 for Dolphin": "MD3 for Dolphin",
+    "GTK theme": "GTK theme"
 }
