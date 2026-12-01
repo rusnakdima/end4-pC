@@ -80,12 +80,13 @@ The Todo facade chooses backends in this order:
 2. MongoDB, when Google Tasks is unavailable and MongoDB is connected.
 3. Local JSON, when neither backend is connected.
 
-Mutations are sent only to the selected backend. When both Google Tasks and
-MongoDB are connected, MongoDB is not written to, avoiding duplicate tasks.
+Automatic mutations are sent only to the active backend. When both Google Tasks
+and MongoDB are connected, MongoDB does not receive automatic task mutations,
+avoiding duplicate tasks; explicit Sync/Import actions target their own backend.
 
 ## 5. Importing local tasks into MongoDB
 
-On the first sync after connecting, the widget calls the CLI as
+On the first sync after connecting, the backend service calls the CLI as
 `sync --local-todo <path>` (with `<path>` set to `Directories.todoPath`). This
 imports the existing local tasks once. Later normal syncs do not import them
 again.

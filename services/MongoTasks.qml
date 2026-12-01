@@ -34,14 +34,20 @@ Singleton {
     property string lastCommand: ""
     property var lastArgs: []
 
+    // Execution log for tests and diagnostics; not persisted.
+    property int executionCount: 0
+    property string lastExecutedCommand: ""
+    property var lastExecutedArgs: []
+
     property var queue: []
     property var active: null
 
-    function enqueue(command, args, record) {
+    function enqueue(command, args, record, followup) {
         root.queue.push({
             command: command,
             args: Array.isArray(args) ? args.slice() : [],
-            record: !!record
+            record: !!record,
+            followup: !!followup
         });
         root.pump();
     }
@@ -82,6 +88,9 @@ Singleton {
             root.pending = Array.isArray(snapshot.pending)
                 ? snapshot.pending.length
                 : Number(snapshot.pending ?? 0);
+            root.executionCount += 1;
+            root.lastExecutedCommand = String(snapshot.command ?? "");
+            root.lastExecutedArgs = Array.isArray(snapshot.args) ? snapshot.args.slice() : [];
             if (snapshot.error)
                 root.error = String(snapshot.error);
             else if (snapshot.ok === false)
@@ -91,9 +100,14 @@ Singleton {
         if (root.error === "" && exitCode !== undefined && exitCode !== 0)
             root.error = `MongoDB task CLI exited with ${exitCode}`;
 
+        const needsFollowup = root.active !== null && root.active.followup && root.error === "";
         root.active = null;
         root.syncing = false;
-        root.pump();
+
+        if (needsFollowup)
+            root.enqueue("sync", ["--local-todo", root.localTodoPath], false, false);
+        else
+            root.pump();
     }
 
     function refresh() {
@@ -101,7 +115,7 @@ Singleton {
     }
 
     function login() {
-        root.enqueue("login", [], true);
+        root.enqueue("login", [], true, true);
     }
 
     function sync() {

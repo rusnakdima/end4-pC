@@ -58,7 +58,7 @@ tasks in the widget writes to it.
 
 ## 4. Importing local tasks into Google Tasks
 
-On the first sync after connecting, the widget calls the CLI as
+On the first sync after connecting, the backend service calls the CLI as
 `sync --local-todo <path>` (with `<path>` set to `Directories.todoPath`). This
 imports the existing local tasks into the selected list once. Later normal
 syncs do not import them again.

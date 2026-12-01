@@ -83,6 +83,24 @@ TestCase {
         verify(MongoTasks.lastArgs.indexOf("m1") >= 0, "complete must target the selected list's task");
     }
 
+    function test_login_follows_up_with_local_todo_import() {
+        MongoTasks.localTodoPath = tempDir + "/todo.json";
+        MongoTasks.executionCount = 0;
+
+        MongoTasks.login();
+        tryCompare(MongoTasks, "syncing", false, 5000);
+
+        compare(MongoTasks.executionCount, 2, "login must be followed by one sync");
+        compare(MongoTasks.lastExecutedCommand, "sync",
+            "the follow-up command itself must be a sync");
+        verify(MongoTasks.lastExecutedArgs.indexOf("--local-todo") >= 0,
+            "follow-up sync must import local tasks");
+        verify(MongoTasks.lastExecutedArgs.indexOf(MongoTasks.localTodoPath) >= 0,
+            "follow-up sync must carry the configured local todo path");
+        compare(MongoTasks.lastCommand, "login",
+            "the automatic follow-up must not overwrite the user-requested command");
+    }
+
     function test_sync_routes_local_todo_path() {
         MongoTasks.localTodoPath = tempDir + "/todo.json";
 
