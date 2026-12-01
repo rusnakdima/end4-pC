@@ -65,6 +65,18 @@ TestCase {
         compare(typeof Persistent.states.sidebar.sliders.collapsed, "boolean");
     }
 
+    function test_window_mode_ownership_keys_are_declared() {
+        enterSandbox();
+        // WindowMode writes these lists back to the store while it reconciles
+        // open windows. A key missing from the schema makes the assignment
+        // throw, which aborts reconcile before it pins or un-opacifies any
+        // window - the rule file alone cannot cover windows already open.
+        compare(typeof Persistent.states.windowMode.ownedFloats, "object");
+        compare(typeof Persistent.states.windowMode.ownedSpans, "object");
+        compare(typeof Persistent.states.windowMode.ownedOpacity, "object");
+        compare(typeof Persistent.states.windowMode.ownedPinned, "object");
+    }
+
     function test_a_value_round_trips_through_the_store() {
         enterSandbox();
         const original = Persistent.states.ai.model;

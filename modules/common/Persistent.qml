@@ -151,6 +151,13 @@ Singleton {
             property JsonObject windowMode: JsonObject {
                 property list<string> ownedFloats: []
                 property list<string> ownedSpans: []
+                // Windows whose global opacity WindowMode overrides for a
+                // rule with disableOpacity (a browser PiP). Declared here so
+                // the runtime reconcile can write the list back; without the
+                // key the assignment throws and aborts reconcile entirely.
+                property list<string> ownedOpacity: []
+                // Windows WindowMode pinned for an "Always On Top" rule.
+                property list<string> ownedPinned: []
             }
 
             // Windows hidden by the shell's minimize button, together with
