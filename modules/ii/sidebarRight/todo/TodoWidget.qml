@@ -1,3 +1,4 @@
+import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -37,10 +38,6 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-
-        GoogleTasksAccountRow {}
-
-        MongoTasksAccountRow {}
 
         SecondaryTabBar {
             id: tabBar
@@ -82,6 +79,19 @@ Item {
                     .filter(function(item) { return item.done; })
             }
 
+        }
+
+        RippleButton {
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            // Keep clear of the floating add button in the bottom-right corner.
+            Layout.rightMargin: root.fabSize + root.fabMargins
+            Layout.bottomMargin: 8
+            buttonText: Translation.tr("Manage sync in Settings")
+            onClicked: {
+                GlobalStates.settingsTarget = { page: "tasks" }
+                GlobalStates.settingsOpen = true
+            }
         }
     }
 

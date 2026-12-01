@@ -3,10 +3,16 @@ import QtQuick.Layouts
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
+import "../../sidebarRight/todo" as TodoWidgets
 
 ContentPage {
     id: page
     forceWidth: true
+
+    // The hosted Qt Test harness cannot call findChild on a QML object, so
+    // the real rows are exposed as named properties for assertions.
+    readonly property var googleTasksAccountRowItem: googleTasksRow
+    readonly property var mongoTasksAccountRowItem: mongoTasksRow
 
     ColumnLayout {
         Layout.fillWidth: true
@@ -19,12 +25,12 @@ ContentPage {
             title: Translation.tr("Tasks & Sync")
             hint: Translation.tr("Tasks stay in local storage until a cloud backend is connected.")
 
-            StyledText {
-                Layout.fillWidth: true
-                text: Translation.tr("Task lists are stored locally by default. Connect a cloud backend to sync them across devices.")
-                color: Appearance.colors.colOnSurfaceVariant
-                font.pixelSize: Appearance.font.pixelSize.small
-                wrapMode: Text.Wrap
+            TodoWidgets.GoogleTasksAccountRow {
+                id: googleTasksRow
+            }
+
+            TodoWidgets.MongoTasksAccountRow {
+                id: mongoTasksRow
             }
         }
     }
