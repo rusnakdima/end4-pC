@@ -1114,7 +1114,7 @@ main() {
         last_static="$(cat "$LAST_STATIC_MARKER")"
         [ ! -f "$last_static" ] && { log_warn "Last static missing: $last_static"; exit 1; }
         webp_dest="$SDDM_BACKGROUNDS/background.webp"
-        if command -v ffmpeg >/dev/null 2>&1 && ffmpeg -y -i "$wallpaper_path" -vf 'scale=1920:-1:flags=lanczos,fps=15' -loop 0 -t 8 -quality 80 "$webp_dest" >/dev/null 2>&1; then
+        if command -v ffmpeg >/dev/null 2>&1 && ffmpeg -y -i "$wallpaper_path" -vf 'scale=1280:-1:flags=lanczos,fps=10' -loop 0 -t 5 -quality 70 "$webp_dest" >/dev/null 2>&1; then
             background_source="$webp_dest"
             log_info "Using animated WebP: $background_source"
         else
