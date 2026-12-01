@@ -66,3 +66,43 @@ class LocalTodoImportTest(unittest.TestCase):
 
         reloaded = Mirror(self.mirror_file)
         self.assertEqual(reloaded.import_local_todo(path, "mongo", force=True), 0)
+
+    def test_legacy_mirror_backfills_from_cloud_tasks_for_forced_import(self):
+        self.mirror_file.write_text(
+            json.dumps(
+                {
+                    "lists": [{"id": "mongo", "title": "MongoDB tasks"}],
+                    "currentListId": "mongo",
+                    "tasks": [
+                        {"content": "  Existing  ", "googleId": "t1", "listId": "mongo"},
+                        {"googleId": "t2", "listId": "mongo"},
+                        "not-a-task",
+                        {"content": "   ", "googleId": "t3", "listId": "mongo"},
+                    ],
+                    "pending": [],
+                    "localImportDone": True,
+                }
+            ),
+            encoding="utf-8",
+        )
+        mirror = Mirror(self.mirror_file)
+
+        self.assertEqual(mirror.data["localImportedContents"], ["Existing"])
+
+        path = self.write_todo(["Existing", "New"])
+        self.assertEqual(mirror.import_local_todo(path, "mongo", force=True), 1)
+        self.assertEqual([op["title"] for op in mirror.data["pending"]], ["New"])
+        self.assertEqual(mirror.data["localImportedContents"], ["Existing", "New"])
+        self.assertEqual(
+            json.loads(self.mirror_file.read_text(encoding="utf-8"))["localImportedContents"],
+            ["Existing", "New"],
+        )
+
+    def test_legacy_mirror_without_cloud_tasks_keeps_empty_fingerprints(self):
+        self.mirror_file.write_text(
+            json.dumps({"localImportDone": True, "tasks": []}), encoding="utf-8"
+        )
+
+        mirror = Mirror(self.mirror_file)
+
+        self.assertEqual(mirror.data["localImportedContents"], [])

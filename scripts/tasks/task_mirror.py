@@ -35,6 +35,18 @@ class Mirror:
             if isinstance(value, list):
                 candidate = list(candidate) if isinstance(candidate, list) else list(value)
             self.data[key] = candidate
+        # Mirrors saved before fingerprints existed already did their one-time
+        # import. Seed their fingerprints from the known cloud tasks so an
+        # explicit forced re-import cannot duplicate those tasks.
+        if self.data.get("localImportDone") and not self.data.get("localImportedContents"):
+            fingerprints = []
+            for task in self.data.get("tasks") or []:
+                if not isinstance(task, dict):
+                    continue
+                content = str(task.get("content", "") or "").strip()
+                if content:
+                    fingerprints.append(content)
+            self.data["localImportedContents"] = fingerprints
         return self.data
 
     def save(self):
