@@ -57,7 +57,7 @@ ColumnLayout {
             value: Audio.sink.audio.volume
             scrollable: true
             onMoved: {
-                Audio.sink.audio.volume = value;
+                Audio.setOutputVolume(value);
             }
         }
 

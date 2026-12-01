@@ -40,4 +40,22 @@ TestCase {
         for (let i = 0; i < 20 && !Audio.source; ++i) wait(100);
         verify(Audio.source !== null, "default input node is null");
     }
+
+    function test_device_write_path_reaches_the_server() {
+        waitForPipewire();
+        if (Pipewire.nodes.values.length === 0) return;
+        for (let i = 0; i < 30 && !AudioDevices.ready; ++i) wait(100);
+        const name = AudioDevices.defaultSinkName;
+        if (!name) return;
+        const original = AudioDevices.sink(name)?.volume ?? -1;
+        if (original < 0) return;
+        // PwNodeAudio.volume is silently dropped on a device-routed sink.
+        // Only the pactl-backed helper actually reaches the device.
+        Audio.setOutputVolume(0.33);
+        for (let i = 0; i < 20; ++i) wait(100);
+        const written = AudioDevices.sink(name)?.volume ?? -1;
+        Audio.setOutputVolume(original / 100);
+        verify(Math.abs(written - 33) <= 2,
+            "device volume stayed at " + written + "% after a 33% write");
+    }
 }

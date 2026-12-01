@@ -101,7 +101,7 @@ Rectangle {
                 value: Audio.sink?.audio?.volume ?? 0
                 onMoved: {
                     if (Audio.sink?.audio)
-                        Audio.sink.audio.volume = value
+                        Audio.setOutputVolume(value)
                 }
             }
         }
@@ -114,7 +114,7 @@ Rectangle {
                 value: Audio.source?.audio?.volume ?? 0
                 onMoved: {
                     if (Audio.source?.audio)
-                        Audio.source.audio.volume = value
+                        Audio.setInputVolume(value)
                 }
             }
         }

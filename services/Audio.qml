@@ -130,29 +130,61 @@ Singleton {
     // Signals
     signal sinkProtectionTriggered(string reason);
 
+    // Device writes must go through pactl, not PwNodeAudio.volume: for a
+    // device-routed node (every Bluetooth sink) Quickshell drops the write
+    // server-side when the route has no volumeStep (quickshell #1178). The UI
+    // moves, but the device keeps sending full volume. The pactl path in
+    // AudioDevices is the same one the Devices panel uses and really applies.
+    function deviceName(isSink): string {
+        const fromPactl = isSink ? AudioDevices.defaultSinkName : AudioDevices.defaultSourceName;
+        if (fromPactl) return fromPactl;
+        const node = isSink ? root.sink : root.source;
+        return node ? String(node.name ?? "") : "";
+    }
+    function outputVolume(): real {
+        const dev = AudioDevices.sink(AudioDevices.defaultSinkName);
+        return dev ? dev.volume / 100 : root.value;
+    }
+    function setOutputVolume(value): void {
+        const name = root.deviceName(true);
+        if (name) AudioDevices.setSinkVolume(name, Math.round(value * 100));
+    }
+    function setInputVolume(value): void {
+        const name = root.deviceName(false);
+        if (name) AudioDevices.setSourceVolume(name, Math.round(value * 100));
+    }
+    function setOutputMuted(muted): void {
+        const name = root.deviceName(true);
+        if (name) AudioDevices.setSinkMute(name, muted);
+    }
+    function setInputMuted(muted): void {
+        const name = root.deviceName(false);
+        if (name) AudioDevices.setSourceMute(name, muted);
+    }
+
     // Controls
     function toggleMute() {
         if (!Audio.sink?.audio) return;
-        Audio.sink.audio.muted = !Audio.sink.audio.muted;
+        root.setOutputMuted(!(AudioDevices.sink(AudioDevices.defaultSinkName)?.mute ?? Audio.sink.audio.muted));
     }
 
     function toggleMicMute() {
         if (!Audio.source?.audio) return;
-        Audio.source.audio.muted = !Audio.source.audio.muted;
+        root.setInputMuted(!(AudioDevices.source(AudioDevices.defaultSourceName)?.mute ?? Audio.source.audio.muted));
     }
 
     function incrementVolume() {
         if (!Audio.sink?.audio) return;
-        const currentVolume = Audio.value;
+        const currentVolume = root.outputVolume();
         const step = currentVolume < 0.1 ? 0.01 : 0.02;
-        Audio.sink.audio.volume = Math.min(1, Math.round((currentVolume + step) * 100) / 100);
+        root.setOutputVolume(Math.min(1, Math.round((currentVolume + step) * 100) / 100));
     }
-    
+
     function decrementVolume() {
         if (!Audio.sink?.audio) return;
-        const currentVolume = Audio.value;
+        const currentVolume = root.outputVolume();
         const step = currentVolume < 0.1 ? 0.01 : 0.02;
-        Audio.sink.audio.volume = Math.max(0, Math.round((currentVolume - step) * 100) / 100);
+        root.setOutputVolume(Math.max(0, Math.round((currentVolume - step) * 100) / 100));
     }
 
     function setDefaultSink(node) {
@@ -359,11 +391,11 @@ Singleton {
             const maxAllowed = Config.options.audio.protection.maxAllowed / 100;
 
             if (newVolume - lastVolume > maxAllowedIncrease) {
-                sink.audio.volume = lastVolume;
+                root.setOutputVolume(lastVolume);
                 root.sinkProtectionTriggered(Translation.tr("Illegal increment"));
             } else if (newVolume > maxAllowed || newVolume > root.hardMaxValue) {
                 root.sinkProtectionTriggered(Translation.tr("Exceeded max allowed"));
-                sink.audio.volume = Math.min(lastVolume, maxAllowed);
+                root.setOutputVolume(Math.min(lastVolume, maxAllowed));
             }
             lastVolume = sink.audio.volume;
         }
