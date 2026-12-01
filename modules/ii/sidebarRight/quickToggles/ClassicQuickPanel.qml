@@ -22,26 +22,38 @@ AbstractQuickPanel {
         // cards do the same), so the panel must not paint a second one.
         color: "transparent"
 
-        NetworkToggle {
-            altAction: () => {
-                root.openWifiDialog();
+        // The same list the Settings → Control Center pane edits. Keeping the
+        // panel a Repeater means the switches there have a visible effect.
+        function sourceForToggle(id) {
+            switch (id) {
+                case "network": return Qt.resolvedUrl("classicStyle/NetworkToggle.qml");
+                case "bluetooth": return Qt.resolvedUrl("classicStyle/BluetoothToggle.qml");
+                case "hotspot": return Qt.resolvedUrl("classicStyle/HotspotToggle.qml");
+                case "nightLight": return Qt.resolvedUrl("classicStyle/NightLight.qml");
+                case "liveWallpaper": return Qt.resolvedUrl("classicStyle/LiveWallpaperToggle.qml");
+                case "gameMode": return Qt.resolvedUrl("classicStyle/GameMode.qml");
+                case "idleInhibitor": return Qt.resolvedUrl("classicStyle/IdleInhibitor.qml");
+                case "easyEffects": return Qt.resolvedUrl("classicStyle/EasyEffectsToggle.qml");
+                case "cloudflareWarp": return Qt.resolvedUrl("classicStyle/CloudflareWarp.qml");
+                default: return "";
             }
         }
-        BluetoothToggle {
-            altAction: () => {
-                root.openBluetoothDialog();
+
+        Repeater {
+            model: Config.options.sidebar.quickToggles.classic.toggles
+            delegate: Loader {
+                required property string modelData
+                source: buttonGroup.sourceForToggle(modelData)
+                onLoaded: {
+                    if (!item || ["network", "bluetooth", "hotspot"].indexOf(modelData) === -1) return;
+                    const id = modelData;
+                    item.altAction = () => {
+                        if (id === "network") root.openWifiDialog();
+                        else if (id === "bluetooth") root.openBluetoothDialog();
+                        else root.openHotspotDialog();
+                    };
+                }
             }
         }
-        HotspotToggle {
-            altAction: () => {
-                root.openHotspotDialog();
-            }
-        }
-        NightLight {}
-        LiveWallpaperToggle {}
-        GameMode {}
-        IdleInhibitor {}
-        EasyEffectsToggle {}
-        CloudflareWarp {}
     }
 }

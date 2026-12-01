@@ -944,7 +944,9 @@ def test_control_center_sections_are_relocated_by_type():
         assert 'Sidebar quick toggles' not in page_titles(path.name), path.name
     control = (PAGES / 'ControlCenterConfig.qml').read_text()
     quick = (PAGES / 'QuickConfig.qml').read_text()
-    assert 'Config.options.sidebar.quickToggles' not in control
+    assert 'Config.options.sidebar.quickToggles' in control, (
+        'Control Center must edit the active quick panel toggle list'
+    )
     assert 'Config.options.sidebar.quickToggles' not in quick
 
 

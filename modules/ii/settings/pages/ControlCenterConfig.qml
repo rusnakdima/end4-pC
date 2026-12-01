@@ -16,6 +16,8 @@ ContentPage {
     readonly property var actionToggleIcons: ({
         network: "wifi",
         bluetooth: "bluetooth",
+        hotspot: "wifi_tethering",
+        liveWallpaper: "wallpaper",
         easyEffects: "graphic_eq",
         powerProfile: "speed",
         idleInhibitor: "coffee",
@@ -35,6 +37,8 @@ ContentPage {
     readonly property var actionToggleLabels: ({
         network: Translation.tr("Network"),
         bluetooth: Translation.tr("Bluetooth"),
+        hotspot: Translation.tr("Hotspot"),
+        liveWallpaper: Translation.tr("Live wallpaper"),
         easyEffects: Translation.tr("Equalizer"),
         powerProfile: Translation.tr("Performance profile"),
         idleInhibitor: Translation.tr("Keep awake"),
@@ -51,13 +55,38 @@ ContentPage {
         colorPicker: Translation.tr("Color picker")
     })
 
+    readonly property bool iiPanel: (Config.options.panelFamily ?? "ii") === "ii"
+    readonly property bool iiAndroid: page.iiPanel && Config.options.sidebar.quickToggles.style === "android"
+    readonly property bool iiClassic: page.iiPanel && Config.options.sidebar.quickToggles.style === "classic"
+
+    // The classic quick panel can only render these toggles. Switches outside
+    // this list belong to the android grid or the Waffle action center.
+    readonly property var classicToggleIds: ["network", "bluetooth", "hotspot", "nightLight", "liveWallpaper", "gameMode", "idleInhibitor", "easyEffects", "cloudflareWarp"]
+    readonly property var visibleToggleIds: page.iiClassic
+        ? page.classicToggleIds.slice()
+        : page.actionToggleIds
+
     function actionToggleIcon(id) { return page.actionToggleIcons[id] ?? "tune" }
 
+    // Resolve the toggle list the quick panel that is actually on screen reads.
+    function activeToggleTarget() {
+        if (page.iiAndroid) return Config.options.sidebar.quickToggles.android;
+        if (page.iiClassic) return Config.options.sidebar.quickToggles.classic;
+        return Config.options.waffles.actionCenter;
+    }
+
+    function isToggleEnabled(id) {
+        const list = page.activeToggleTarget().toggles ?? [];
+        return list.some(entry => entry === id || (entry && entry.type === id));
+    }
+
     function toggleActionToggle(id) {
-        const current = Config.options.waffles.actionCenter.toggles ?? [];
-        Config.options.waffles.actionCenter.toggles = current.includes(id)
-            ? current.filter(entry => entry !== id)
-            : current.concat([id]);
+        const target = page.activeToggleTarget();
+        const current = (target.toggles ?? []).slice();
+        const index = current.findIndex(entry => entry === id || (entry && entry.type === id));
+        if (index !== -1) current.splice(index, 1);
+        else current.push(page.iiAndroid ? { type: id, size: 1 } : id);
+        target.toggles = current;
     }
 
     ColumnLayout {
@@ -79,10 +108,10 @@ ContentPage {
                     Layout.fillWidth: true
                     spacing: 2
                     Repeater {
-                        model: page.actionToggleIds
+                        model: page.visibleToggleIds
                         delegate: ConfigSwitch {
                             required property string modelData
-                            property bool isEnabled: (Config.options.waffles.actionCenter.toggles ?? []).includes(modelData)
+                            property bool isEnabled: page.isToggleEnabled(modelData)
                             buttonIcon: page.actionToggleIcon(modelData)
                             text: page.actionToggleLabels[modelData] ?? modelData
                             checked: isEnabled
