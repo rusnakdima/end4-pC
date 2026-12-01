@@ -71,15 +71,28 @@ Approach 1 was chosen.
   (or any token containing `/`) is a path request and is kept as-is.
 - **Ranking:** commands (alphabetical, prefix matches first), then paths;
   combined and truncated to 5. Directory suggestions end with `/`.
-- **Tab behavior:** first Tab accepts suggestion 0; further Tabs cycle through
-  the remaining suggestions by replacing text from the *original* base query.
-  Any user edit resets the cycle. Clicking a strip chip accepts that index.
-  `LauncherSearch.acceptCompletion(index = -1) -> string` returns the new
-  query; `LauncherCompletion.replaceToken(query, completion) -> string` is the
-  pure replacement function.
+- **Tab behavior (revised 2026-12-01):** Tab applies the option *highlighted in
+  the results list*, fish/kitty style — it fills the input with that option and
+  leaves it selected, so pressing Tab again does not cycle away. Arrows move the
+  highlight; folders get a trailing `/` so the next Tab drills into the next
+  path segment. `LauncherSearch.acceptResultOption(text, isDir) -> string`
+  performs that replacement and resets any completion cycle via the normal
+  query-change handler. Clicking a strip chip still calls
+  `LauncherSearch.acceptCompletion(index)` directly; the cycling form
+  (`index = -1`) remains in the engine for that explicit-index API but is no
+  longer routed from Tab. `LauncherCompletion.replaceToken(query, completion)`
+  is the pure replacement function used by the chip path.
+- **Selection:** the ii result delegate is selected via `ListView.isCurrentItem`
+  (not hover), and the list's `currentIndex` resets to 0 whenever the model
+  or query changes. Down from the input moves to the option *after* the one
+  already selected (`focusNextItem()`); it never re-selects row 0. Waffle
+  already used its context `currentIndex` the same way. Enter activates the
+  highlighted row on both surfaces.
 - **UI:** ii — strip inserted between `SearchBar` and the results separator in
   `SearchWidget.qml`; Waffle — strip anchored below the search outline in
-  `SearchBar.qml`. Both Tab handlers call `acceptCompletion()`.
+  `SearchBar.qml`. Tab is handled by the owning component (`SearchWidget.qml`,
+  `StartMenuContent.qml`), which reads the highlighted result entry (Waffle
+  exposes it via `currentEntry()` because its list is category-grouped).
 - **Config:** `Config.options.search.enableCompletions: bool = true` for
   opt-out. No new config UI is required.
 

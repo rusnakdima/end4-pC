@@ -21,6 +21,7 @@ QtObject {
     property var control: null
     property bool clipboard: false
     property bool pinned: false
+    property bool isDir: false
     
     // Stuff needed for DesktopEntry 
     property string id: ""

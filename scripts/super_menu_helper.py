@@ -578,6 +578,34 @@ def complete(query: str, limit: int = 5) -> dict:
 
 
 
+def classify_clipboard_texts(texts: list[str]) -> dict[str, dict]:
+    """Classify copied text as an existing path or an installed command.
+
+    Syntax alone is not enough: "hello world" looks command-like but is not
+    runnable, and "/maybe/a/path" may not exist. A path must exist on disk and
+    a command's first word must resolve on PATH, so plain text gets no action.
+    """
+    result: dict[str, dict] = {}
+    for raw in texts:
+        text = str(raw).strip()
+        if not text or len(text) > 300 or "\n" in text or "\r" in text:
+            result[raw] = {"kind": ""}
+            continue
+
+        path_syntax = text.startswith(("/", "~", "./", "../")) or (
+            "/" in text and not any(char.isspace() for char in text)
+        )
+        expanded = os.path.expanduser(text)
+        if path_syntax and os.path.exists(expanded):
+            result[raw] = {"kind": "path", "isDir": os.path.isdir(expanded)}
+            continue
+
+        words = text.split(maxsplit=1)
+        head = words[0] if words else ""
+        result[raw] = {"kind": "command" if head and shutil.which(head) else ""}
+    return result
+
+
 def open_in_file_manager(target: str) -> None:
     target = target.strip()
     if not os.path.exists(target):
@@ -939,6 +967,12 @@ def main() -> None:
         record_history(arg, arg2, arg3)
     elif cmd == "complete":
         print(json.dumps(complete(arg), ensure_ascii=False))
+    elif cmd == "clipboard-classify":
+        try:
+            texts = json.loads(arg)
+        except (TypeError, ValueError):
+            texts = []
+        print(json.dumps(classify_clipboard_texts(texts if isinstance(texts, list) else []), ensure_ascii=False))
     elif cmd == "open-url":
         open_browser_url(arg)
     elif cmd == "open-search":

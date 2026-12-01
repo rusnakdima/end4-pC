@@ -67,12 +67,40 @@ TestCase {
         LauncherSearch.query = "";
     }
 
-    function test_repeated_tab_cycles_from_base_query() {
+    // Chip clicks still use the explicit-index overload; cycling remains part
+    // of the engine API even though Tab now applies the highlighted result.
+    function test_repeated_accept_completion_cycles_from_base_query() {
         LauncherSearch.query = "nvi";
         LauncherSearch.setCompletions(testCase.completionFixture);
         compare(LauncherSearch.acceptCompletion(), "nvim");
         compare(LauncherSearch.acceptCompletion(), "nano");
         compare(LauncherSearch.acceptCompletion(), "nvim");
+        LauncherSearch.query = "";
+    }
+
+    function test_accept_result_option_replaces_query() {
+        LauncherSearch.query = "/mnt";
+        compare(LauncherSearch.acceptResultOption("/mnt/data", false), "/mnt/data");
+        compare(LauncherSearch.query, "/mnt/data");
+        LauncherSearch.query = "";
+    }
+
+    function test_accept_result_option_appends_slash_for_folders() {
+        LauncherSearch.query = "/mnt";
+        compare(LauncherSearch.acceptResultOption("/mnt/data", true), "/mnt/data/");
+        compare(LauncherSearch.query, "/mnt/data/");
+        LauncherSearch.query = "";
+    }
+
+    function test_accept_result_option_is_stable_and_resets_cycle() {
+        LauncherSearch.query = "nvi";
+        LauncherSearch.setCompletions(testCase.completionFixture);
+        compare(LauncherSearch.acceptCompletion(), "nvim");
+        verify(LauncherSearch.completionActive);
+        // Applying the highlighted option twice must not cycle away from it.
+        compare(LauncherSearch.acceptResultOption("/mnt", true), "/mnt/");
+        verify(!LauncherSearch.completionActive);
+        compare(LauncherSearch.acceptResultOption("/mnt", true), "/mnt/");
         LauncherSearch.query = "";
     }
 
@@ -140,6 +168,26 @@ TestCase {
         compare(LauncherSearch.acceptCompletion(), "$nvim");
         LauncherSearch.setCompletions([]);
         LauncherSearch.query = "";
+    }
+
+    function test_clipboard_context_action_needs_verified_classification() {
+        LauncherSearch.clipboardClassification = ({});
+        compare(LauncherSearch.clipboardContextAction("12\thello world"), null);
+        compare(LauncherSearch.clipboardContextAction("12\t/maybe/a/path"), null);
+    }
+
+    function test_clipboard_context_action_uses_classified_path() {
+        LauncherSearch.clipboardClassification = {
+            "/tmp": { kind: "path", isDir: true },
+            "/tmp/pic.png": { kind: "path", isDir: false }
+        };
+        const folder = LauncherSearch.clipboardContextAction("12\t/tmp");
+        verify(folder !== null);
+        compare(folder.iconName, "folder_open");
+        const image = LauncherSearch.clipboardContextAction("12\t/tmp/pic.png");
+        verify(image !== null);
+        compare(image.iconName, "image");
+        LauncherSearch.clipboardClassification = ({});
     }
 
     // End-to-end: the real Process runs the real helper; no injected fixtures.

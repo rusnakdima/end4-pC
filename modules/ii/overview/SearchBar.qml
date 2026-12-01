@@ -94,27 +94,8 @@ RowLayout {
         }
 
         onTextChanged: LauncherSearch.query = text
-
-        onAccepted: {
-            if (appResults.count > 0) {
-                // Get the first visible delegate and trigger its click
-                let firstItem = appResults.itemAtIndex(0);
-                if (firstItem && firstItem.clicked) {
-                    firstItem.clicked();
-                }
-            }
-        }
-
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Tab) {
-                if (LauncherSearch.completions.length === 0)
-                    return;
-                const nextText = LauncherSearch.acceptCompletion();
-                searchInput.text = nextText;
-                searchInput.cursorPosition = nextText.length;
-                event.accepted = true;
-            }
-        }
+        // Tab and Enter are handled by SearchWidget, which owns the highlighted
+        // result row. Keeping them here would bypass that selection.
     }
 
     IconToolbarButton {

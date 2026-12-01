@@ -10,6 +10,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "../modules/common/functions/LauncherCompletion.js" as LauncherCompletion
+import "../modules/common/functions/DefaultAppsStore.js" as DefaultAppsStore
 import ".."
 
 Singleton {
@@ -33,6 +34,13 @@ Singleton {
     property string completionBaseQuery: ""
     property int completionIndex: 0
     property bool internalCompletionUpdate: false
+
+    // Clipboard path/command detection needs a real filesystem and PATH check.
+    // It runs once per clipboard query in the helper and is cached by text.
+    property var clipboardClassification: ({})
+    // Mutated in place, never reassigned: computeAllResults can request a
+    // classification without creating a binding loop on itself.
+    property var clipboardClassifyState: ({ requested: {}, seq: 0 })
 
     Timer {
         id: resultQueryTimer
@@ -66,6 +74,40 @@ Singleton {
                 }
             }
         }
+    }
+
+    Process {
+        id: clipboardClassifyProc
+        property int seq: 0
+        function classify(texts) {
+            if (texts.length === 0)
+                return;
+            clipboardClassifyProc.running = false;
+            clipboardClassifyProc.seq = ++root.clipboardClassifyState.seq;
+            clipboardClassifyProc.command = ["python3", root.helperScriptPath, "clipboard-classify", JSON.stringify(texts)];
+            clipboardClassifyProc.running = true;
+        }
+        stdout: SplitParser {
+            onRead: data => {
+                if (clipboardClassifyProc.seq !== root.clipboardClassifyState.seq)
+                    return;
+                try {
+                    root.clipboardClassification = JSON.parse(data);
+                } catch (e) {
+                    root.clipboardClassification = ({});
+                }
+            }
+        }
+    }
+
+    function ensureClipboardClassification(texts) {
+        const state = root.clipboardClassifyState;
+        const missing = texts.filter(t => t && !(t in root.clipboardClassification) && !(t in state.requested));
+        if (missing.length === 0)
+            return;
+        for (const t of missing)
+            state.requested[t] = true;
+        clipboardClassifyProc.classify(missing);
     }
 
     onQueryChanged: {
@@ -119,42 +161,85 @@ Singleton {
         return next;
     }
 
+    // Tab applies the option highlighted in the results list. This is a fresh
+    // replacement, not a cycle through the completion strip: a second Tab on
+    // the same row keeps the same text. Folders end with "/" so the normal
+    // query-change handler fetches completions for the next path segment.
+    function acceptResultOption(text, isDir = false) {
+        const name = String(text ?? "");
+        if (name.length === 0)
+            return root.query;
+        const next = isDir && !name.endsWith("/") ? name + "/" : name;
+        root.query = next;
+        return next;
+    }
+
+    // Default apps chosen in Settings -> Default apps. An override wins; with
+    // no override, fall back to the first installed app of the role's hints.
+    function defaultAppCommand(roleId, bindId) {
+        const override = String(DefaultApps.commandFor(bindId) ?? "").trim();
+        if (override !== "")
+            return override;
+        const role = DefaultApps.roleFor(roleId);
+        for (const hint of (role?.hints ?? [])) {
+            const entry = DesktopEntries.heuristicLookup(hint);
+            const command = DefaultAppsStore.commandFromExec(entry?.execString ?? "");
+            if (command !== "")
+                return command;
+        }
+        // Keep the existing terminal setting as the last resort so a valid
+        // command is still runnable before the user picks a default app.
+        return roleId === "terminal" ? String(Config.options.apps.terminal ?? "").trim() : "";
+    }
+
+    function runClipboardCommand(text) {
+        const terminal = defaultAppCommand("terminal", "apps");
+        if (terminal === "")
+            return;
+        const escaped = StringUtils.shellSingleQuoteEscape(text);
+        Quickshell.execDetached(["bash", "-c", `${terminal} fish -C '${escaped}'`]);
+    }
+
+    function openClipboardPath(text, isDir, isImage) {
+        // Files (images included) use the system default application. Folders
+        // open in the file manager chosen in Settings -> Default apps.
+        const manager = isDir && !isImage ? defaultAppCommand("filemanager", "apps-4") : "";
+        if (manager === "") {
+            Quickshell.execDetached(["xdg-open", text]);
+            return;
+        }
+        const escaped = StringUtils.shellSingleQuoteEscape(text);
+        Quickshell.execDetached(["bash", "-c", `${manager} '${escaped}'`]);
+    }
+
+    // The helper has already verified the text is an existing path or a real
+    // executable on PATH, so plain copied text gets no contextual button.
     function clipboardContextAction(entryRaw) {
         const text = StringUtils.cleanCliphistEntry(entryRaw).trim();
-        if (text.length === 0 || text.length > 300 || text.includes("\\n"))
+        const info = root.clipboardClassification[text];
+        if (!info || !info.kind)
             return null;
 
-        const imageExts = /\\.(png|jpe?g|gif|bmp|webp|tiff?|svg|ico)$/i;
-        const pathLike = text.startsWith("/") || text.startsWith("~/") || text.startsWith("./") || text.startsWith("../") || /^[A-Za-z]:/.test(text) || (text.includes("/") && !/\s/.test(text));
-
-        if (pathLike) {
-            const isImage = imageExts.test(text);
+        if (info.kind === "path") {
+            const lower = text.toLowerCase();
+            const isImage = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".svg", ".ico"]
+                .some(ext => lower.endsWith(ext));
             return {
                 name: Translation.tr("Open"),
                 iconName: isImage ? "image" : "folder_open",
                 iconType: LauncherSearchResult.IconType.Material,
-                execute: () => {
-                    if (isImage)
-                        Quickshell.execDetached(["xdg-open", text]);
-                    else
-                        Quickshell.execDetached(["python3", root.helperScriptPath, "file-open", text]);
-                }
+                execute: () => root.openClipboardPath(text, info.isDir, isImage)
             };
         }
 
-        const commandLike = /^[A-Za-z0-9_.\/-]+(\s+.*)?$/.test(text) && !/[.!?]$/.test(text);
-        if (commandLike) {
-            return {
-                name: Translation.tr("Run"),
-                iconName: "terminal",
-                iconType: LauncherSearchResult.IconType.Material,
-                execute: () => {
-                    Quickshell.execDetached(["python3", root.helperScriptPath, "run-shell", text]);
-                }
-            };
-        }
-
-        return null;
+        if (defaultAppCommand("terminal", "apps") === "")
+            return null;
+        return {
+            name: Translation.tr("Run"),
+            iconName: "terminal",
+            iconType: LauncherSearchResult.IconType.Material,
+            execute: () => root.runClipboardCommand(text)
+        };
     }
 
     function ensurePrefix(prefix) {
@@ -534,7 +619,9 @@ Singleton {
         if (root.resultQuery.startsWith(Config.options.search.prefix.clipboard)) {
             // Clipboard
             const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.clipboard);
-            const clipboardResults = Cliphist.fuzzyQuery(searchString).map((entry, index, array) => {
+            const clipboardEntries = Cliphist.fuzzyQuery(searchString);
+            root.ensureClipboardClassification(clipboardEntries.map(entry => StringUtils.cleanCliphistEntry(entry).trim()));
+            const clipboardResults = clipboardEntries.map((entry, index, array) => {
                 const mightBlurImage = Cliphist.entryIsImage(entry) && root.clipboardWorkSafetyActive;
                 let shouldBlurImage = mightBlurImage;
                 if (mightBlurImage) {
@@ -928,6 +1015,7 @@ Singleton {
                         comment: item.comment,
                         verb: Translation.tr(item.verb),
                         type: item.is_dir ? Translation.tr("Folder") : Translation.tr("File"),
+                        isDir: item.is_dir,
                         iconName: item.is_dir ? "folder" : "description",
                         iconType: LauncherSearchResult.IconType.Material,
                         execute: () => {

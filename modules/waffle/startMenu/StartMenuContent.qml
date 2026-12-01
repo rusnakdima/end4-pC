@@ -59,8 +59,11 @@ WBarAttachedPanelContent {
         }
 
         if (event.key === Qt.Key_Tab) {
-            searchBar.text = LauncherSearch.acceptCompletion();
-            searchBar.searchInput.cursorPosition = searchBar.text.length;
+            const entry = pageContentLoader.item?.currentEntry?.() ?? null;
+            if (entry && entry.name) {
+                searchBar.text = LauncherSearch.acceptResultOption(entry.name, entry.isDir);
+                searchBar.searchInput.cursorPosition = searchBar.text.length;
+            }
             event.accepted = true;
             return;
         }

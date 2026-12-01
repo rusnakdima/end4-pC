@@ -43,7 +43,10 @@ RippleButton {
     property int buttonHorizontalPadding: 10
     property int buttonVerticalPadding: 6
     property bool keyboardDown: false
-    readonly property bool selected: (root.hovered || root.focus)
+    property bool itemIsDir: entry?.isDir ?? false
+    // Selection follows the list's keyboard cursor, not the mouse pointer.
+    // Hover still gets RippleButton's subtle tint, but never steals selection.
+    readonly property bool selected: ListView.isCurrentItem
 
     implicitHeight: rowLayout.implicitHeight + root.buttonVerticalPadding * 2
     implicitWidth: rowLayout.implicitWidth + root.buttonHorizontalPadding * 2

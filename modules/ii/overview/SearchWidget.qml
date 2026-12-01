@@ -102,6 +102,16 @@ Item { // Wrapper
         appResults.forceActiveFocus();
     }
 
+    // Down from the input advances from the already-selected first row, so one
+    // keypress moves to the next option instead of re-selecting the first one.
+    function focusNextItem() {
+        if (appResults.currentIndex < 0)
+            appResults.currentIndex = 0;
+        else
+            appResults.incrementCurrentIndex();
+        appResults.forceActiveFocus();
+    }
+
     function focusSearchInput() {
         searchBar.forceFocus();
     }
@@ -121,23 +131,32 @@ Item { // Wrapper
         LauncherSearch.query = text;
     }
 
-    Keys.onPressed: event => {
-        // Tab: approve the current completion (fill + drill into next path part)
-        // instead of moving focus between result items.
-        if (event.key === Qt.Key_Tab) {
-            if (LauncherSearch.completions.length > 0) {
-                const nextText = LauncherSearch.acceptCompletion();
-                searchBar.searchInput.text = nextText;
-                searchBar.searchInput.cursorPosition = nextText.length;
-                root.focusSearchInput();
-                event.accepted = true;
-                return;
-            }
-            if (root.showResults && appResults.currentItem && appResults.currentItem.clicked) {
+    // Tab fills the input with the option highlighted in the results list,
+    // like fish/kitty. Arrows move the highlight; Tab never cycles by itself.
+    function acceptHighlightedResult() {
+        const item = appResults.currentItem;
+        if (!root.showResults || !item || !item.itemName)
+            return false;
+        const nextText = LauncherSearch.acceptResultOption(item.itemName, item.itemIsDir);
+        searchBar.searchInput.text = nextText;
+        searchBar.searchInput.cursorPosition = nextText.length;
+        root.focusSearchInput();
+        return true;
+    }
+
+    // Enter activates the highlighted row rather than always the first one.
+    Connections {
+        target: searchBar
+        function onAccepted() {
+            if (root.showResults && appResults.currentItem && appResults.currentItem.clicked)
                 appResults.currentItem.clicked();
+        }
+    }
+
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Tab) {
+            if (root.acceptHighlightedResult())
                 event.accepted = true;
-                return;
-            }
             return;
         }
 
@@ -178,8 +197,8 @@ Item { // Wrapper
 
         // Down arrow moves focus from the input field into the results list.
         if (event.key === Qt.Key_Down && searchBar.searchInput.activeFocus) {
-            if (root.showResults) {
-                root.focusFirstItem();
+            if (root.showResults && appResults.count > 0) {
+                root.focusNextItem();
                 event.accepted = true;
             }
             return;
@@ -317,11 +336,19 @@ Item { // Wrapper
                     }
                 }
 
+                // A model replacement can leave currentIndex stale (or -1), so
+                // reselect the first row after every update to keep keyboard
+                // navigation anchored at the top of the fresh result list.
+                function resetSelection() {
+                    appResults.currentIndex = 0;
+                }
+
                 Timer {
                     id: debounceTimer
                     interval: root.typingDebounceInterval
                     onTriggered: {
                         resultModel.values = LauncherSearch.results ?? [];
+                        appResults.resetSelection();
                     }
                 }
 
@@ -329,6 +356,7 @@ Item { // Wrapper
                     target: LauncherSearch
                     function onResultsChanged() {
                         resultModel.values = LauncherSearch.results.slice(0, root.typingResultLimit);
+                        appResults.resetSelection();
                         debounceTimer.restart();
                     }
                 }
@@ -351,13 +379,7 @@ Item { // Wrapper
 
                     Keys.onPressed: event => {
                         if (event.key === Qt.Key_Tab) {
-                            if (LauncherSearch.completions.length === 0)
-                                return;
-                            const nextText = LauncherSearch.acceptCompletion();
-                            searchBar.searchInput.text = nextText;
-                            searchBar.searchInput.cursorPosition = nextText.length;
-                            event.accepted = true;
-                            root.focusSearchInput();
+                            event.accepted = root.acceptHighlightedResult();
                         }
                     }
                 }

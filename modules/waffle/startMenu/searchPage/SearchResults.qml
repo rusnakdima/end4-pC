@@ -24,6 +24,12 @@ RowLayout {
     function focusFirstItem() {
         forceCurrentIndex(0);
     }
+
+    // The visible list is grouped by category, so its index does not map to
+    // LauncherSearch.results. Tab reads the selected entry through this.
+    function currentEntry() {
+        return resultList.model[resultList.currentIndex] ?? null;
+    }
     function forceCurrentIndex(index) {
         context.currentIndex = index;
         // Somehow this hack is needed

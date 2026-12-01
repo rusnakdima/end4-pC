@@ -16,6 +16,10 @@ BodyRectangle {
     property string searchText: LauncherSearch.query
     property alias currentIndex: searchResults.currentIndex
 
+    function currentEntry() {
+        return searchResults.currentEntry();
+    }
+
     ColumnLayout {
         anchors {
             fill: parent

@@ -17,8 +17,19 @@ class ClipboardContextButtonTests(unittest.TestCase):
         self.assertIn("function clipboardContextAction(entryRaw)", text)
         self.assertIn("folder_open", text)
         self.assertIn("xdg-open", text)
-        self.assertIn("file-open", text)
-        self.assertIn("run-shell", text)
+
+    def test_detection_is_verified_not_syntax_only(self):
+        text = source("services/LauncherSearch.qml")
+        self.assertIn("clipboard-classify", text)
+        self.assertIn("root.clipboardClassification[text]", text)
+        self.assertNotIn("commandLike", text)
+        self.assertNotIn("pathLike", text)
+
+    def test_context_action_uses_default_apps(self):
+        text = source("services/LauncherSearch.qml")
+        self.assertIn('defaultAppCommand("terminal", "apps")', text)
+        self.assertIn('defaultAppCommand("filemanager", "apps-4")', text)
+        self.assertIn("DefaultApps.commandFor(bindId)", text)
 
     def test_context_action_injected(self):
         text = source("services/LauncherSearch.qml")
