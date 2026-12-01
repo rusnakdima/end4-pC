@@ -212,13 +212,26 @@ def build_client(args, transport=None):
     return MongoTasksClient(config, transport)
 
 
+def ensure_sync(client, mirror, args, force=False):
+    """Sync once to discover the list, optionally import local tasks, sync again."""
+    mirror.sync(client)
+    local_todo = str(getattr(args, "local_todo", "") or "").strip()
+    if local_todo:
+        mirror.import_local_todo(
+            local_todo,
+            str(mirror.data.get("currentListId", "") or ""),
+            force=force,
+        )
+        mirror.sync(client)
+
+
 def command_sync(args, transport=None):
     mirror = Mirror(args.mirror_file)
     try:
         client = build_client(args, transport)
         if not load_config(args.config_file):
             raise RuntimeError("MongoDB is not connected")
-        mirror.sync(client)
+        ensure_sync(client, mirror, args)
         print_snapshot(mirror_snapshot("sync", args, mirror, {} , connected=True, lists=list(mirror.data.get("lists") or [])))
         return 0
     except Exception as error:
@@ -227,6 +240,31 @@ def command_sync(args, transport=None):
         print_snapshot(
             mirror_snapshot(
                 "sync", args, mirror, {}, ok=False, error=str(error),
+                connected=connected,
+                lists=list(mirror.data.get("lists") or []) if connected else [],
+            )
+        )
+        return 1
+
+
+def command_import_local(args, transport=None):
+    """Explicit re-import: new local items only, even after an earlier import."""
+    mirror = Mirror(args.mirror_file)
+    try:
+        client = build_client(args, transport)
+        if not load_config(args.config_file):
+            raise RuntimeError("MongoDB is not connected")
+        if not str(getattr(args, "local_todo", "") or "").strip():
+            raise RuntimeError("local todo path is required")
+        ensure_sync(client, mirror, args, force=True)
+        print_snapshot(mirror_snapshot("import-local", args, mirror, {}, connected=True))
+        return 0
+    except Exception as error:
+        config = load_config(args.config_file)
+        connected = bool(config)
+        print_snapshot(
+            mirror_snapshot(
+                "import-local", args, mirror, {}, ok=False, error=str(error),
                 connected=connected,
                 lists=list(mirror.data.get("lists") or []) if connected else [],
             )
@@ -359,8 +397,11 @@ def build_parser():
     login_parser.add_argument("--database", dest="database", default="")
     login_parser.add_argument("--collection", dest="collection", default="")
 
-    subparsers.add_parser("sync")
+    sync_parser = subparsers.add_parser("sync")
+    sync_parser.add_argument("--local-todo", dest="local_todo", default="")
     subparsers.add_parser("lists")
+    import_local_parser = subparsers.add_parser("import-local")
+    import_local_parser.add_argument("--local-todo", dest="local_todo", default="")
     select_parser = subparsers.add_parser("select")
     select_parser.add_argument("--list-id", dest="list_id", default="")
     add_parser = subparsers.add_parser("add")
@@ -386,6 +427,7 @@ def main(argv=None, transport=None):
         "login": lambda a: command_login(a, transport),
         "logout": lambda a: command_logout(a),
         "sync": lambda a: command_sync(a, transport),
+        "import-local": lambda a: command_import_local(a, transport),
         "lists": lambda a: command_lists(a, transport),
         "select": lambda a: command_select(a, transport),
         "add": lambda a: command_add(a, transport),

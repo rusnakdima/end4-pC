@@ -11,6 +11,7 @@ class Mirror:
         "tasks": [],
         "pending": [],
         "localImportDone": False,
+        "localImportedContents": [],
     }
 
     def __init__(self, path):
@@ -78,8 +79,8 @@ class Mirror:
         self.save()
         return remaining
 
-    def import_local_todo(self, path, list_id):
-        if self.data.get("localImportDone"):
+    def import_local_todo(self, path, list_id, force=False):
+        if self.data.get("localImportDone") and not force:
             return 0
         try:
             with pathlib.Path(path).open("r", encoding="utf-8") as handle:
@@ -90,12 +91,16 @@ class Mirror:
             items = items.get("items") or []
         if not isinstance(items, list):
             return 0
+        # Fingerprints from earlier imports are the only items skipped. Items
+        # repeated inside this file are still imported once per occurrence.
+        imported = list(self.data.get("localImportedContents") or [])
+        known = {str(value).strip() for value in imported}
         count = 0
         for item in items:
             if not isinstance(item, dict):
                 continue
             content = str(item.get("content", "") or "").strip()
-            if not content:
+            if not content or content in known:
                 continue
             self.queue(
                 {
@@ -104,7 +109,9 @@ class Mirror:
                     "title": content,
                 }
             )
+            imported.append(content)
             count += 1
+        self.data["localImportedContents"] = imported
         self.data["localImportDone"] = True
         self.save()
         return count

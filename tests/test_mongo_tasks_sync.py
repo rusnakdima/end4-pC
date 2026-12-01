@@ -224,3 +224,87 @@ class MongoTasksSyncTest(unittest.TestCase):
 
         self.assertEqual(client.calls, [("insert_task", "mongo", "Milk")])
         self.assertEqual([op["type"] for op in remaining], ["add", "patch"])
+
+    def test_sync_with_local_todo_imports_once(self):
+        local_todo = self.root / "todo.json"
+        local_todo.write_text(
+            json.dumps(
+                [
+                    {"content": "One", "done": False},
+                    {"content": "Two", "done": True},
+                ]
+            ),
+            encoding="utf-8",
+        )
+        transport = FakeTransport(
+            {
+                "/action/find": {"documents": []},
+                "/action/insertOne": {"insertedId": "new"},
+            }
+        )
+        argv = self.cli_argv("sync", "--local-todo", str(local_todo))
+
+        code, payload = self.run_cli(argv, transport)
+        mirror = json.loads(self.mirror_file.read_text(encoding="utf-8"))
+        inserts = [request for request in transport.requests if "/action/insertOne" in request[0]]
+
+        self.assertEqual(code, 0)
+        self.assertEqual([request[2]["document"]["content"] for request in inserts], ["One", "Two"])
+        self.assertTrue(payload["localImportDone"])
+        self.assertTrue(mirror["localImportDone"])
+        self.assertEqual(mirror["localImportedContents"], ["One", "Two"])
+        self.assertEqual(mirror["pending"], [])
+
+        transport.requests.clear()
+        code, payload = self.run_cli(argv, transport)
+        mirror = json.loads(self.mirror_file.read_text(encoding="utf-8"))
+
+        self.assertEqual(code, 0)
+        self.assertEqual([request for request in transport.requests if "/action/insertOne" in request[0]], [])
+        self.assertEqual(mirror["localImportedContents"], ["One", "Two"])
+
+    def test_import_local_force_adds_only_new_local_items(self):
+        local_todo = self.root / "todo.json"
+        local_todo.write_text(json.dumps([{"content": "One"}]), encoding="utf-8")
+        transport = FakeTransport(
+            {
+                "/action/find": {"documents": []},
+                "/action/insertOne": {"insertedId": "new"},
+            }
+        )
+
+        code, _ = self.run_cli(self.cli_argv("sync", "--local-todo", str(local_todo)), transport)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            len([request for request in transport.requests if "/action/insertOne" in request[0]]),
+            1,
+        )
+
+        local_todo.write_text(
+            json.dumps([{"content": "One"}, {"content": "  Two  "}]), encoding="utf-8"
+        )
+        transport.requests.clear()
+        code, payload = self.run_cli(
+            self.cli_argv("import-local", "--local-todo", str(local_todo)), transport
+        )
+        mirror = json.loads(self.mirror_file.read_text(encoding="utf-8"))
+        inserts = [request for request in transport.requests if "/action/insertOne" in request[0]]
+
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["command"], "import-local")
+        self.assertEqual([request[2]["document"]["content"] for request in inserts], ["Two"])
+        self.assertEqual(mirror["localImportedContents"], ["One", "Two"])
+
+    def test_import_local_requires_a_connected_config(self):
+        self.config_file.unlink()
+        local_todo = self.root / "todo.json"
+        local_todo.write_text(json.dumps([{"content": "One"}]), encoding="utf-8")
+
+        code, payload = self.run_cli(
+            self.cli_argv("import-local", "--local-todo", str(local_todo)),
+            FakeTransport({}),
+        )
+
+        self.assertEqual(code, 1)
+        self.assertFalse(payload["connected"])
+        self.assertFalse(self.mirror_file.exists())

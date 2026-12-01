@@ -58,8 +58,9 @@ class TaskMirrorTest(unittest.TestCase):
         mirror = Mirror(self.mirror_file)
         self.assertEqual(
             set(mirror.data),
-            {"lists", "currentListId", "tasks", "pending", "localImportDone"},
+            {"lists", "currentListId", "tasks", "pending", "localImportDone", "localImportedContents"},
         )
         self.assertEqual(mirror.data["lists"], [])
         self.assertEqual(mirror.data["pending"], [])
         self.assertFalse(mirror.data["localImportDone"])
+        self.assertEqual(mirror.data["localImportedContents"], [])

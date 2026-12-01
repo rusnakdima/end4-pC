@@ -18,6 +18,7 @@ Singleton {
     property string cliPath: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/tasks/mongo_tasks_cli.py"))
     property string configFilePath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/custom/mongo-tasks/config.json`)
     property string mirrorFilePath: FileUtils.trimFileProtocol(`${Directories.state}/user/mongo-tasks.json`)
+    property string localTodoPath: FileUtils.trimFileProtocol(Directories.todoPath)
 
     property bool connected: false
     property bool syncing: false
@@ -104,7 +105,11 @@ Singleton {
     }
 
     function sync() {
-        root.enqueue("sync", [], true);
+        root.enqueue("sync", ["--local-todo", root.localTodoPath], true);
+    }
+
+    function importLocal() {
+        root.enqueue("import-local", ["--local-todo", root.localTodoPath], true);
     }
 
     function selectList(id) {

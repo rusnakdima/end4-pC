@@ -15,11 +15,13 @@ TestCase {
     property string savedCli: ""
     property string savedConfig: ""
     property string savedMirror: ""
+    property string savedLocalTodo: ""
 
     function init() {
         savedCli = MongoTasks.cliPath;
         savedConfig = MongoTasks.configFilePath;
         savedMirror = MongoTasks.mirrorFilePath;
+        savedLocalTodo = MongoTasks.localTodoPath;
 
         var proc = Qt.createQmlObject('import QtQuick; import Quickshell.Io; Process {}', testCase);
         proc.command = ["sh", "-c", "rm -f \"$1\"", "sh", mirrorPath];
@@ -37,6 +39,7 @@ TestCase {
         MongoTasks.cliPath = savedCli;
         MongoTasks.configFilePath = savedConfig;
         MongoTasks.mirrorFilePath = savedMirror;
+        MongoTasks.localTodoPath = savedLocalTodo;
         MongoTasks.refresh();
         tryCompare(MongoTasks, "syncing", false, 5000);
     }
@@ -78,5 +81,30 @@ TestCase {
         compare(MongoTasks.lastCommand, "complete");
         verify(MongoTasks.lastArgs.indexOf("--task-id") >= 0, "complete must carry a task id");
         verify(MongoTasks.lastArgs.indexOf("m1") >= 0, "complete must target the selected list's task");
+    }
+
+    function test_sync_routes_local_todo_path() {
+        MongoTasks.localTodoPath = tempDir + "/todo.json";
+
+        MongoTasks.sync();
+        tryCompare(MongoTasks, "syncing", false, 5000);
+
+        compare(MongoTasks.lastCommand, "sync");
+        verify(MongoTasks.lastArgs.indexOf("--local-todo") >= 0, "sync must request local import");
+        verify(MongoTasks.lastArgs.indexOf(MongoTasks.localTodoPath) >= 0,
+            "sync must carry the configured local todo path");
+    }
+
+    function test_import_local_routes_command_and_path() {
+        MongoTasks.localTodoPath = tempDir + "/todo.json";
+
+        MongoTasks.importLocal();
+        tryCompare(MongoTasks, "syncing", false, 5000);
+
+        compare(MongoTasks.lastCommand, "import-local");
+        verify(MongoTasks.lastArgs.indexOf("--local-todo") >= 0,
+            "import-local must request local import");
+        verify(MongoTasks.lastArgs.indexOf(MongoTasks.localTodoPath) >= 0,
+            "import-local must carry the configured local todo path");
     }
 }
