@@ -722,12 +722,17 @@ apply_qt_style_env() {
         return 0
     fi
     cp -p "$env_file" "$env_file.app-theming-backup" 2>/dev/null || true
+    # QT_STYLE_OVERRIDE forces a single style on every Qt app and breaks KDE
+    # apps (e.g. System Settings) under Kvantum. Route through qt6ct instead:
+    # app-theming.sh sets qt6ct's style (fusion) and the matugen palette.
     if grep -q 'QT_STYLE_OVERRIDE' "$env_file"; then
-        sed -i -E 's|(QT_STYLE_OVERRIDE"[[:space:]]*,[[:space:]]*")[^"]*(")|\1kvantum\2|' "$env_file"
-    else
-        printf '\nhl.env("QT_STYLE_OVERRIDE", "kvantum")\n' >> "$env_file"
+        # Remove any stale override so KDE apps follow qt6ct/widgetStyle.
+        local tmp
+        tmp=$(mktemp "${env_file}.XXXXXX")
+        grep -v 'QT_STYLE_OVERRIDE' "$env_file" > "$tmp" || true
+        mv -f "$tmp" "$env_file"
     fi
-    echo "[install] Qt style set to kvantum (log out and back in for running apps)."
+    echo "[install] Qt style routed via qt6ct (log out and back in for running apps)."
 }
 
 # Matugen overwrites gtk.css on every apply. A post_hook makes matugen itself
