@@ -57,6 +57,7 @@ ShellRoot {
         wallpaperInitTimer.start()
         windowModeInitTimer.start()
         deferredInitTimer.start()
+        HyprlandSessionGuard.check()
     }
 
     // The wallpaper image is re-applied from config on every shell start;

@@ -36,4 +36,41 @@ grep -q -- '--no-reload' "$ROOT/install.sh" ||
 grep -q 'do_reload' "$ROOT/sync.sh" ||
     fail 'sync.sh does not gate the reload on do_reload'
 
+# 6. A stale inherited signature must not be reused. A crashed compositor
+#    leaves a newer directory without a command socket; the live one wins.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin" "$tmp/rt/hypr/STALE" "$tmp/rt/hypr/LIVE"
+python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' \
+    "$tmp/rt/hypr/LIVE/.socket.sock"
+touch "$tmp/rt/hypr/STALE/hyprland.log"
+python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' \
+    "$tmp/rt/wayland-9"
+cat > "$tmp/bin/qs" <<'SH'
+#!/bin/sh
+echo "SIG=$HYPRLAND_INSTANCE_SIGNATURE" >> "$MOCK_LOG"
+if [ "$3" = "ipc" ] && [ "$5" = "lock" ]; then echo unlocked; fi
+exit 0
+SH
+cat > "$tmp/bin/hyprctl" <<'SH'
+#!/bin/sh
+exit 0
+SH
+chmod 755 "$tmp/bin/qs" "$tmp/bin/hyprctl"
+: > "$tmp/log"
+PATH="$tmp/bin:$PATH" XDG_RUNTIME_DIR="$tmp/rt" WAYLAND_DISPLAY= \
+    HYPRLAND_INSTANCE_SIGNATURE=STALE MOCK_LOG="$tmp/log" \
+    bash "$HELPER" >/dev/null 2>&1 || true
+grep -q 'SIG=LIVE' "$tmp/log" ||
+    fail 'helper trusted a stale HYPRLAND_INSTANCE_SIGNATURE'
+grep -q 'SIG=STALE' "$tmp/log" &&
+    fail 'helper passed the stale instance signature to the IPC call'
+
+# 7. The same resolver is available to the QML startup guard.
+live_sig=$(PATH="$tmp/bin:$PATH" XDG_RUNTIME_DIR="$tmp/rt" \
+    HYPRLAND_INSTANCE_SIGNATURE=STALE \
+    bash "$ROOT/scripts/hyprland/live-hypr-instance.sh" 2>/dev/null)
+[[ "$live_sig" = "LIVE" ]] ||
+    fail "live-hypr-instance.sh returned '$live_sig' instead of LIVE"
+
 echo 'PASS: safe shell reload contract'

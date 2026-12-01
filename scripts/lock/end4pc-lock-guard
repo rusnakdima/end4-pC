@@ -10,9 +10,16 @@ on unlock the themed lock stays the default for subsequent locks.
 By default it logs to $XDG_STATE_HOME/end4pc-lock-guard.log, never to /tmp
 (where a root-owned file could block the user service from starting).
 
+It also guards general session health: a shell that inherits the signature of
+a dead Hyprland instance cannot reach the compositor, so hyprctl data and all
+global shortcuts silently stop working. The watchdog detects that, restarts the
+shell against the live instance, and carries the lock marker across a
+compositor restart so a locked session is never left on the crash screen.
+
 Test overrides (used by tests/test-lock-guard.py):
   END4PC_LOCK_GUARD_LOG, END4PC_LOCK_GUARD_POLL,
-  END4PC_LOCK_GUARD_WAIT, END4PC_LOCK_GUARD_RETRY
+  END4PC_LOCK_GUARD_WAIT, END4PC_LOCK_GUARD_RETRY,
+  END4PC_PROC_ROOT (fake /proc for shell environment inspection)
 """
 
 import glob
@@ -33,6 +40,8 @@ LOG_PATH = Path(os.environ.get(
 POLL_SECONDS = float(os.environ.get("END4PC_LOCK_GUARD_POLL", "2"))
 WAIT_SECONDS = float(os.environ.get("END4PC_LOCK_GUARD_WAIT", "12"))
 RETRY_SECONDS = float(os.environ.get("END4PC_LOCK_GUARD_RETRY", "30"))
+STOP_WAIT_SECONDS = float(os.environ.get("END4PC_STOP_WAIT", "5"))
+PROC_ROOT = Path(os.environ.get("END4PC_PROC_ROOT", "/proc"))
 
 
 def log(message):
@@ -41,11 +50,102 @@ def log(message):
         handle.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
 
 
+def hyprland_pid(instance_dir):
+    """PID recorded by a live Hyprland instance, or None."""
+    lock = Path(instance_dir) / "hyprland.lock"
+    if not lock.exists():
+        return None
+    try:
+        return int(lock.read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def socket_age(instance_dir):
+    try:
+        return (Path(instance_dir) / ".socket.sock").stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 def session_signature():
-    directories = glob.glob(f"{RT}/hypr/*")
-    if not directories:
-        return "1"
-    return os.path.basename(max(directories, key=os.path.getmtime))
+    """Signature of the instance that actually owns a Hyprland command socket.
+
+    Directory mtime is not a liveness signal: a compositor that crashed during
+    startup leaves its directory behind, and its log keeps it newer than the
+    instance that is really running. Starting the shell against that dead
+    instance makes every hyprctl call and global shortcut fail, which looks
+    like "the theme lost its details". Only directories with .socket.sock are
+    candidates; a recorded PID that is still alive wins over socket age.
+    """
+    hypr_root = Path(RT) / "hypr"
+    inherited = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+    candidates = []
+    try:
+        entries = list(hypr_root.iterdir())
+    except OSError:
+        entries = []
+    for entry in entries:
+        if not (entry / ".socket.sock").exists():
+            continue
+        pid = hyprland_pid(entry)
+        alive = pid is not None and (PROC_ROOT / str(pid)).exists()
+        candidates.append(((entry.name == inherited, alive, socket_age(entry)), entry.name))
+    if candidates:
+        return max(candidates)[1]
+    # No live socket anywhere: keep the inherited value only when it still has
+    # one (the guard can be started before the compositor creates its socket).
+    if inherited and (hypr_root / inherited / ".socket.sock").exists():
+        return inherited
+    return inherited or "1"
+
+
+def live_instance_ready(signature):
+    """True only when the signature owns a real command socket right now."""
+    return bool(signature) and (Path(RT) / "hypr" / signature / ".socket.sock").exists()
+
+
+def shell_environ_signature(pid):
+    """Hyprland signature in a running shell's environment, or None."""
+    try:
+        data = (PROC_ROOT / str(pid) / "environ").read_bytes()
+    except OSError:
+        return None
+    for item in data.split(b"\0"):
+        if item.startswith(b"HYPRLAND_INSTANCE_SIGNATURE="):
+            return item.split(b"=", 1)[1].decode(errors="replace")
+    return None
+
+
+def stale_shells(live):
+    """Shell PIDs bound to a compositor instance that no longer owns a socket."""
+    if not live_instance_ready(live):
+        return []
+    stale = []
+    for pid in qs_pids():
+        signature = shell_environ_signature(pid)
+        if signature is not None and signature != live:
+            stale.append(pid)
+    return stale
+
+
+def carry_lock_marker(live):
+    """Preserve the locked state across a compositor restart.
+
+    The marker records the instance signature. Without translating it, a new
+    Hyprland instance makes the guard read the session as unlocked, so it would
+    leave the "lockscreen app died" screen up instead of reacquiring the theme
+    lock. A non-empty marker is only ever written while the session is locked.
+    """
+    if not live_instance_ready(live):
+        return
+    try:
+        value = LOCK_MARKER.read_text().strip()
+    except OSError:
+        return
+    if value and value != live:
+        log(f"carrying lock marker {value} -> {live}")
+        LOCK_MARKER.write_text(live)
 
 
 def wayland_display():
@@ -188,12 +288,20 @@ def start_shell():
 
 
 def stop_shell():
-    for pid in qs_pids():
+    pids = qs_pids()
+    for pid in pids:
         log(f"stopping shell pid {pid}")
         try:
             os.kill(pid, 15)
         except ProcessLookupError:
             pass
+    # start_shell() checks qs_pids() before launching a replacement. Without
+    # this wait a still-dying shell makes it skip the restart entirely.
+    deadline = time.monotonic() + STOP_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        if not set(qs_pids()) & set(pids):
+            break
+        time.sleep(0.2)
 
 
 def wait_for_secure(seconds):
@@ -210,8 +318,11 @@ def main():
     previous_locked = False
     restart_attempted = False
     last_restart = 0.0
+    last_health_restart = 0.0
     while True:
         try:
+            live = session_signature()
+            carry_lock_marker(live)
             locked = marker_locked()
             status = ipc_status()
 
@@ -236,6 +347,18 @@ def main():
                         log("theme lock secure; cleared crashed lock screen")
                     else:
                         log("theme lock still not secure; will retry")
+            else:
+                # Unlocked session health: a shell bound to a dead instance
+                # cannot reach hyprctl or register shortcuts. Wait for a live
+                # compositor socket before repairing, so a compositor restart
+                # does not trigger a restart storm.
+                stale = stale_shells(live)
+                if stale and time.monotonic() - last_health_restart >= RETRY_SECONDS:
+                    log(f"shell bound to stale Hyprland instance {stale}; "
+                        f"restarting against {live}")
+                    last_health_restart = time.monotonic()
+                    stop_shell()
+                    start_shell()
             previous_locked = locked
         except Exception as error:  # keep the watchdog alive
             log(f"guard error: {error!r}")

@@ -54,13 +54,30 @@ if [[ -z "$display" ]]; then
     [[ -n "$best" ]] && display="$(basename "$best")"
 fi
 
-# The IPC call needs the compositor signature as well as the display. When it
-# was stripped by sudo, recover it from the target user's runtime dir.
+# The IPC call needs the compositor signature as well as the display. An
+# inherited signature may point at a Hyprland that crashed during startup; its
+# directory is often newer than the live one, but it has no command socket.
+# Never use a signature without a live .socket.sock.
 signature="${HYPRLAND_INSTANCE_SIGNATURE:-}"
-if [[ -z "$signature" ]]; then
+if [[ -z "$signature" || ! -S "$runtime_dir/hypr/$signature/.socket.sock" ]]; then
+    signature=""
+    best=""
     for d in "$runtime_dir"/hypr/*; do
-        [[ -d "$d" ]] && signature="$(basename "$d")"
+        [[ -S "$d/.socket.sock" ]] || continue
+        # hyprland.lock records the PID of the owning compositor.
+        local_pid=""
+        [[ -f "$d/hyprland.lock" ]] && local_pid="$(cat "$d/hyprland.lock" 2>/dev/null || true)"
+        if [[ "$local_pid" =~ ^[0-9]+$ && -d "/proc/$local_pid" ]]; then
+            signature="${d##*/}"
+            break
+        fi
+        if [[ -z "$best" || "$d/.socket.sock" -nt "$best/.socket.sock" ]]; then
+            best="$d"
+        fi
     done
+    if [[ -z "$signature" && -n "$best" ]]; then
+        signature="${best##*/}"
+    fi
 fi
 
 as_target() {
