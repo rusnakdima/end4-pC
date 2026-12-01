@@ -1995,5 +1995,8 @@
     "Reset advanced options": "Reset advanced options",
     "Workspaces per monitor": "Workspaces per monitor",
     "Monitor": "Monitor",
-    "Wi-Fi manages saved networks; advanced connection profiles are not available here": "Wi-Fi manages saved networks; advanced connection profiles are not available here"
+    "Wi-Fi manages saved networks; advanced connection profiles are not available here": "Wi-Fi manages saved networks; advanced connection profiles are not available here",
+    "Bar elements": "Bar elements",
+    "Enable an element to add it to the bar; turn it off to remove it": "Enable an element to add it to the bar; turn it off to remove it",
+    "Open layout editor": "Open layout editor"
 }

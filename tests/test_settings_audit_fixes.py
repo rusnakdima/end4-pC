@@ -452,6 +452,20 @@ def test_bar_layout_section_binds_real_config():
     assert 'applyBarLayoutPreset(newValue)' in section
 
 
+def test_bar_elements_block_manages_every_widget():
+    """The Bar pane owns one block for enabling/removing each bar element."""
+    bar = (PAGES / 'BarConfig.qml').read_text()
+    assert 'title: Translation.tr("Bar elements")' in bar
+    assert 'function toggleWidget(' in bar
+    assert 'model: page.allWidgets' in bar, 'the element block must list every widget'
+    for widget in ('resources', 'workspaces', 'systemIcons', 'utilButtons',
+                   'powerButton', 'avatar', 'media'):
+        assert '{ id: "%s"' % widget in bar, 'widget missing from the bar element list: ' + widget
+    for lane in ('leftLayout', 'middleLayout', 'rightLayout'):
+        assert 'barOptions.layouts.' + lane in bar
+    assert 'page.openWidgetSettings(' in bar, 'each element should reach its settings'
+
+
 def test_bar_layout_editor_restored():
     """The bar layout must be editable, not just selectable from presets."""
     bar = (PAGES / 'BarConfig.qml').read_text()
@@ -973,6 +987,7 @@ ALL_TESTS = [
     test_no_stale_relocated_quick_control_keys,
     test_dashboard_utility_cards_use_tools_keys,
     test_bar_layout_section_binds_real_config,
+    test_bar_elements_block_manages_every_widget,
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
     test_all_settings_catalog_owns_options_once,
