@@ -481,6 +481,12 @@ def main(argv: list[str] | None = None) -> int:
     _add_paths(normalize_parser)
     normalize_parser.add_argument("--dry-run", action="store_true")
 
+    doctor_parser = sub.add_parser("doctor", help="verify AD account login and home creation")
+    doctor_parser.add_argument("--user", required=True)
+    _add_paths(doctor_parser)
+    doctor_parser.add_argument("--sssd-conf", type=Path, default=Path("/etc/sssd/sssd.conf"))
+    doctor_parser.add_argument("--pam-conf", type=Path, default=Path("/etc/pam.d/system-login"))
+
     args = parser.parse_args(argv)
     try:
         if args.command == "list":
@@ -510,11 +516,79 @@ def main(argv: list[str] | None = None) -> int:
             ):
                 print(action)
             return 0
+        if args.command == "doctor":
+            failed = False
+            for ok, message in doctor(
+                args.user,
+                system_dir=args.system_dir,
+                conf_dir=args.conf_dir,
+                main_conf=args.main_conf,
+                sssd_conf=args.sssd_conf,
+                pam_conf=args.pam_conf,
+            ):
+                print(("OK  " if ok else "FAIL") + " " + message)
+                failed = failed or not ok
+            return 1 if failed else 0
     except (OSError, RuntimeError) as error:
         print(f"sddm-users: {error}", file=sys.stderr)
         return 1
     return 2
 
+
+
+
+def _run_checked(runner, command):
+    try:
+        result = runner(command, capture_output=True, text=True, check=False)
+    except (OSError, FileNotFoundError):
+        return False, ""
+    return getattr(result, "returncode", 1) == 0, getattr(result, "stdout", "") or ""
+
+
+def doctor(
+    user: str,
+    system_dir: Path = Path(SYSTEM_DIR),
+    conf_dir: Path = Path(CONF_DIR),
+    main_conf: Path = Path(MAIN_CONF),
+    sssd_conf: Path = Path("/etc/sssd/sssd.conf"),
+    pam_conf: Path = Path("/etc/pam.d/system-login"),
+    runner=subprocess.run,
+) -> list[tuple[bool, str]]:
+    results: list[tuple[bool, str]] = []
+
+    sssd_ok, _ = _run_checked(runner, ["systemctl", "is-active", "sssd"])
+    try:
+        sssd_text = sssd_conf.read_text(errors="replace")
+    except OSError:
+        sssd_text = ""
+    domain_configured = "id_provider = ad" in sssd_text or "auth_provider = ad" in sssd_text
+    results.append((sssd_ok or not domain_configured,
+                    "SSSD AD provider is configured" if domain_configured else "no AD domain is configured"))
+    results.append((domain_configured or not sssd_conf.exists(),
+                    "SSSD configuration file is readable" if sssd_conf.exists() else "SSSD configuration file is missing"))
+
+    ok, passwd_output = _run_checked(runner, ["getent", "passwd", user])
+    passwd_line = passwd_output.strip().splitlines()[0] if ok and passwd_output.strip() else ""
+    fields = passwd_line.split(":") if passwd_line else []
+    results.append((bool(fields), f"{user} resolves through NSS"))
+    home = Path(fields[5]) if len(fields) >= 6 else Path("/home") / user
+    shell = fields[6] if len(fields) >= 7 else ""
+    if fields:
+        results.append((Path(shell).is_file() if shell else True, f"login shell is {shell or 'unset'}"))
+
+    try:
+        pam_text = pam_conf.read_text(errors="replace")
+    except OSError:
+        pam_text = ""
+    has_mkhomedir = "pam_mkhomedir.so" in pam_text
+    results.append((has_mkhomedir, "pam_mkhomedir is configured for home creation"))
+
+    if not home.exists():
+        helper_ok, _ = _run_checked(runner, ["mkhomedir_helper", user, "0022"])
+        results.append((helper_ok, f"home directory can be created at {home}"))
+    else:
+        results.append((True, f"home directory exists at {home}"))
+    return results
 
 if __name__ == "__main__":
     raise SystemExit(main())
