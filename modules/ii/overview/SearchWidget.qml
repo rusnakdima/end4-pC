@@ -99,6 +99,7 @@ Item { // Wrapper
 
     function focusFirstItem() {
         appResults.currentIndex = 0;
+        appResults.forceActiveFocus();
     }
 
     function focusSearchInput() {
@@ -121,6 +122,25 @@ Item { // Wrapper
     }
 
     Keys.onPressed: event => {
+        // Tab: approve the current completion (fill + drill into next path part)
+        // instead of moving focus between result items.
+        if (event.key === Qt.Key_Tab) {
+            if (LauncherSearch.completions.length > 0) {
+                const nextText = LauncherSearch.acceptCompletion();
+                searchBar.searchInput.text = nextText;
+                searchBar.searchInput.cursorPosition = nextText.length;
+                root.focusSearchInput();
+                event.accepted = true;
+                return;
+            }
+            if (root.showResults && appResults.currentItem && appResults.currentItem.clicked) {
+                appResults.currentItem.clicked();
+                event.accepted = true;
+                return;
+            }
+            return;
+        }
+
         // Prevent Esc and Backspace from registering
         if (event.key === Qt.Key_Escape)
             return;
@@ -156,6 +176,23 @@ Item { // Wrapper
             return;
         }
 
+        // Down arrow moves focus from the input field into the results list.
+        if (event.key === Qt.Key_Down && searchBar.searchInput.activeFocus) {
+            if (root.showResults) {
+                root.focusFirstItem();
+                event.accepted = true;
+            }
+            return;
+        }
+        // Up arrow at the top of the list returns focus to the input field.
+        if (event.key === Qt.Key_Up && !searchBar.searchInput.activeFocus) {
+            if (appResults.currentIndex <= 0) {
+                root.focusSearchInput();
+                event.accepted = true;
+            }
+            return;
+        }
+
         // Only handle visible printable characters (ignore control chars, arrows, etc.)
         if (event.text && event.text.length === 1 && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Return && event.key !== Qt.Key_Delete && event.text.charCodeAt(0) >= 0x20) // ignore control chars like Backspace, Tab, etc.
         {
@@ -165,7 +202,6 @@ Item { // Wrapper
                 searchBar.searchInput.text = searchBar.searchInput.text.slice(0, searchBar.searchInput.cursorPosition) + event.text + searchBar.searchInput.text.slice(searchBar.searchInput.cursorPosition);
                 searchBar.searchInput.cursorPosition += 1;
                 event.accepted = true;
-                root.focusFirstItem();
             }
         }
     }
@@ -239,6 +275,11 @@ Item { // Wrapper
                 }
             }
 
+            CompletionStrip {
+                id: completionStrip
+                visible: root.showResults && LauncherSearch.completions.length > 0
+            }
+
             Rectangle {
                 // Separator
                 visible: root.showResults
@@ -256,12 +297,13 @@ Item { // Wrapper
                 topMargin: 10
                 bottomMargin: 10
                 spacing: 2
+                activeFocusOnTab: false
                 KeyNavigation.up: searchBar
                 highlightMoveDuration: 100
 
                 onFocusChanged: {
-                    if (focus)
-                        appResults.currentIndex = 1;
+                    if (focus && appResults.currentIndex < 0)
+                        appResults.currentIndex = 0;
                 }
                 onContentYChanged: root.updatePreviewAnchor()
 
@@ -287,7 +329,6 @@ Item { // Wrapper
                     target: LauncherSearch
                     function onResultsChanged() {
                         resultModel.values = LauncherSearch.results.slice(0, root.typingResultLimit);
-                        root.focusFirstItem();
                         debounceTimer.restart();
                     }
                 }
@@ -310,11 +351,11 @@ Item { // Wrapper
 
                     Keys.onPressed: event => {
                         if (event.key === Qt.Key_Tab) {
-                            if (LauncherSearch.results.length === 0)
+                            if (LauncherSearch.completions.length === 0)
                                 return;
-                            const tabbedText = searchItem.modelData.name;
-                            LauncherSearch.query = tabbedText;
-                            searchBar.searchInput.text = tabbedText;
+                            const nextText = LauncherSearch.acceptCompletion();
+                            searchBar.searchInput.text = nextText;
+                            searchBar.searchInput.cursorPosition = nextText.length;
                             event.accepted = true;
                             root.focusSearchInput();
                         }

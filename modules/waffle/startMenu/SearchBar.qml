@@ -17,7 +17,7 @@ FooterRectangle {
     property bool searching: text.length > 0
     property alias searchInput: searchInput
     property alias text: searchInput.text
-    implicitHeight: outline.implicitHeight + verticalPadding * 2
+    implicitHeight: outline.implicitHeight + verticalPadding * 2 + (completionStrip.visible ? completionStrip.implicitHeight + 4 : 0)
 
     signal accepted()
 
@@ -100,5 +100,17 @@ FooterRectangle {
         hoverEnabled: true
         cursorShape: Qt.IBeamCursor
         acceptedButtons: Qt.NoButton
+    }
+
+    CompletionStrip {
+        id: completionStrip
+        anchors {
+            top: outline.bottom
+            topMargin: 4
+            left: outline.left
+            right: outline.right
+        }
+        visible: LauncherSearch.completions.length > 0
+        searchInput: root.searchInput
     }
 }

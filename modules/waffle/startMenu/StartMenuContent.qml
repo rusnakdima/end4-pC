@@ -58,6 +58,13 @@ WBarAttachedPanelContent {
             return;
         }
 
+        if (event.key === Qt.Key_Tab) {
+            searchBar.text = LauncherSearch.acceptCompletion();
+            searchBar.searchInput.cursorPosition = searchBar.text.length;
+            event.accepted = true;
+            return;
+        }
+
         // Only handle visible printable characters (ignore control chars, arrows, etc.)
         if (event.text && event.text.length === 1 && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Return && event.key !== Qt.Key_Delete && event.text.charCodeAt(0) >= 0x20) // ignore control chars like Backspace, Tab, etc.
         {

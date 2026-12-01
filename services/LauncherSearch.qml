@@ -9,6 +9,7 @@ import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import "../modules/common/functions/LauncherCompletion.js" as LauncherCompletion
 import ".."
 
 Singleton {
@@ -23,6 +24,16 @@ Singleton {
     // results binding creates a binding loop.
     property var resultStats: ({ objectsCreated: 0, computations: 0, lastQuery: null })
 
+    // Tab completions are a small, independent stream: at most five commands
+    // or paths, computed from the token being typed rather than the whole
+    // search. Both launcher surfaces read the same list and call the same API.
+    property int completionLimit: 5
+    property var completions: []
+    property bool completionActive: false
+    property string completionBaseQuery: ""
+    property int completionIndex: 0
+    property bool internalCompletionUpdate: false
+
     Timer {
         id: resultQueryTimer
         interval: 200
@@ -30,7 +41,121 @@ Singleton {
         onTriggered: root.resultQuery = root.query
     }
 
-    onQueryChanged: resultQueryTimer.restart()
+    Timer {
+        id: completionTimer
+        interval: 40
+        repeat: false
+        onTriggered: completionProc.search(root.query)
+    }
+
+    Process {
+        id: completionProc
+        function search(q) {
+            completionProc.running = false;
+            completionProc.command = ["python3", root.helperScriptPath, "complete", q];
+            completionProc.running = true;
+        }
+        stdout: SplitParser {
+            onRead: data => {
+                try {
+                    if (!root.completionActive)
+                        root.setCompletions(JSON.parse(data));
+                } catch (e) {
+                    if (!root.completionActive)
+                        root.setCompletions([]);
+                }
+            }
+        }
+    }
+
+    onQueryChanged: {
+        resultQueryTimer.restart();
+        if (!root.internalCompletionUpdate) {
+            root.resetCompletion();
+            completionTimer.stop();
+            if (Config.options.search.enableCompletions && root.query.length > 0)
+                completionTimer.restart();
+            else
+                root.setCompletions([]);
+        }
+    }
+
+    function setCompletions(data) {
+        const items = Array.isArray(data) ? data : (data?.suggestions ?? []);
+        root.completions = items.slice(0, root.completionLimit);
+    }
+
+    function resetCompletion() {
+        root.completionActive = false;
+        root.completionBaseQuery = "";
+        root.completionIndex = 0;
+    }
+
+    function acceptCompletion(index = -1) {
+        if (root.completions.length === 0)
+            return root.query;
+
+        if (!root.completionActive)
+            root.completionBaseQuery = root.query;
+
+        if (index < 0) {
+            if (!root.completionActive)
+                root.completionIndex = 0;
+            else
+                root.completionIndex = (root.completionIndex + 1) % root.completions.length;
+        } else {
+            root.completionIndex = Math.max(0, Math.min(index, root.completions.length - 1));
+        }
+        root.completionActive = true;
+
+        const next = LauncherCompletion.replaceToken(root.completionBaseQuery, root.completions[root.completionIndex]);
+        root.internalCompletionUpdate = true;
+        root.query = next;
+        root.internalCompletionUpdate = false;
+        // After approving a directory (or a token ending in a separator), fetch
+        // the next level of completions so Tab can keep drilling into the path.
+        if (Config.options.search.enableCompletions && (next.endsWith("/") || next.endsWith(" ")) && next.length > 0)
+            completionTimer.restart();
+        return next;
+    }
+
+    function clipboardContextAction(entryRaw) {
+        const text = StringUtils.cleanCliphistEntry(entryRaw).trim();
+        if (text.length === 0 || text.length > 300 || text.includes("\\n"))
+            return null;
+
+        const imageExts = /\\.(png|jpe?g|gif|bmp|webp|tiff?|svg|ico)$/i;
+        const pathLike = text.startsWith("/") || text.startsWith("~/") || text.startsWith("./") || text.startsWith("../") || /^[A-Za-z]:/.test(text) || (text.includes("/") && !/\s/.test(text));
+
+        if (pathLike) {
+            const isImage = imageExts.test(text);
+            return {
+                name: Translation.tr("Open"),
+                iconName: isImage ? "image" : "folder_open",
+                iconType: LauncherSearchResult.IconType.Material,
+                execute: () => {
+                    if (isImage)
+                        Quickshell.execDetached(["xdg-open", text]);
+                    else
+                        Quickshell.execDetached(["python3", root.helperScriptPath, "file-open", text]);
+                }
+            };
+        }
+
+        const commandLike = /^[A-Za-z0-9_.\/-]+(\s+.*)?$/.test(text) && !/[.!?]$/.test(text);
+        if (commandLike) {
+            return {
+                name: Translation.tr("Run"),
+                iconName: "terminal",
+                iconType: LauncherSearchResult.IconType.Material,
+                execute: () => {
+                    Quickshell.execDetached(["python3", root.helperScriptPath, "run-shell", text]);
+                }
+            };
+        }
+
+        return null;
+    }
 
     function ensurePrefix(prefix) {
         if ([Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.symbols, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch,].some(i => root.query.startsWith(i))) {
@@ -417,33 +542,41 @@ Singleton {
                 }
                 const type = `#${entry.match(/^\s*(\S+)/)?.[1] || ""}`;
                 const pinned = Cliphist.isPinned(entry);
-                const factory = () => resultComp.createObject(null, {
-                    rawValue: entry,
-                    name: StringUtils.cleanCliphistEntry(entry),
-                    verb: "",
-                    type: type,
-                    clipboard: true,
-                    pinned: pinned,
-                    execute: () => {
-                        Cliphist.copy(entry);
-                    },
-                    actions: [resultComp.createObject(null, {
-                            name: pinned ? Translation.tr("Unpin") : Translation.tr("Pin"),
-                            iconName: pinned ? "keep_off" : "keep",
-                            iconType: LauncherSearchResult.IconType.Material,
-                            execute: () => {
-                                Cliphist.togglePin(entry);
-                            }
-                        }), resultComp.createObject(null, {
-                            name: Translation.tr("Delete"),
-                            iconName: "delete",
-                            iconType: LauncherSearchResult.IconType.Material,
-                            execute: () => {
-                                Cliphist.deleteEntry(entry);
-                            }
-                        })],
-                    blurImage: shouldBlurImage
-                });
+                const factory = () => {
+                    const pinAction = resultComp.createObject(null, {
+                        name: pinned ? Translation.tr("Unpin") : Translation.tr("Pin"),
+                        iconName: pinned ? "keep_off" : "keep",
+                        iconType: LauncherSearchResult.IconType.Material,
+                        execute: () => {
+                            Cliphist.togglePin(entry);
+                        }
+                    });
+                    const deleteAction = resultComp.createObject(null, {
+                        name: Translation.tr("Delete"),
+                        iconName: "delete",
+                        iconType: LauncherSearchResult.IconType.Material,
+                        execute: () => {
+                            Cliphist.deleteEntry(entry);
+                        }
+                    });
+                    const ctxDesc = root.clipboardContextAction(entry);
+                    const actions = [pinAction];
+                    if (ctxDesc) actions.push(resultComp.createObject(null, ctxDesc));
+                    actions.push(deleteAction);
+                    return resultComp.createObject(null, {
+                        rawValue: entry,
+                        name: StringUtils.cleanCliphistEntry(entry),
+                        verb: "",
+                        type: type,
+                        clipboard: true,
+                        pinned: pinned,
+                        execute: () => {
+                            Cliphist.copy(entry);
+                        },
+                        actions: actions,
+                        blurImage: shouldBlurImage
+                    });
+                };
                 factory.pinned = pinned;
                 return factory;
             }).filter(Boolean);
@@ -749,7 +882,8 @@ Singleton {
                 if (cleanedCommand.startsWith(Config.options.search.prefix.shellCommand)) {
                     cleanedCommand = cleanedCommand.slice(Config.options.search.prefix.shellCommand.length);
                 }
-                Quickshell.execDetached(["bash", "-c", root.resultQuery.startsWith('sudo') ? `${Config.options.apps.terminal} fish -C '${cleanedCommand}'` : cleanedCommand]);
+                const escaped = StringUtils.shellSingleQuoteEscape(cleanedCommand);
+                Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} fish -C '${escaped}'`]);
             }
         });
         const webSearchFactory = () => resultComp.createObject(null, {
@@ -934,7 +1068,7 @@ Singleton {
         const startsWithWebSearchPrefix = root.resultQuery.startsWith(Config.options.search.prefix.webSearch);
         if (startsWithNumber || startsWithMathPrefix) {
             result.push(mathFactory);
-        } else if (startsWithShellCommandPrefix) {
+        } else if (startsWithShellCommandPrefix || root.completionActive) {
             result.push(commandFactory);
         } else if (startsWithWebSearchPrefix) {
             result.push(webSearchFactory);
@@ -949,7 +1083,7 @@ Singleton {
 
         /// Math result, command, web search ///
         if (Config.options.search.prefix.showDefaultActionsWithoutPrefix) {
-            if (!startsWithShellCommandPrefix)
+            if (!startsWithShellCommandPrefix && !root.completionActive)
                 result.push(commandFactory);
             if (!startsWithNumber && !startsWithMathPrefix)
                 result.push(mathFactory);
