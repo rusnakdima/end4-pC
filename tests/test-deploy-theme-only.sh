@@ -36,5 +36,7 @@ grep -q 'device settings' "$tmp/theme/Components/Settings.qml" ||
     fail '--theme-only overwrote generated device settings'
 cmp -s "$tmp/ii-sddm-theme.conf" "$tmp/ii-sddm-theme.conf.before" ||
     fail '--theme-only modified the SDDM config drop-in'
+[[ ! -e "$tmp/disabled" ]] ||
+    fail '--theme-only performed [Users] configuration repair'
 
 echo 'PASS: --theme-only deploys QML without rewriting SDDM config'

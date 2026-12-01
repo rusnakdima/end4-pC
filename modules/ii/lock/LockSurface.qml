@@ -549,7 +549,7 @@ MouseArea {
             id: switchUserButton
             visible: Config.options.lock.showSwitchUser
             text: "switch_account"
-            onClicked: root.forceFieldFocus()
+            onClicked: userList.togglePopup()
         }
 
         PasswordGuardedIconToolbarButton {

@@ -30,6 +30,8 @@ Environment:
   END4PC_TARGET_USER   Target user name (default: caller).
   END4PC_ELEVATE       Privilege prefix (default: sudo when not root).
   END4PC_SDDM_CONF     Config drop-in path (default: /etc/sddm.conf.d/ii-sddm-theme.conf).
+  END4PC_SDDM_MAIN_CONF Main config path (default: /etc/sddm.conf).
+  END4PC_SDDM_SYSTEM_DIR System config dir (default: /usr/lib/sddm/sddm.conf.d).
   END4PC_SDDM_THEME_DIR Theme directory (default: /usr/share/sddm/themes/ii-sddm-theme).
 EOF
 }
@@ -57,6 +59,8 @@ theme_src="$source_dir/sddm/ii-sddm-theme"
 theme_dest="${END4PC_SDDM_THEME_DIR:-/usr/share/sddm/themes/ii-sddm-theme}"
 conf_dropin="${END4PC_SDDM_CONF:-/etc/sddm.conf.d/ii-sddm-theme.conf}"
 conf_dir="$(dirname "$conf_dropin")"
+system_conf_dir="${END4PC_SDDM_SYSTEM_DIR:-/usr/lib/sddm/sddm.conf.d}"
+main_conf="${END4PC_SDDM_MAIN_CONF:-/etc/sddm.conf}"
 
 ELEVATE="${END4PC_ELEVATE:-}"
 if [[ $(id -u) -ne 0 ]]; then
@@ -125,6 +129,23 @@ deploy_theme_files() {
     fi
 }
 
+normalize_users_config() {
+    # SDDM reads every regular file in its config directories, including
+    # editor backups. A stale backup can override MaximumUid with an
+    # overflowing value and hide every account, so repair the effective
+    # user range before the greeter is restarted.
+    require_sudo "normalizing SDDM user configuration" || return 1
+    local helper="$source_dir/scripts/sddm/sddm-users.py"
+    if [[ ! -f "$helper" ]]; then
+        echo "$PROG: ERROR: missing helper: $helper" >&2
+        return 1
+    fi
+    $ELEVATE python3 "$helper" normalize \
+        --system-dir "$system_conf_dir" \
+        --conf-dir "$conf_dir" \
+        --main-conf "$main_conf" || return 1
+}
+
 write_config() {
     require_sudo "configuring SDDM" || return 1
     local tmp
@@ -164,6 +185,7 @@ if [[ $config_only -eq 0 ]]; then
     deploy_theme_files || fail=1
 fi
 if [[ $theme_only -eq 0 ]]; then
+    normalize_users_config || fail=1
     write_config || fail=1
 fi
 if [[ $fail -eq 0 && $reload_sddm -eq 1 ]]; then

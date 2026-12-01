@@ -43,6 +43,10 @@ for f in 'Settings.qml' 'ii-sddm.conf' 'Backgrounds/'; do
         fail "deploy helper does not mention preserved path: $f"
 done
 
+# 4b. The greeter falls back to "Other user" when userModel is empty.
+grep -q 'userCount' "$ROOT/sddm/ii-sddm-theme/Components/UserButton.qml" ||
+    fail 'UserButton does not guard the user model index'
+
 # 5. Generated background binaries are not tracked.
 tracked="$(cd "$ROOT" && git ls-files 'sddm/ii-sddm-theme/Backgrounds/background.*')"
 [[ -z "$tracked" ]] || fail "generated backgrounds are tracked: $tracked"

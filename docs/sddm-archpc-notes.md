@@ -17,7 +17,13 @@ a blank button and clicking it did nothing.
   - Greeter environment: `QML2_IMPORT_PATH=/usr/share/sddm/themes/ii-sddm-theme/Components/`,
     `QT_IM_MODULE=qtvirtualkeyboard`
   - No `HideUsers` or `HideShells` anywhere in `/etc/sddm.conf` or `/etc/sddm.conf.d/`.
-    The `*.bak-20261123-121553` file is not a `.conf` file and is ignored by SDDM.
+  - Correction (2026-12-01): SDDM loads **every regular file** in
+    `/etc/sddm.conf.d`, not only `*.conf`. The
+    `ii-sddm-theme.conf.bak-20261123-121553` file is loaded after the active
+    drop-in and sets `MaximumUid=4294967294`; SDDM parses that as `-2`, which
+    filters out every account. The installer now quarantines backup-like files
+    into `/etc/sddm.conf.d/disabled/` and repairs any remaining invalid
+    `[Users]` range before restarting the greeter.
 - Greeter process environment matches the drop-in: `DISPLAY=:0`, `HOME=/var/lib/sddm`,
   `XDG_RUNTIME_DIR=/run/user/955`, `XAUTHORITY=/tmp/xauth_ZxnTrL`.
 - `dmitriy` exists (uid 1000, home `/home/dmitriy`, shell `/usr/bin/fish`). `fish` is

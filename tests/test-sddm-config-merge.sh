@@ -7,6 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 MERGER="$ROOT/scripts/sddm/merge-sddm-conf.py"
 HELPER="$ROOT/scripts/sddm/deploy-theme.sh"
+USER_HELPER="$ROOT/scripts/sddm/sddm-users.py"
 
 # 1. A real merger exists and rewrites a real drop-in without losing local keys.
 [[ -f "$MERGER" ]] || fail 'scripts/sddm/merge-sddm-conf.py is missing'
@@ -53,6 +54,16 @@ grep -q 'merge-sddm-conf.py' "$HELPER" ||
     fail 'deploy helper does not call the config merger'
 grep -q -- '--reload-sddm' "$HELPER" ||
     fail 'deploy helper has no opt-in greeter reload'
+
+# 5. The deploy helper repairs SDDM's effective user scan before restart.
+grep -q 'sddm-users.py' "$HELPER" ||
+    fail 'deploy helper does not call the shared user-config helper'
+grep -q 'normalize' "$HELPER" ||
+    fail 'deploy helper does not normalize [Users] values'
+grep -q 'normalize' "$USER_HELPER" ||
+    fail 'user helper has no normalize command'
+grep -q 'disabled' "$USER_HELPER" ||
+    fail 'user helper has no quarantine directory'
 
 # 5. Both entry points use the helper; sync makes SDDM opt-in.
 grep -q 'deploy-theme.sh' "$ROOT/install.sh" ||

@@ -18,10 +18,14 @@ user** button (`switch_account`) in the right toolbar toggles the same dropdown.
 - The picker can be hidden with **Settings → Dock & Lock → Lock screen → Show
   Switch user button** (`lock.showSwitchUser`, default `true`).
 - Accounts are listed following SDDM's own rules (`MinimumUid`, `MaximumUid`,
-  `HideUsers`, `HideShells`). If your account is hidden by those rules, enable
-  **Settings → Dock & Lock → Lock screen → Show all accounts**
-  (`lock.showAllAccounts`) to list every account from `getent passwd`, including
-  accounts with a `nologin` shell or a UID outside SDDM's range.
+  `HideUsers`, `HideShells`) and the same file precedence SDDM uses. If your
+  account is hidden by those rules, enable **Settings → Dock & Lock → Lock
+  screen → Show all accounts** (`lock.showAllAccounts`) to list every account
+  from `getent passwd`, including accounts with a `nologin` shell or a UID
+  outside SDDM's range.
+- The installer moves stale `*.bak*` / `*.old` / `*.orig` files out of
+  `/etc/sddm.conf.d` into `/etc/sddm.conf.d/disabled/`, because SDDM reads every
+  regular file in that directory, not just `*.conf`.
 
 ## Test 1 — view the user list
 

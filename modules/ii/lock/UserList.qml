@@ -228,7 +228,7 @@ Item {
     Process {
         id: userProc
         command: ["bash", "-c",
-            Quickshell.shellPath("scripts/switchuser/list-users.sh") +
+            "\"" + Quickshell.shellPath("scripts/switchuser/list-users.sh") + "\"" +
                 (Config.options.lock.showAllAccounts ? " true" : "")]
         stdout: userBuffer
         onExited: {
