@@ -9,7 +9,7 @@ import sys
 import urllib.error
 import urllib.request
 
-from scripts.tasks.google_tasks_cli import snapshot, print_snapshot
+from scripts.tasks.google_tasks_cli import mirror_snapshot, print_snapshot, snapshot
 from scripts.tasks.task_mirror import Mirror
 
 DATA_API_BASE = "https://data.mongodb-api.com/app"
@@ -142,6 +142,193 @@ def command_logout(args):
     return 0
 
 
+class MongoTasksClient:
+    def __init__(self, config, transport=None):
+        self.config = config
+        self.transport = transport or mongo_api_transport
+
+    def _request(self, action, body):
+        url = f"{DATA_API_BASE}/{self.config['app_id']}/endpoint/data/v1/action/{action}"
+        payload = dict(body)
+        payload.setdefault("dataSource", self.config["data_source"])
+        payload.setdefault("database", self.config["database"])
+        payload.setdefault("collection", self.config["collection"])
+        return self.transport(url, method="POST", body=payload, api_key=self.config["api_key"])
+
+    def list_tasklists(self):
+        return [{"id": "mongo", "title": "MongoDB tasks"}]
+
+    def list_tasks(self, list_id):
+        payload = self._request("find", {"filter": {}, "limit": 1000})
+        tasks = []
+        for document in payload.get("documents") or []:
+            doc_id = str(document.get("_id", ""))
+            tasks.append(
+                {
+                    "id": doc_id,
+                    "title": str(document.get("content", "") or ""),
+                    "status": "completed" if document.get("done") is True else "needsAction",
+                    "due": str(document.get("due", "") or ""),
+                    "notes": str(document.get("notes", "") or ""),
+                    "etag": doc_id,
+                }
+            )
+        return tasks
+
+    def insert_task(self, list_id, title):
+        payload = self._request("insertOne", {"document": {"content": str(title), "done": False}})
+        return {"id": str(payload.get("insertedId", ""))}
+
+    def patch_task(self, list_id, task_id, fields):
+        update = {"$set": {}}
+        if "status" in fields:
+            update["$set"]["done"] = fields["status"] == "completed"
+        if "title" in fields:
+            update["$set"]["content"] = fields["title"]
+        if "notes" in fields:
+            update["$set"]["notes"] = fields["notes"]
+        if "due" in fields:
+            update["$set"]["due"] = fields["due"]
+        self._request(
+            "updateOne",
+            {"filter": {"_id": task_id}, "update": update, "upsert": False},
+        )
+        return {"id": task_id}
+
+    def delete_task(self, list_id, task_id):
+        self._request("deleteOne", {"filter": {"_id": task_id}})
+        return {}
+
+
+def build_client(args, transport=None):
+    config = load_config(args.config_file)
+    return MongoTasksClient(config, transport)
+
+
+def command_sync(args, transport=None):
+    mirror = Mirror(args.mirror_file)
+    try:
+        client = build_client(args, transport)
+        if not load_config(args.config_file):
+            raise RuntimeError("MongoDB is not connected")
+        mirror.sync(client)
+        print_snapshot(mirror_snapshot("sync", args, mirror, {} , connected=True, lists=list(mirror.data.get("lists") or [])))
+        return 0
+    except Exception as error:
+        config = load_config(args.config_file)
+        connected = bool(config)
+        print_snapshot(
+            mirror_snapshot(
+                "sync", args, mirror, {}, ok=False, error=str(error),
+                connected=connected,
+                lists=list(mirror.data.get("lists") or []) if connected else [],
+            )
+        )
+        return 1
+
+
+def command_lists(args, transport=None):
+    mirror = Mirror(args.mirror_file)
+    if not mirror.data.get("lists"):
+        try:
+            return command_sync(args, transport)
+        except Exception as error:
+            print_snapshot(mirror_snapshot("lists", args, mirror, {}, ok=False, error=str(error)))
+            return 1
+    print_snapshot(mirror_snapshot("lists", args, mirror, {}, connected=True))
+    return 0
+
+
+def command_select(args, transport=None):
+    mirror = Mirror(args.mirror_file)
+    list_id = str(getattr(args, "list_id", "") or "").strip()
+    if not list_id:
+        print_snapshot(mirror_snapshot("select", args, mirror, {}, ok=False, error="list id is required"))
+        return 1
+    if mirror.data.get("lists") and list_id not in [str(item.get("id", "")) for item in mirror.data["lists"]]:
+        print_snapshot(mirror_snapshot("select", args, mirror, {}, ok=False, error="unknown task list"))
+        return 1
+    mirror.data["currentListId"] = list_id
+    mirror.save()
+    print_snapshot(mirror_snapshot("select", args, mirror, {}, connected=True))
+    return 0
+
+
+def command_add(args, transport=None):
+    mirror = Mirror(args.mirror_file)
+    title = str(getattr(args, "title", "") or "").strip()
+    if not title:
+        print_snapshot(mirror_snapshot("add", args, mirror, {}, ok=False, error="title is required"))
+        return 1
+    list_id = str(getattr(args, "list_id", "") or mirror.data.get("currentListId", "") or "mongo")
+    mirror.queue({"type": "add", "listId": list_id, "title": title})
+    try:
+        client = build_client(args, transport)
+        if not load_config(args.config_file):
+            raise RuntimeError("MongoDB is not connected")
+        mirror.sync(client)
+        print_snapshot(mirror_snapshot("add", args, mirror, {}, connected=True))
+        return 0
+    except Exception as error:
+        print_snapshot(mirror_snapshot("add", args, mirror, {}, ok=False, error=str(error)))
+        return 1
+
+
+def command_set_done(args, transport, done):
+    mirror = Mirror(args.mirror_file)
+    task_id = str(getattr(args, "task_id", "") or "").strip()
+    if not task_id:
+        print_snapshot(mirror_snapshot(args.command, args, mirror, {}, ok=False, error="task id is required"))
+        return 1
+    list_id = str(getattr(args, "list_id", "") or mirror.data.get("currentListId", "") or "mongo")
+    for task in mirror.data.get("tasks") or []:
+        if task.get("googleId") == task_id:
+            list_id = str(task.get("listId") or list_id)
+            break
+    mirror.queue(
+        {
+            "type": "patch",
+            "listId": list_id,
+            "googleId": task_id,
+            "status": "completed" if done else "needsAction",
+        }
+    )
+    try:
+        client = build_client(args, transport)
+        if not load_config(args.config_file):
+            raise RuntimeError("MongoDB is not connected")
+        mirror.sync(client)
+        print_snapshot(mirror_snapshot(args.command, args, mirror, {}, connected=True))
+        return 0
+    except Exception as error:
+        print_snapshot(mirror_snapshot(args.command, args, mirror, {}, ok=False, error=str(error)))
+        return 1
+
+
+def command_delete(args, transport=None):
+    mirror = Mirror(args.mirror_file)
+    task_id = str(getattr(args, "task_id", "") or "").strip()
+    if not task_id:
+        print_snapshot(mirror_snapshot("delete", args, mirror, {}, ok=False, error="task id is required"))
+        return 1
+    list_id = str(getattr(args, "list_id", "") or mirror.data.get("currentListId", "") or "mongo")
+    for task in mirror.data.get("tasks") or []:
+        if task.get("googleId") == task_id:
+            list_id = str(task.get("listId") or list_id)
+            break
+    mirror.queue({"type": "delete", "listId": list_id, "googleId": task_id})
+    try:
+        client = build_client(args, transport)
+        if not load_config(args.config_file):
+            raise RuntimeError("MongoDB is not connected")
+        mirror.sync(client)
+        print_snapshot(mirror_snapshot("delete", args, mirror, {}, connected=True))
+        return 0
+    except Exception as error:
+        print_snapshot(mirror_snapshot("delete", args, mirror, {}, ok=False, error=str(error)))
+        return 1
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="MongoDB local task bridge")
     parser.add_argument("--config-file", default=str(CONFIG_PATH))
@@ -155,6 +342,23 @@ def build_parser():
     login_parser.add_argument("--data-source", dest="data_source", default="")
     login_parser.add_argument("--database", dest="database", default="")
     login_parser.add_argument("--collection", dest="collection", default="")
+
+    subparsers.add_parser("sync")
+    subparsers.add_parser("lists")
+    select_parser = subparsers.add_parser("select")
+    select_parser.add_argument("--list-id", dest="list_id", default="")
+    add_parser = subparsers.add_parser("add")
+    add_parser.add_argument("--title", default="")
+    add_parser.add_argument("--list-id", dest="list_id", default="")
+    complete_parser = subparsers.add_parser("complete")
+    complete_parser.add_argument("--task-id", dest="task_id", default="")
+    complete_parser.add_argument("--list-id", dest="list_id", default="")
+    uncomplete_parser = subparsers.add_parser("uncomplete")
+    uncomplete_parser.add_argument("--task-id", dest="task_id", default="")
+    uncomplete_parser.add_argument("--list-id", dest="list_id", default="")
+    delete_parser = subparsers.add_parser("delete")
+    delete_parser.add_argument("--task-id", dest="task_id", default="")
+    delete_parser.add_argument("--list-id", dest="list_id", default="")
     subparsers.add_parser("logout")
     return parser
 
@@ -165,6 +369,13 @@ def main(argv=None, transport=None):
         "status": lambda a: command_status(a),
         "login": lambda a: command_login(a, transport),
         "logout": lambda a: command_logout(a),
+        "sync": lambda a: command_sync(a, transport),
+        "lists": lambda a: command_lists(a, transport),
+        "select": lambda a: command_select(a, transport),
+        "add": lambda a: command_add(a, transport),
+        "complete": lambda a: command_set_done(a, transport, True),
+        "uncomplete": lambda a: command_set_done(a, transport, False),
+        "delete": lambda a: command_delete(a, transport),
     }
     handler = handlers.get(args.command)
     if handler is None:
