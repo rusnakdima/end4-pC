@@ -8,13 +8,19 @@ import Quickshell.Io
 import Quickshell.Services.Pipewire
 
 /**
- * A nice wrapper for default Pipewire audio sink and source.
+ * Audio state for the shell.
+ *
+ * pactl (AudioDevices) is the single generic source of truth for *device*
+ * volume, mute and defaults: it works for ALSA, USB, HDMI and Bluetooth alike
+ * and does not depend on a particular node being bound or on device-name
+ * patterns. PipeWire nodes are used only for per-app streams and meters.
  */
 Singleton {
     id: root
 
     // Misc props
-    property bool ready: root.sink?.ready ?? false
+    property bool ready: (AudioDevices.sinks.length > 0 || AudioDevices.sources.length > 0)
+        || (root.sink?.ready ?? false)
     // Pipewire.defaultAudioSink/defaultAudioSource can stay null after a
     // Bluetooth node is recreated under the same name (Quickshell #1301), and
     // may be briefly null during any default change. AudioDevices already
@@ -30,8 +36,21 @@ Singleton {
     property PwNode source: Pipewire.defaultAudioSource ?? root.nodeByName(AudioDevices.defaultSourceName, false)
     readonly property real hardMaxValue: 2.00 // People keep joking about setting volume to 5172% so...
     property string audioTheme: Config.options.sounds.theme
-    property real value: sink?.audio?.volume ?? 0
-    
+    // Device levels come from pactl; a PwNode is only a fallback while the
+    // first pactl refresh is still in flight. No device-name assumptions.
+    property real value: {
+        const dev = AudioDevices.sink(AudioDevices.defaultSinkName);
+        return dev ? dev.volume / 100 : (sink?.audio?.volume ?? 0);
+    }
+    property real inputValue: {
+        const dev = AudioDevices.source(AudioDevices.defaultSourceName);
+        return dev ? dev.volume / 100 : (source?.audio?.volume ?? 0);
+    }
+    property bool outputMuted: (AudioDevices.sink(AudioDevices.defaultSinkName)?.mute)
+        ?? (sink?.audio?.muted ?? false)
+    property bool inputMuted: (AudioDevices.source(AudioDevices.defaultSourceName)?.mute)
+        ?? (source?.audio?.muted ?? false)
+
     function friendlyDeviceName(node) {
         // node.name as last resort: quickshell's property dict is partial
         // for nodes it has not negotiated, so description may be absent.
@@ -72,26 +91,22 @@ Singleton {
             return root.correctType(node, isSink) && node.isStream && !root.isPeakMonitorNode(node)
         })
     }
-    // Devices are matched by direction plus a media-class/name test, never
-    // by `node.audio` (null while a device is suspended) and not by
-    // media.class alone: quickshell's property dict is only partially
-    // populated for nodes it has not negotiated, and media.class is missing
-    // on exactly the idle devices the dropdown must offer (HDMI, analog, a
-    // quiet BT sink). Filter nodes (EasyEffects) are absent from
-    // Pipewire.nodes entirely but appear as link-group endpoints, so they
-    // are collected from there as well.
+    // Devices are whatever pactl lists as sinks/sources — no hardcoded name
+    // shapes for ALSA, USB, HDMI or Bluetooth. pactl is the generic device
+    // registry; a PwNode with a matching name is its peer for meters/streams.
+    // Before the first pactl refresh, media.class is the only usable signal.
     function devices(isSink) {
         const seen = {};
         const out = [];
+        const pactlNames = new Set((isSink ? AudioDevices.sinks : AudioDevices.sources).map(d => d.name));
+        const pactlReady = AudioDevices.sinks.length > 0 || AudioDevices.sources.length > 0;
         const want = (node) => {
             if (!node || node.isStream || node.isSink !== isSink) return false;
             const name = String(node.name ?? "");
             if (name.startsWith("ee_")) return false; // EasyEffects internal stages
+            if (pactlReady) return pactlNames.has(name);
             const mediaClass = node.properties?.["media.class"] ?? "";
-            if (mediaClass) return mediaClass.startsWith("Audio/");
-            // media.class not arrived yet: accept real device name shapes,
-            // reject drivers (Dummy/Freewheel), midi and camera nodes.
-            return /^(alsa|bluez)_(input|output)\./.test(name) || name.startsWith("easyeffects_");
+            return mediaClass.startsWith("Audio/");
         };
         const add = (node) => {
             if (!want(node) || seen[node.id]) return;
@@ -188,11 +203,13 @@ Singleton {
     }
 
     function setDefaultSink(node) {
-        Pipewire.preferredDefaultAudioSink = node;
+        const name = String(node?.name ?? "");
+        if (name) AudioDevices.setDefaultSink(name);
     }
 
     function setDefaultSource(node) {
-        Pipewire.preferredDefaultAudioSource = node;
+        const name = String(node?.name ?? "");
+        if (name) AudioDevices.setDefaultSource(name);
     }
 
     // Per-stream device routing (via pipewire-pulse's pactl move-sink-input /
@@ -208,7 +225,8 @@ Singleton {
     }
 
     function defaultDevice(isSink) {
-        return isSink ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource;
+        const pipewireDefault = isSink ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource;
+        return pipewireDefault ?? (isSink ? root.sink : root.source);
     }
 
     // Device a stream links into directly, read live from the link groups

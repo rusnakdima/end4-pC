@@ -98,7 +98,7 @@ Rectangle {
             active: Config.options.sidebar.quickSliders.showVolume
             sourceComponent: QuickSlider {
                 materialSymbol: "volume_up"
-                value: Audio.sink?.audio?.volume ?? 0
+                value: Audio.value
                 onMoved: {
                     if (Audio.sink?.audio)
                         Audio.setOutputVolume(value)
@@ -111,7 +111,7 @@ Rectangle {
             visible: active && !root.collapsed
             sourceComponent: QuickSlider {
                 materialSymbol: "mic"
-                value: Audio.source?.audio?.volume ?? 0
+                value: Audio.inputValue
                 onMoved: {
                     if (Audio.source?.audio)
                         Audio.setInputVolume(value)

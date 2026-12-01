@@ -45,12 +45,13 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.bottomMargin: 6
         model: root.devices.map(node => Audio.friendlyDeviceName(node))
+        // pactl default names are authoritative; the PipeWire default node can
+        // be null after a device is recreated, which used to clear the choice.
         currentIndex: root.devices.findIndex(item => {
-            if (root.isSink) {
-                return item.id === Pipewire.defaultAudioSink?.id
-            } else {
-                return item.id === Pipewire.defaultAudioSource?.id
-            }
+            const name = String(item.name ?? "");
+            return root.isSink
+                ? name === AudioDevices.defaultSinkName
+                : name === AudioDevices.defaultSourceName;
         })
         onActivated: (index) => {
             const item = root.devices[index]

@@ -353,7 +353,7 @@ Item {
         Component {
             id: micM3
             UtilButton {
-                iconText: Pipewire.defaultAudioSource?.audio?.muted ? "mic_off" : "mic"
+                iconText: Audio.inputMuted ? "mic_off" : "mic"
                 onClicked: Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_SOURCE@", "toggle"])
             }
         }
@@ -364,7 +364,7 @@ Item {
                 MaterialSymbol {
                     horizontalAlignment: Qt.AlignHCenter
                     fill: 0
-                    text: Pipewire.defaultAudioSource?.audio?.muted ? "mic_off" : "mic"
+                    text: Audio.inputMuted ? "mic_off" : "mic"
                     iconSize: Appearance.font.pixelSize.large
                     color: root.contentColor
                 }

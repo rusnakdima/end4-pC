@@ -41,6 +41,27 @@ TestCase {
         verify(Audio.source !== null, "default input node is null");
     }
 
+    function test_device_state_comes_from_pactl_for_any_device() {
+        waitForPipewire();
+        if (Pipewire.nodes.values.length === 0) return;
+        for (let i = 0; i < 30 && !AudioDevices.ready; ++i) wait(100);
+        const sink = AudioDevices.sink(AudioDevices.defaultSinkName);
+        if (!sink) return;
+        verify(Math.abs(Audio.value - sink.volume / 100) < 0.02,
+            "shell output volume " + Audio.value + " != pactl " + (sink.volume / 100));
+        verify(Audio.outputMuted === sink.mute, "shell output mute does not match pactl");
+        const source = AudioDevices.source(AudioDevices.defaultSourceName);
+        if (source) {
+            verify(Math.abs(Audio.inputValue - source.volume / 100) < 0.02,
+                "shell input volume does not match pactl");
+            verify(Audio.inputMuted === source.mute, "shell input mute does not match pactl");
+        }
+        // The default device is resolved by pactl name, not a device-name
+        // pattern, so it works for ALSA/USB/HDMI/Bluetooth alike.
+        verify(Audio.deviceNodeByName(AudioDevices.defaultSinkName, true) !== null,
+            "default device has no matching PipeWire node");
+    }
+
     function test_device_write_path_reaches_the_server() {
         waitForPipewire();
         if (Pipewire.nodes.values.length === 0) return;
