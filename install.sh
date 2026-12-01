@@ -1105,24 +1105,36 @@ main() {
     [[ "$wallpaper_path" != /* ]] && { log_error "Wallpaper path not absolute: $wallpaper_path"; exit 1; }
     log_info "Wallpaper: $wallpaper_path"
 
+    original_was_video=0
+    background_source="$wallpaper_path"
     if is_video "$wallpaper_path"; then
-        log_info "Video wallpaper, using last static"
+        original_was_video=1
+        log_info "Video wallpaper; generating an animated WebP for SDDM"
         [ ! -f "$LAST_STATIC_MARKER" ] && { log_warn "No last-static marker"; exit 1; }
-        wallpaper_path=$(cat "$LAST_STATIC_MARKER") || true
-        [ ! -f "$wallpaper_path" ] && { log_warn "Last static missing: $wallpaper_path"; exit 1; }
-        log_info "Using last static: $wallpaper_path"
+        last_static="$(cat "$LAST_STATIC_MARKER")"
+        [ ! -f "$last_static" ] && { log_warn "Last static missing: $last_static"; exit 1; }
+        webp_dest="$SDDM_BACKGROUNDS/background.webp"
+        if command -v ffmpeg >/dev/null 2>&1 && ffmpeg -y -i "$wallpaper_path" -vf 'scale=1920:-1:flags=lanczos,fps=15' -loop 0 -t 8 -quality 80 "$webp_dest" >/dev/null 2>&1; then
+            background_source="$webp_dest"
+            log_info "Using animated WebP: $background_source"
+        else
+            background_source="$last_static"
+            log_info "WebP generation failed; using last static: $background_source"
+        fi
     fi
 
-    is_image "$wallpaper_path" || { log_error "Unsupported wallpaper type: $wallpaper_path"; exit 1; }
-    [ ! -f "$wallpaper_path" ] && { log_error "Wallpaper file not found: $wallpaper_path"; exit 1; }
+    is_image "$background_source" || { log_error "Unsupported wallpaper type: $background_source"; exit 1; }
+    [ ! -f "$background_source" ] && { log_error "Wallpaper file not found: $background_source"; exit 1; }
 
-    local ext="${wallpaper_path##*.}"; ext=$(echo "$ext" | tr '[:upper:]' '[:lower:]')
+    local ext="${background_source##*.}"; ext=$(echo "$ext" | tr '[:upper:]' '[:lower:]')
     local dest_path="$SDDM_BACKGROUNDS/background.${ext}"
     local conf_background="Backgrounds/background.${ext}"
 
     if [ "$(id -u)" = "0" ]; then
         mkdir -p -m 755 "$SDDM_BACKGROUNDS"
-        cp --preserve=mode,timestamps "$wallpaper_path" "$dest_path"
+        if [[ "$background_source" != "$dest_path" ]]; then
+            cp --preserve=mode,timestamps "$background_source" "$dest_path"
+        fi
         chmod 644 "$dest_path"
         sed -i \
             -e "s|^Background=\"Backgrounds/background\.[^\"]*\"|Background=\"$conf_background\"|" \
@@ -1130,15 +1142,19 @@ main() {
             "$SDDM_CONF"
     else
         sudo mkdir -p -m 755 "$SDDM_BACKGROUNDS"
-        sudo cp --preserve=mode,timestamps "$wallpaper_path" "$dest_path"
+        if [[ "$background_source" != "$dest_path" ]]; then
+            sudo cp --preserve=mode,timestamps "$background_source" "$dest_path"
+        fi
         sudo chmod 644 "$dest_path"
         sudo sed -i \
             -e "s|^Background=\"Backgrounds/background\.[^\"]*\"|Background=\"$conf_background\"|" \
             -e "s|^Background=\"Backgrounds/[^\"]*\"|Background=\"$conf_background\"|" \
             "$SDDM_CONF"
     fi
-    echo "$wallpaper_path" > "$LAST_STATIC_MARKER"
-    log_info "Synced: $wallpaper_path → $conf_background"
+    if [[ $original_was_video -eq 0 ]]; then
+        echo "$background_source" > "$LAST_STATIC_MARKER"
+    fi
+    log_info "Synced: $background_source → $conf_background"
 }
 
 main "$@"
