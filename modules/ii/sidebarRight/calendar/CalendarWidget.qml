@@ -2,6 +2,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import "calendar_layout.js" as CalendarLayout
+import "." as CalendarWidgets
 import QtQuick
 import QtQuick.Layouts
 
@@ -45,7 +46,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 5
-            CalendarHeaderButton {
+            CalendarWidgets.CalendarHeaderButton {
                 clip: true
                 buttonText: `${monthShift != 0 ? "• " : ""}${viewingDate.toLocaleDateString(Qt.locale(), "MMMM yyyy")}`
                 tooltipText: (monthShift === 0) ? "" : Translation.tr("Jump to current month")
@@ -57,7 +58,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: false
             }
-            CalendarHeaderButton {
+            CalendarWidgets.CalendarHeaderButton {
                 forceCircle: true
                 downAction: () => {
                     monthShift--;
@@ -69,7 +70,7 @@ Item {
                     color: Appearance.colors.colOnLayer1
                 }
             }
-            CalendarHeaderButton {
+            CalendarWidgets.CalendarHeaderButton {
                 forceCircle: true
                 downAction: () => {
                     monthShift++;
@@ -91,7 +92,7 @@ Item {
             spacing: 5
             Repeater {
                 model: CalendarLayout.weekDays
-                delegate: CalendarDayButton {
+                delegate: CalendarWidgets.CalendarDayButton {
                     day: Translation.tr(modelData.day)
                     isToday: modelData.today
                     bold: true
@@ -111,7 +112,7 @@ Item {
                 spacing: 5
                 Repeater {
                     model: Array(7).fill(modelData)
-                    delegate: CalendarDayButton {
+                    delegate: CalendarWidgets.CalendarDayButton {
                         day: calendarLayout[modelData][index].day
                         isToday: calendarLayout[modelData][index].today
                     }
