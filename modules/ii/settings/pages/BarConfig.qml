@@ -504,6 +504,11 @@ readonly property var notificationOptions: Config.options.notifications
                     checked: barOptions.workspaces.alwaysShowNumbers
                     onCheckedChanged: { barOptions.workspaces.alwaysShowNumbers = checked; }
                 }
+                ConfigSwitch {
+                    buttonIcon: "colors"; text: Translation.tr("Monochrome")
+                    checked: barOptions.workspaces.monochromeIcons
+                    onCheckedChanged: { barOptions.workspaces.monochromeIcons = checked; }
+                }
                 ConfigSelectionArray {
                     enabled: page.defaultWorkspacesDesign
                     opacity: page.defaultWorkspacesDesign ? 1 : 0.5

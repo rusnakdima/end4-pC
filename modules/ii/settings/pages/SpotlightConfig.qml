@@ -84,6 +84,28 @@ ContentPage {
                     checked: Config.options.cheatsheet.useFnSymbol
                     onCheckedChanged: Config.options.cheatsheet.useFnSymbol = checked
                 }
+                ConfigTextArea {
+                    Layout.fillWidth: true
+                    buttonIcon: "keyboard"
+                    fieldWidth: 100
+                    text: Translation.tr("Super key")
+                    value: Config.options.cheatsheet.superKey
+                    onValueChanged: Config.options.cheatsheet.superKey = value
+                }
+                ConfigSpinBox {
+                    icon: "text_fields"
+                    text: Translation.tr("Key font size")
+                    value: Config.options.cheatsheet.fontSize.key
+                    from: 0; to: 32
+                    onValueChanged: Config.options.cheatsheet.fontSize.key = value
+                }
+                ConfigSpinBox {
+                    icon: "format_size"
+                    text: Translation.tr("Comment font size")
+                    value: Config.options.cheatsheet.fontSize.comment
+                    from: 0; to: 32
+                    onValueChanged: Config.options.cheatsheet.fontSize.comment = value
+                }
             }
         }
 
@@ -254,6 +276,16 @@ ContentPage {
                             value: searchOptions.prefix.keybinds
                             onValueChanged: {
                                 searchOptions.prefix.keybinds = value;
+                            }
+                        }
+                        ConfigTextArea {
+                            Layout.fillWidth: true
+                            buttonIcon: "calculate"
+                            fieldWidth: 100
+                            text: Translation.tr("Math")
+                            value: searchOptions.prefix.math
+                            onValueChanged: {
+                                searchOptions.prefix.math = value;
                             }
                         }
                     }

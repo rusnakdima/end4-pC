@@ -462,6 +462,23 @@ def test_bar_layout_editor_restored():
         'widget chips must open their own settings'
 
 
+def test_restored_option_controls_are_owned_once():
+    """Options that had no GUI after the redesign get exactly one owner."""
+    # (owner page, human-readable key, exact binding strings accepted)
+    pairs = (
+        ('SpotlightConfig.qml', 'cheatsheet.superKey', ('Config.options.cheatsheet.superKey',)),
+        ('SpotlightConfig.qml', 'fontSize.' + 'key', ('Config.options.cheatsheet.fontSize.key',)),
+        ('SpotlightConfig.qml', 'fontSize.comment', ('Config.options.cheatsheet.fontSize.comment',)),
+        ('SpotlightConfig.qml', 'search.prefix.math', ('searchOptions.prefix.math', 'Config.options.search.prefix.math')),
+        ('ServicesConfig.qml', 'bar.weather.enableGPS', ('Config.options.bar.weather.enableGPS',)),
+        ('BarConfig.qml', 'bar.workspaces.monochromeIcons', ('barOptions.workspaces.monochromeIcons', 'Config.options.bar.workspaces.monochromeIcons')),
+    )
+    texts = {path.name: path.read_text() for path in PAGES.glob('*.qml')}
+    for page_file, key, bindings in pairs:
+        owners = [name for name, text in texts.items() if any(b in text for b in bindings)]
+        assert owners == [page_file], 'key %s owned by %s, expected %s' % (key, owners, page_file)
+
+
 def test_toggle_rows_use_specific_valid_icons():
     valid = {
         line.strip() for line in
@@ -862,6 +879,7 @@ ALL_TESTS = [
     test_dashboard_utility_cards_use_tools_keys,
     test_bar_layout_section_binds_real_config,
     test_bar_layout_editor_restored,
+    test_restored_option_controls_are_owned_once,
     test_toggle_rows_use_specific_valid_icons,
     test_new_settings_titles_have_translation_keys,
     test_ripple_button_paints_button_icon,
