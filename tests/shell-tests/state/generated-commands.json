@@ -2,256 +2,307 @@
  "bind": {
   "command": "qs -c $qsConfig ipc call search toggle || pkill fuzzel || fuzzel",
   "description": "Shell: Toggle search",
-  "category": ""
+  "category": "",
+  "repeatable": false
  },
  "bind-2": {
   "command": "qs -c $qsConfig ipc call search toggle || pkill fuzzel || fuzzel",
   "description": "SUPER + SUPER_R",
-  "category": ""
+  "category": "",
+  "repeatable": false
  },
  "bind-19": {
-  "command": "qs -c $qsConfig ipc call brightness increment || brightnessctl s 5%+",
+  "command": "qs -c $qsConfig ipc call brightness increment",
   "description": "XF86MonBrightnessUp",
-  "category": ""
+  "category": "",
+  "repeatable": true
  },
  "bind-20": {
-  "command": "qs -c $qsConfig ipc call brightness decrement || brightnessctl s 5%-",
+  "command": "qs -c $qsConfig ipc call brightness decrement",
   "description": "XF86MonBrightnessDown",
-  "category": ""
+  "category": "",
+  "repeatable": true
  },
  "bind-21": {
   "command": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%+ -l 1.5",
   "description": "XF86AudioRaiseVolume",
-  "category": ""
+  "category": "",
+  "repeatable": true
  },
  "bind-22": {
   "command": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-",
   "description": "XF86AudioLowerVolume",
-  "category": ""
+  "category": "",
+  "repeatable": true
  },
  "bind-27": {
   "command": "pavucontrol",
   "description": "Shell: Open mixer",
-  "category": ""
+  "category": "",
+  "repeatable": false
  },
  "utilities-2": {
   "command": "qs -c $qsConfig ipc call TEST_ALIVE || pidof slurp || hyprshot --freeze --clipboard-only --mode region --silent",
   "description": "Utilities: SUPER + SHIFT + S",
-  "category": "Utilities"
+  "category": "Utilities",
+  "repeatable": false
  },
  "utilities-4": {
   "command": "qs -c $qsConfig ipc call TEST_ALIVE || pidof slurp || $HOME/.config/hypr/hyprland/scripts/snip_to_search.sh",
   "description": "Utilities: SUPER + SHIFT + A",
-  "category": "Utilities"
+  "category": "Utilities",
+  "repeatable": false
  },
  "utilities-5": {
   "command": "qs -c $qsConfig ipc call region ocr",
   "description": "Utilities: OCR region >> clipboard",
-  "category": "Utilities"
+  "category": "Utilities",
+  "repeatable": false
  },
  "utilities-6": {
   "command": "hyprpicker -a",
   "description": "Utilities: Pick color #RRGGBB >> clipboard",
-  "category": "Utilities"
+  "category": "Utilities",
+  "repeatable": false
  },
  "utilities-7": {
   "command": "grim -o \"$(hyprctl activeworkspace -j | jq -r '.monitor')\" - | wl-copy",
   "description": "Utilities: Screenshot >> clipboard",
-  "category": "Utilities"
+  "category": "Utilities",
+  "repeatable": false
  },
  "utilities-8": {
   "command": "mkdir -p $(xdg-user-dir PICTURES)/Screenshots && grim -o \"$(hyprctl activeworkspace -j | jq -r '.monitor')\" $(xdg-user-dir PICTURES)/Screenshots/Screenshot_\"$(date '+%Y-%m-%d_%H.%M.%S')\".png",
   "description": "Utilities: Screenshot >> clipboard & file",
-  "category": "Utilities"
+  "category": "Utilities",
+  "repeatable": false
  },
  "utilities-9": {
   "command": "grim -o \"$(hyprctl activeworkspace -j | jq -r '.monitor')\" - | wl-copy",
   "description": "Utilities: CTRL + Print",
-  "category": "Utilities"
+  "category": "Utilities",
+  "repeatable": false
  },
  "utilities-10": {
   "command": "$HOME/.config/hypr/hyprland/scripts/ai/primary-buffer-query.sh",
   "description": "Utilities: Generate AI summary for selected text",
-  "category": "Utilities"
+  "category": "Utilities",
+  "repeatable": false
  },
  "media": {
   "command": "playerctl next || playerctl position `bc <<< \"100 * $(playerctl metadata mpris:length) / 1000000 / 100\"`",
   "description": "Media: Next track",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-2": {
   "command": "playerctl next || playerctl position `bc <<< \"100 * $(playerctl metadata mpris:length) / 1000000 / 100\"`",
   "description": "Media: XF86AudioNext",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-3": {
   "command": "playerctl previous",
   "description": "Media: XF86AudioPrev",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-4": {
   "command": "playerctl previous",
   "description": "Media: SUPER + SHIFT + ALT + mouse:275",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-5": {
   "command": "playerctl next || playerctl position `bc <<< \"100 * $(playerctl metadata mpris:length) / 1000000 / 100\"`",
   "description": "Media: SUPER + SHIFT + ALT + mouse:276",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-6": {
   "command": "playerctl previous",
   "description": "Media: Previous track",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-7": {
   "command": "playerctl play-pause",
   "description": "Media: Play/pause media",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-8": {
   "command": "playerctl play-pause",
   "description": "Media: XF86AudioPlay",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-9": {
   "command": "playerctl play-pause",
   "description": "Media: XF86AudioPause",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-10": {
   "command": "wpctl set-mute @DEFAULT_SINK@ toggle",
   "description": "Media: XF86AudioMute",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-11": {
   "command": "wpctl set-mute @DEFAULT_SINK@ toggle",
   "description": "Media: Toggle mute",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-12": {
   "command": "wpctl set-mute @DEFAULT_SOURCE@ toggle",
   "description": "Media: ALT + XF86AudioMute",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-13": {
   "command": "wpctl set-mute @DEFAULT_SOURCE@ toggle",
   "description": "Media: XF86AudioMicMute",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "media-14": {
   "command": "wpctl set-mute @DEFAULT_SOURCE@ toggle",
   "description": "Media: Toggle mic",
-  "category": "Media"
+  "category": "Media",
+  "repeatable": false
  },
  "window-16": {
   "command": "hyprctl kill",
   "description": "Window: Forcefully zap a window",
-  "category": "Window"
+  "category": "Window",
+  "repeatable": false
  },
  "virtual-machines-2": {
   "command": "bash -c 'RANDOM_IMAGE=$(find ~/Pictures -type f | shuf -n 1); ACTION=$(notify-send \"Test notification with body image\" \"This notification should contain your user account <b>image</b> and <a href=\\\"https://discord.com/app\\\">Discord</a> <b>icon</b>. Oh and here is a random image in your Pictures folder: <img src=\\\"$RANDOM_IMAGE\\\" alt=\\\"Testing image\\\"/>\" -a \"Hyprland\" -p -h \"string:image-path:/var/lib/AccountsService/icons/$USER\" -t 6000 -i \"discord\" -A \"openImage=Profile image\" -A \"action2=Open the random image\" -A \"action3=Useless button\"); [[ $ACTION == *openImage ]] && xdg-open \"/var/lib/AccountsService/icons/$USER\"; [[ $ACTION == *action2 ]] && xdg-open \"$RANDOM_IMAGE\"'",
   "description": "Virtual machines: SUPER + ALT + F11",
-  "category": "Virtual machines"
+  "category": "Virtual machines",
+  "repeatable": false
  },
  "virtual-machines-3": {
   "command": "bash -c 'RANDOM_IMAGE=$(find ~/Pictures -type f | shuf -n 1); ACTION=$(notify-send \"Test notification\" \"This notification should contain a random image in your <b>Pictures</b> folder and <a href=\\\"https://discord.com/app\\\">Discord</a> <b>icon</b>.\n<i>Flick right to dismiss!</i>\" -a \"Discord (fake)\" -p -h \"string:image-path:$RANDOM_IMAGE\" -t 6000 -i \"discord\" -A \"openImage=Profile image\" -A \"action2=Useless button\"); [[ $ACTION == *openImage ]] && xdg-open \"/var/lib/AccountsService/icons/$USER\"'",
   "description": "Virtual machines: SUPER + ALT + F12",
-  "category": "Virtual machines"
+  "category": "Virtual machines",
+  "repeatable": false
  },
  "virtual-machines-4": {
   "command": "notify-send 'Urgent notification' 'Ah hell no' -u critical -a 'Hyprland keybind'",
   "description": "Virtual machines: SUPER + ALT + Equal",
-  "category": "Virtual machines"
+  "category": "Virtual machines",
+  "repeatable": false
  },
  "session": {
   "command": "qs -c end4-pC ipc call lock activate",
   "description": "Session: Lock",
-  "category": "Session"
+  "category": "Session",
+  "repeatable": false
  },
  "session-2": {
   "command": "systemctl suspend || loginctl suspend",
   "description": "Session: Sleep",
-  "category": "Session"
+  "category": "Session",
+  "repeatable": false
  },
  "session-3": {
   "command": "systemctl poweroff || loginctl poweroff",
   "description": "Session: Shut down",
-  "category": "Session"
+  "category": "Session",
+  "repeatable": false
  },
  "apps": {
   "command": "kitty",
   "description": "App: Terminal",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-2": {
   "command": "kitty",
   "description": "Apps: SUPER + T",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-3": {
   "command": "kitty",
   "description": "Apps: CTRL + ALT + T",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-4": {
   "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'dolphin' 'nautilus' 'nemo' 'thunar' 'kitty -1 fish -c yazi'",
   "description": "App: File manager",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-5": {
   "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'google-chrome-stable' 'zen-browser' 'firefox' 'brave' 'chromium' 'microsoft-edge-stable' 'opera' 'librewolf'",
   "description": "App: Browser",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-6": {
   "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'windsurf' 'antigravity' 'code' 'codium' 'cursor' 'zed' 'zedit' 'zeditor' 'kate' 'gnome-text-editor' 'emacs' 'command -v nvim && kitty -1 nvim' 'command -v micro && kitty -1 micro'",
   "description": "App: Code editor",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-7": {
   "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'wps' 'onlyoffice-desktopeditors' 'libreoffice'",
   "description": "App: Office software",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-8": {
   "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'kate' 'gnome-text-editor' 'emacs'",
   "description": "App: Text editor",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-9": {
   "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'pavucontrol-qt' 'pavucontrol'",
   "description": "App: Volume mixer",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-10": {
   "command": "qs ipc -p ~/.config/quickshell/end4-pC call settings toggle",
   "description": "App: Settings app",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "apps-11": {
   "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'gnome-system-monitor' 'plasma-systemmonitor --page-name Processes' 'command -v btop && kitty -1 fish -c btop'",
   "description": "App: Task manager",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  },
  "bind-28": {
   "command": "xdg-open ~/.config/hypr/custom/keybinds.lua",
   "description": "Edit user keybinds",
-  "category": ""
+  "category": "",
+  "repeatable": false
  },
  "bind-31": {
   "command": "waydroid show-full-ui",
   "description": "App: Show full Waydroid UI",
-  "category": ""
+  "category": "",
+  "repeatable": false
  },
  "bind-32": {
   "command": "$HOME/.config/quickshell/$qsConfig/scripts/waydroid-desktop-gen.sh",
   "description": "App: Regenerate Android desktop entries",
-  "category": ""
+  "category": "",
+  "repeatable": false
  },
  "apps-13": {
   "command": "youtube-music",
   "description": "YTM",
-  "category": "Apps"
+  "category": "Apps",
+  "repeatable": false
  }
 }
