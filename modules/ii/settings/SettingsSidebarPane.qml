@@ -86,6 +86,21 @@ Rectangle {
         else root.expandSection(sectionId);
     }
 
+    // All top-level page rows of a section, in sidebar order. Rendering these
+    // inside the section (rather than in a second flat Repeater) keeps each
+    // heading directly above its own pages.
+    function pagesInSection(sectionId) {
+        const section = root.navSections.find(s => s.id === sectionId);
+        if (!section) return [];
+        const pages = [];
+        for (const group of section.groups) {
+            for (const page of SettingsPages.pagesInGroup(group)) {
+                if (!page.parentId) pages.push(page);
+            }
+        }
+        return pages;
+    }
+
     function sectionHasVisibleRows(sectionId) {
         const section = root.navSections.find(s => s.id === sectionId);
         if (!section) return false;
@@ -328,38 +343,56 @@ Rectangle {
                 width: paneFlickable.width
                 spacing: 6
 
+                // Section headings are rendered outside the group delegates on
+                // purpose. A heading that lives inside a group Column disappears
+                // together with that Column when the section is collapsed, so
+                // there is no longer anything left to click to expand it again.
                 Repeater {
-                    model: SettingsPages.groups
+                    model: root.navSections
                     delegate: Column {
                         width: paneColumn.width
                         spacing: 4
-                        visible: root.searchQuery || root.isSectionExpanded(root.sectionForGroup(groupId))
+                        visible: !root.searchQuery || root.sectionHasVisibleRows(modelData.id)
 
-                        readonly property string groupId: modelData
+                        readonly property string sectionId: modelData.id
 
-                        StyledText {
-                            objectName: "settingsNavHeader-" + groupId
-                            width: parent.width
-                            visible: root.isFirstGroupInSection(groupId)
-                                && (!root.searchQuery || root.sectionHasVisibleRows(root.sectionForGroup(groupId)))
-                            text: Translation.tr(root.sectionTitle(root.sectionForGroup(groupId)))
-                            color: Appearance.colors.colOnSurfaceVariant
-                            font.pixelSize: Appearance.font.pixelSize.small
-                            topPadding: 6
+                        Item {
+                            width: paneColumn.width
+                            height: headerRow.implicitHeight
 
-                            Component.onCompleted: {
-                                if (root.isFirstGroupInSection(groupId)) root.groupHeaderItems.push(this);
+                            RowLayout {
+                                id: headerRow
+                                anchors.fill: parent
+                                spacing: 6
+
+                                StyledText {
+                                    objectName: "settingsNavHeader-" + sectionId
+                                    Layout.fillWidth: true
+                                    text: Translation.tr(root.sectionTitle(sectionId))
+                                    color: Appearance.colors.colOnSurfaceVariant
+                                    font.pixelSize: Appearance.font.pixelSize.small
+                                    topPadding: 6
+
+                                    Component.onCompleted: root.groupHeaderItems.push(this)
+                                }
+
+                                MaterialSymbol {
+                                    iconSize: 16
+                                    text: root.isSectionExpanded(sectionId) ? "expand_less" : "expand_more"
+                                    color: Appearance.colors.colOnSurfaceVariant
+                                }
+
                             }
 
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: root.toggleSection(root.sectionForGroup(groupId))
+                                onClicked: root.toggleSection(sectionId)
                             }
                         }
 
                         Repeater {
                             id: pageRepeater
-                            model: SettingsPages.pagesInGroup(modelData).filter(page => !page.parentId)
+                            model: root.pagesInSection(sectionId)
 
                             Column {
                                 width: paneColumn.width

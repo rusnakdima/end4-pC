@@ -61,6 +61,110 @@ TestCase {
         verify(sidebar.pageVisible("wifi"), "expanding network must reveal its children again");
     }
 
+    function test_section_headings_sit_above_their_own_rows() {
+        const sidebar = testCase.content.sidebarItem;
+        // Positioner columns report zero geometry in this shell, so verify the
+        // delegate order rather than pixel positions.
+        const names = [];
+        const walk = item => {
+            for (const child of (item.children ?? [])) {
+                const name = child.objectName ?? "";
+                if (name.indexOf("settingsNav") === 0) names.push(name);
+                walk(child);
+            }
+        };
+        walk(sidebar);
+        verify(names.length > 0, "the sidebar must expose nav rows");
+
+        for (let i = 0; i < sidebar.navSections.length; i++) {
+            const section = sidebar.navSections[i];
+            const headerIndex = names.indexOf("settingsNavHeader-" + section.id);
+            verify(headerIndex !== -1, "missing heading for section " + section.id);
+            const rowIndexes = sidebar.pagesInSection(section.id).map(
+                page => names.indexOf("settingsNavRow-" + page.id));
+            for (const rowIndex of rowIndexes)
+                verify(rowIndex > headerIndex, "rows must follow their own heading: " + section.id);
+            const next = sidebar.navSections[i + 1];
+            if (next !== undefined && rowIndexes.length > 0) {
+                const nextHeader = names.indexOf("settingsNavHeader-" + next.id);
+                verify(Math.max(...rowIndexes) < nextHeader,
+                    "section " + section.id + " must end before " + next.id + " begins");
+            }
+        }
+    }
+
+    function test_section_heading_survives_collapse_and_can_reexpand() {
+        const sidebar = testCase.content.sidebarItem;
+        const sectionId = "connectivity";
+        const effectivelyVisible = item => {
+            while (item !== null) {
+                if (!item.visible) return false;
+                item = item.parent;
+            }
+            return true;
+        };
+
+        verify(sidebar.isSectionExpanded(sectionId), "sections start expanded");
+        const header = sidebar.groupHeaderItems.find(item => item.objectName === "settingsNavHeader-" + sectionId);
+        verify(header !== undefined, "the section heading must be exposed for tests");
+        verify(effectivelyVisible(header), "the section heading starts visible");
+        verify(sidebar.pageVisible("network"), "the section rows start visible");
+
+        sidebar.collapseSection(sectionId);
+        verify(!sidebar.pageVisible("network"), "collapsing the section must hide its rows");
+        verify(effectivelyVisible(header),
+            "the heading must stay visible after collapse so it can be clicked again");
+
+        sidebar.expandSection(sectionId);
+        verify(sidebar.pageVisible("network"), "re-expanding the section must restore its rows");
+    }
+
+    function test_control_center_toggle_writes_the_active_quick_panel_list() {
+        const component = Qt.createComponent("modules/ii/settings/pages/ControlCenterConfig.qml");
+        compare(component.status, Component.Ready, component.errorString());
+        const page = component.createObject(null, { width: 800, height: 600 });
+        verify(page !== null, "Control Center page must load");
+
+        const savedFamily = Config.options.panelFamily;
+        const savedStyle = Config.options.sidebar.quickToggles.style;
+        const savedAndroid = Config.options.sidebar.quickToggles.android.toggles;
+        const savedClassic = Config.options.sidebar.quickToggles.classic
+            ? Config.options.sidebar.quickToggles.classic.toggles : [];
+        const savedWaffle = Config.options.waffles.actionCenter.toggles;
+        const hasType = (list, id) => (list ?? []).some(t => t === id || (t && t.type === id));
+
+        try {
+            Config.options.panelFamily = "ii";
+            Config.options.sidebar.quickToggles.style = "android";
+            let before = hasType(Config.options.sidebar.quickToggles.android.toggles, "screenSnip");
+            page.toggleActionToggle("screenSnip");
+            compare(hasType(Config.options.sidebar.quickToggles.android.toggles, "screenSnip"), !before,
+                "ii/android: a toggle must change the tile list the right panel reads");
+
+            Config.options.sidebar.quickToggles.style = "classic";
+            const classicList = () => Config.options.sidebar.quickToggles.classic
+                ? Config.options.sidebar.quickToggles.classic.toggles : [];
+            before = hasType(classicList(), "screenSnip");
+            page.toggleActionToggle("screenSnip");
+            compare(hasType(classicList(), "screenSnip"), !before,
+                "ii/classic: a toggle must change the classic toggle list");
+
+            Config.options.panelFamily = "waffle";
+            before = hasType(Config.options.waffles.actionCenter.toggles, "screenSnip");
+            page.toggleActionToggle("screenSnip");
+            compare(hasType(Config.options.waffles.actionCenter.toggles, "screenSnip"), !before,
+                "waffle: a toggle must change the action center list");
+        } finally {
+            Config.options.panelFamily = savedFamily;
+            Config.options.sidebar.quickToggles.style = savedStyle;
+            Config.options.sidebar.quickToggles.android.toggles = savedAndroid;
+            if (Config.options.sidebar.quickToggles.classic)
+                Config.options.sidebar.quickToggles.classic.toggles = savedClassic;
+            Config.options.waffles.actionCenter.toggles = savedWaffle;
+            page.destroy();
+        }
+    }
+
     function test_search_filters_nav_items_and_accepts_the_first_result() {
         const sidebar = testCase.content.sidebarItem;
         verify(typeof sidebar.visiblePageIds === "function", "the sidebar must expose search results");

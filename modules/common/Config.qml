@@ -1115,6 +1115,9 @@ Singleton {
                             { "size": 1, "type": "waydroid" }
                         ]
                     }
+                    property JsonObject classic: JsonObject {
+                        property list<string> toggles: ["network", "bluetooth", "hotspot", "nightLight", "liveWallpaper", "gameMode", "idleInhibitor", "easyEffects", "cloudflareWarp"]
+                    }
                 }
 
                 property JsonObject quickSliders: JsonObject {
