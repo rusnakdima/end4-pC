@@ -165,7 +165,7 @@
   "category": "Virtual machines"
  },
  "session": {
-  "command": "loginctl lock-session",
+  "command": "qs -c end4-pC ipc call lock activate",
   "description": "Session: Lock",
   "category": "Session"
  },

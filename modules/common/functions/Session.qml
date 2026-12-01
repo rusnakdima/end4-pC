@@ -17,11 +17,7 @@ Singleton {
     }
 
     function lock() {
-        if (WM.compositor === "niri") {
-            Quickshell.execDetached(["qs", "-c", "end4-pC", "ipc", "call", "lock", "activate"]);
-        } else {
-            Quickshell.execDetached(["loginctl", "lock-session"]);
-        }
+        Quickshell.execDetached(["qs", "-c", "end4-pC", "ipc", "call", "lock", "activate"]);
     }
 
     function suspend() {

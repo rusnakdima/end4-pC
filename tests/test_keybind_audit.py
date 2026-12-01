@@ -163,5 +163,19 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(result['lock']['category'], 'unsafe-to-test')
 
 
+    def test_real_lock_bind_uses_theme_lock_ipc(self):
+        catalog = json.loads((ROOT / 'defaults/hyprland/keybinds.json').read_text())
+        bind = next(b for b in catalog['binds'] if b['id'] == 'session')
+        command = (bind.get('dispatch') or {}).get('command', '')
+        self.assertIn('ipc call lock activate', command, command)
+        self.assertNotIn('loginctl lock-session', command, command)
+
+    def test_session_menu_lock_uses_theme_lock(self):
+        source = (ROOT / 'modules/common/functions/Session.qml').read_text()
+        function = source.split('function lock()', 1)[1].split('function suspend()', 1)[0]
+        self.assertIn('"ipc", "call", "lock", "activate"', function, function)
+        self.assertNotIn('loginctl lock-session', function, function)
+
+
 if __name__ == '__main__':
     unittest.main()

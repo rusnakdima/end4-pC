@@ -3570,7 +3570,7 @@
    "options": {},
    "dispatch": {
     "kind": "command",
-    "command": "loginctl lock-session"
+    "command": "qs -c end4-pC ipc call lock activate"
    },
    "code": "hl.bind(\"SUPER + L\", hl.dsp.global(\"quickshell:runCommand:session\"), { description = \"Session: Lock\" })"
   },
