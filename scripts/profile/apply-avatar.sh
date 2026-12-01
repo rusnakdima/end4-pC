@@ -28,7 +28,11 @@ install -Dm644 "$tmp" "$home/.face.icon"
 install -Dm644 "$image" "$home/.face"
 
 if [[ -d "$accounts_dir" ]]; then
-    install -Dm644 "$tmp" "$accounts_dir/$username"
+    if [[ -d "$accounts_dir/$username" ]]; then
+        install -m 644 "$tmp" "$accounts_dir/$username/$username.face.icon"
+    else
+        install -Dm644 "$tmp" "$accounts_dir/$username"
+    fi
 fi
 
 echo "apply-avatar: updated avatar for $username"

@@ -20,7 +20,7 @@ grep -q 'qsTr("Other user")' "$BUTTON" || fail 'no "Other user" option in the dr
 grep -q 'model: userModel.count + 1' "$BUTTON" || fail 'dropdown does not append a row past userModel'
 grep -q '257' "$BUTTON" || fail 'dropdown does not read name role 257'
 grep -q '260' "$BUTTON" || fail 'dropdown does not read icon role 260'
-grep -q 'ava-violet-2x.png' "$BUTTON" || fail 'device avatar patch lost'
+grep -q 'return iconAt(i)' "$BUTTON" || fail 'greeter still hardcodes a user avatar instead of using the user model icon'
 
 # 2. Input.qml still uses the dropdown under the existing id; the free-text
 #    replacement is gone.

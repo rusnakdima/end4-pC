@@ -106,11 +106,19 @@ ContentPage {
         target: Config.options.profile
         function onAvatarPictureChanged() {
             const path = Config.options.profile.avatarPicture;
-            if (path !== "")
+            if (path !== "") {
+                // Always update the user's face files (no root needed).
+                Quickshell.execDetached([
+                    FileUtils.trimFileProtocol(Directories.scriptPath) + "/profile/apply-avatar-user.sh",
+                    path
+                ]);
+                // Best effort: system SDDM/AccountsService faces need the
+                // sudo helper installed by install.sh.
                 Quickshell.execDetached([
                     "sudo", "-n", "/usr/local/bin/end4pc-apply-avatar",
                     path, SystemInfo.username
                 ]);
+            }
         }
     }
 

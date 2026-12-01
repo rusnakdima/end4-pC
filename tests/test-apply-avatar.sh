@@ -21,4 +21,14 @@ for path in "$tmp/faces/tester.face.icon" "$tmp/home/.face.icon" "$tmp/home/.fac
     [[ -f "$path" ]] || fail "missing avatar output: $path"
 done
 
+# Some systems already have a directory at icons/<user>; write inside it
+# instead of dropping a randomly named temp file into the directory.
+mkdir -p "$tmp/nested_accounts/tester"
+END4PC_AVATAR_HOME="$tmp/home" \
+END4PC_AVATAR_FACES_DIR="$tmp/faces" \
+END4PC_AVATAR_ACCOUNTS_DIR="$tmp/nested_accounts" \
+END4PC_AVATAR_USER="tester" \
+"$SCRIPT" "$image" "tester" >/dev/null
+[[ -f "$tmp/nested_accounts/tester/tester.face.icon" ]] || fail 'missing avatar in directory-shaped AccountsService path'
+
 echo 'PASS: avatar apply writes SDDM, user and AccountsService faces'

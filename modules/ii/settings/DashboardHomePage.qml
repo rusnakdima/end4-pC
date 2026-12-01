@@ -79,11 +79,16 @@ Item {
         target: Config.options.profile
         function onAvatarPictureChanged() {
             const path = Config.options.profile.avatarPicture;
-            if (path !== "")
+            if (path !== "") {
+                Quickshell.execDetached([
+                    FileUtils.trimFileProtocol(Directories.scriptPath) + "/profile/apply-avatar-user.sh",
+                    path
+                ]);
                 Quickshell.execDetached([
                     "sudo", "-n", "/usr/local/bin/end4pc-apply-avatar",
                     path, SystemInfo.username
                 ]);
+            }
         }
     }
 
