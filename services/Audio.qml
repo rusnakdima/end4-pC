@@ -1,6 +1,7 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
 import qs.modules.common
+import qs.services
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -13,9 +14,20 @@ Singleton {
     id: root
 
     // Misc props
-    property bool ready: Pipewire.defaultAudioSink?.ready ?? false
-    property PwNode sink: Pipewire.defaultAudioSink
-    property PwNode source: Pipewire.defaultAudioSource
+    property bool ready: root.sink?.ready ?? false
+    // Pipewire.defaultAudioSink/defaultAudioSource can stay null after a
+    // Bluetooth node is recreated under the same name (Quickshell #1301), and
+    // may be briefly null during any default change. AudioDevices already
+    // knows the configured defaults by pactl name, so fall back to that node.
+    function nodeByName(name, isSink) {
+        if (!name) return null;
+        for (const node of Pipewire.nodes.values) {
+            if (node && node.name === name && node.isSink === isSink && !node.isStream) return node;
+        }
+        return null;
+    }
+    property PwNode sink: Pipewire.defaultAudioSink ?? root.nodeByName(AudioDevices.defaultSinkName, true)
+    property PwNode source: Pipewire.defaultAudioSource ?? root.nodeByName(AudioDevices.defaultSourceName, false)
     readonly property real hardMaxValue: 2.00 // People keep joking about setting volume to 5172% so...
     property string audioTheme: Config.options.sounds.theme
     property real value: sink?.audio?.volume ?? 0
@@ -292,8 +304,37 @@ Singleton {
     }
 
     // Internals
-    PwObjectTracker {
-        objects: [sink, source]
+    // A JS array assigned to `objects` is evaluated once. When the default
+    // nodes arrive after startup (or change later) they stay unbound, so
+    // PwNodeAudio reports volume 0 and every write is a no-op. Re-assign the
+    // tracker list whenever a default changes and on a slow tick, which also
+    // catches a node recreated with the same name while the default is stuck.
+    PwObjectTracker { id: defaultNodeTracker }
+
+    property var trackedNodes: []
+    function bindDefaultNodes(): void {
+        const next = [root.sink, root.source];
+        const prev = root.trackedNodes;
+        if (prev.length === next.length && prev[0] === next[0] && prev[1] === next[1]) return;
+        root.trackedNodes = next;
+        defaultNodeTracker.objects = next;
+    }
+
+    Connections {
+        target: Pipewire
+        function onDefaultAudioSinkChanged(): void { root.bindDefaultNodes() }
+        function onDefaultAudioSourceChanged(): void { root.bindDefaultNodes() }
+    }
+    Connections {
+        target: AudioDevices
+        function onDefaultSinkNameChanged(): void { root.bindDefaultNodes() }
+        function onDefaultSourceNameChanged(): void { root.bindDefaultNodes() }
+    }
+    Timer {
+        interval: 1000
+        repeat: true
+        running: true
+        onTriggered: root.bindDefaultNodes()
     }
 
     Connections { // Protection against sudden volume changes
@@ -354,5 +395,8 @@ Singleton {
     // Touch the pactl device layer during shell startup (this singleton is
     // loaded by the bar/mixer early) so the first time the Devices panel
     // opens its data is already parsed — no open-time pactl stall.
-    Component.onCompleted: AudioDevices.ready
+    Component.onCompleted: {
+        AudioDevices.ready
+        root.bindDefaultNodes()
+    }
 }
