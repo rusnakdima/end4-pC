@@ -59,6 +59,30 @@ TestCase {
             "a paired device must hide the paired empty state");
     }
 
+    function collectItems(rootItem, predicate, out) {
+        const found = out ?? [];
+        if (!rootItem) return found;
+        for (const child of (rootItem.children ?? [])) {
+            if (predicate(child)) found.push(child);
+            collectItems(child, predicate, found);
+        }
+        return found;
+    }
+
+    function test_paired_device_icon_uses_a_material_symbol_name() {
+        testCase.page.connectedDevices = [];
+        testCase.page.pairedDevices = [{
+            address: "AA:BB", name: "Headset", icon: "audio-headset",
+            paired: true, connected: false, battery: 0, batteryAvailable: false
+        }];
+        const icons = collectItems(testCase.page.pairedSectionItem,
+            item => item.iconSize !== undefined && item.text !== undefined);
+        const names = icons.map(icon => icon.text);
+        verify(names.indexOf("headphones") >= 0,
+            "a BlueZ audio-headset icon must render as the Material headphones symbol, got "
+            + JSON.stringify(names));
+    }
+
     function test_action_errors_are_surfaced() {
         verify(typeof BluetoothStatus.lastActionError === "string",
             "the Bluetooth service must expose action errors");

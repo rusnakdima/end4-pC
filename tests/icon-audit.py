@@ -112,7 +112,7 @@ def add(found, line, start, path, lineno, context):
 found = []
 for dirpath, dirnames, filenames in os.walk(ROOT):
     rel_dir = os.path.relpath(dirpath, ROOT)
-    if any(part in rel_dir.split(os.sep) for part in (".git",)):
+    if any(part in rel_dir.split(os.sep) for part in (".git", ".worktrees")):
         continue
     if rel_dir.startswith("tests"):
         continue

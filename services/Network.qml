@@ -77,8 +77,40 @@ Singleton {
     }
 
     function rescanWifi(): void {
+        if (rescanProcess.running) return;
         wifiScanning = true;
         rescanProcess.running = true;
+    }
+
+    // Parse the nmcli scan into one entry per BSSID. Different access points
+    // can advertise the same SSID; the settings list must show all of them.
+    function parseWifiScan(text: string): var {
+        const PLACEHOLDER = "STRINGWHICHHOPEFULLYWONTBEUSED";
+        const rep = new RegExp("\\\\:", "g");
+        const rep2 = new RegExp(PLACEHOLDER, "g");
+
+        const allNetworks = String(text ?? "").trim().split("\n").map(n => {
+            const net = n.replace(rep, PLACEHOLDER).split(":");
+            return {
+                active: net[0] === "yes",
+                strength: parseInt(net[1]),
+                frequency: parseInt(net[2]),
+                ssid: net[3],
+                bssid: net[4]?.replace(rep2, ":") ?? "",
+                security: net[5] || ""
+            };
+        }).filter(n => n.ssid && n.ssid.length > 0);
+
+        const byBssid = new Map();
+        for (const network of allNetworks) {
+            const existing = byBssid.get(network.bssid);
+            if (!existing
+                || (network.active && !existing.active)
+                || (!network.active && !existing.active && network.strength > existing.strength)) {
+                byBssid.set(network.bssid, network);
+            }
+        }
+        return Array.from(byBssid.values());
     }
 
     function connectToWifiNetwork(accessPoint: WifiAccessPoint): void {
@@ -174,11 +206,19 @@ Singleton {
     Process {
         id: rescanProcess
         command: ["nmcli", "dev", "wifi", "list", "--rescan", "yes"]
+        environment: ({
+            LANG: "C",
+            LC_ALL: "C"
+        })
         stdout: SplitParser {
-            onRead: {
-                wifiScanning = false;
-                getNetworks.running = true;
-            }
+            onRead: wifiScanning = false
+        }
+        onExited: (exitCode, exitStatus) => {
+            wifiScanning = false;
+            // A scan can finish with no stdout; always refresh the AP list
+            // so the Scanning switch resets instead of staying stuck on.
+            getNetworks.running = false;
+            getNetworks.running = true;
         }
     }
 
@@ -358,43 +398,7 @@ Singleton {
         })
         stdout: StdioCollector {
             onStreamFinished: {
-                const PLACEHOLDER = "STRINGWHICHHOPEFULLYWONTBEUSED";
-                const rep = new RegExp("\\\\:", "g");
-                const rep2 = new RegExp(PLACEHOLDER, "g");
-
-                const allNetworks = text.trim().split("\n").map(n => {
-                    const net = n.replace(rep, PLACEHOLDER).split(":");
-                    return {
-                        active: net[0] === "yes",
-                        strength: parseInt(net[1]),
-                        frequency: parseInt(net[2]),
-                        ssid: net[3],
-                        bssid: net[4]?.replace(rep2, ":") ?? "",
-                        security: net[5] || ""
-                    };
-                }).filter(n => n.ssid && n.ssid.length > 0);
-
-                // Group networks by SSID and prioritize connected ones
-                const networkMap = new Map();
-                for (const network of allNetworks) {
-                    const existing = networkMap.get(network.ssid);
-                    if (!existing) {
-                        networkMap.set(network.ssid, network);
-                    } else {
-                        // Prioritize active/connected networks
-                        if (network.active && !existing.active) {
-                            networkMap.set(network.ssid, network);
-                        } else if (!network.active && !existing.active) {
-                            // If both are inactive, keep the one with better signal
-                            if (network.strength > existing.strength) {
-                                networkMap.set(network.ssid, network);
-                            }
-                        }
-                        // If existing is active and new is not, keep existing
-                    }
-                }
-
-                const wifiNetworks = Array.from(networkMap.values());
+                const wifiNetworks = root.parseWifiScan(text);
 
                 const rNetworks = root.wifiNetworks;
 

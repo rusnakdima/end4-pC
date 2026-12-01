@@ -16,6 +16,10 @@ DialogListItem {
     active: (wifiNetwork?.askingPassword || wifiNetwork?.active) ?? false
     onClicked: expanded = !expanded
 
+    // Keep the row in sync with its expanded controls; DialogListItem's
+    // implicitHeight binding can stay stale when a hidden child appears.
+    height: contentItem.implicitHeight + verticalPadding * 2
+
     contentItem: ColumnLayout {
         anchors {
             fill: parent
@@ -25,8 +29,16 @@ DialogListItem {
             rightMargin: root.horizontalPadding
         }
         spacing: 0
+        // An anchored ColumnLayout does not refresh its implicitHeight when a
+        // child becomes visible, so the dialog row would clip expanded
+        // controls. Sum the visible children explicitly instead.
+        implicitHeight: nameRow.implicitHeight
+            + (actionRow.visible ? actionRow.implicitHeight + actionRow.Layout.topMargin : 0)
+            + (passwordPrompt.visible ? passwordPrompt.implicitHeight : 0)
+            + (publicWifiPortal.visible ? publicWifiPortal.implicitHeight : 0)
 
         RowLayout {
+            id: nameRow
             // Name
             spacing: 10
             MaterialSymbol {
@@ -60,6 +72,7 @@ DialogListItem {
         }
 
         RowLayout {
+            id: actionRow
             visible: root.expanded
             Layout.topMargin: 8
             Item {

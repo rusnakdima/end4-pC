@@ -33,6 +33,7 @@ import QtQuick
 import QtTest
 import Quickshell
 import "modules/ii/bar"
+import "modules/ii/sidebarRight"
 
 ShellRoot {
     id: root

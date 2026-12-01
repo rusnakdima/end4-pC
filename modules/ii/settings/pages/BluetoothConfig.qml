@@ -142,7 +142,7 @@ ContentPage {
 
                         MaterialSymbol {
                             iconSize: 20
-                            text: (modelData.icon ?? "") !== "" ? modelData.icon : "bluetooth"
+                            text: Icons.getBluetoothDeviceMaterialSymbol(modelData.icon ?? "")
                             color: Appearance.colors.colOnSurface
                         }
                         ColumnLayout {
@@ -223,7 +223,7 @@ ContentPage {
                         spacing: 8
                         MaterialSymbol {
                             iconSize: 20
-                            text: (modelData.icon ?? "") !== "" ? modelData.icon : "bluetooth"
+                            text: Icons.getBluetoothDeviceMaterialSymbol(modelData.icon ?? "")
                             color: Appearance.colors.colOnSurface
                         }
                         StyledText {

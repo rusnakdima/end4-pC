@@ -2,9 +2,11 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import qs.services
+import qs.services.network
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
+import qs.modules.ii.sidebarRight.wifiNetworks
 
 ContentPage {
     id: page
@@ -18,10 +20,6 @@ ContentPage {
     readonly property var savedSectionItem: savedSection
     readonly property var enabledSwitchItem: enabledSwitch
     readonly property var emptyStateItem: emptyState
-
-    // The right-pane item already owns the password prompt and the failure
-    // state; the settings rows reuse it rather than duplicating that logic.
-    readonly property url availableRowSource: Qt.resolvedUrl("../../sidebarRight/wifiNetworks/WifiNetworkItem.qml")
 
     // Thin wrappers keep the page testable without touching NetworkManager and
     // give every row the same write path the right-pane dialog uses.
@@ -65,8 +63,12 @@ ContentPage {
                     text: Translation.tr("Scanning")
                     checked: Network.wifiScanning
                     enabled: Network.wifiEnabled
-                    onCheckedChanged: {
-                        if (checked && !Network.wifiScanning) Network.rescanWifi();
+                    // ConfigSwitch is checkable: a click breaks the imperative
+                    // `checked` binding. Restore it before starting a scan so
+                    // the switch follows the service and can be clicked again.
+                    onUserToggled: value => {
+                        checked = Qt.binding(() => Network.wifiScanning)
+                        if (value && !Network.wifiScanning) Network.rescanWifi()
                     }
                 }
             }
@@ -102,11 +104,13 @@ ContentPage {
 
                 Repeater {
                     model: Network.friendlyWifiNetworks
-                    delegate: Loader {
+                    // WifiNetworkItem declares wifiNetwork as required, so the
+                    // delegate must supply it at creation. A Loader cannot and
+                    // silently fails with status Error, leaving an empty row.
+                    delegate: WifiNetworkItem {
+                        required property WifiAccessPoint modelData
+                        wifiNetwork: modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 48
-                        source: page.availableRowSource
-                        onLoaded: item.wifiNetwork = modelData
                     }
                 }
             }
