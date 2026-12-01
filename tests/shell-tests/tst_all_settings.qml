@@ -38,6 +38,10 @@ TestCase {
         for (const section of ConfigOptionCatalog.sections) {
             verify(testCase.hasSection(page, section.title), "missing section: " + section.title);
         }
+        verify(typeof page.resetAdvanced === "function", "page must expose resetAdvanced()");
+        for (const path of ConfigOptionCatalog.paths) {
+            verify(path in ConfigOptionCatalog.defaults, "missing default for " + path);
+        }
         page.destroy();
     }
 }

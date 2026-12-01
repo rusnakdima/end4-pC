@@ -13,6 +13,15 @@ import qs.modules.common.widgets
 ContentPage {
     id: page
     forceWidth: true
+    property bool resetArmed: false
+
+    function resetAdvanced() {
+        ConfigBackups.exportBackup("before-all-settings-reset");
+        const defaults = ConfigOptionCatalog.defaults;
+        for (const path of ConfigOptionCatalog.paths) {
+            if (path in defaults) Config.setNestedValue(path, defaults[path]);
+        }
+    }
 
     ColumnLayout {
         Layout.fillWidth: true
@@ -173,6 +182,31 @@ ContentPage {
                     value: Config.options.light.night.colorTemperature
                     from: 1000; to: 12000
                     onValueChanged: Config.options.light.night.colorTemperature = value
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "settings_backup_restore"
+            shape: MaterialShape.Shape.Square
+            title: Translation.tr("Advanced reset")
+            Layout.fillWidth: true
+            GroupedList {
+                Layout.fillWidth: true
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonIcon: "restart_alt"
+                    buttonText: page.resetArmed
+                        ? Translation.tr("Confirm reset of advanced options")
+                        : Translation.tr("Reset advanced options")
+                    onClicked: {
+                        if (!page.resetArmed) {
+                            page.resetArmed = true;
+                            return;
+                        }
+                        page.resetAdvanced();
+                        page.resetArmed = false;
+                    }
                 }
             }
         }

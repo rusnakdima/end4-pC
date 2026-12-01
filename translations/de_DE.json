@@ -1883,5 +1883,8 @@
     "List": "List",
     "Grid": "Grid",
     "Overlay settings": "Overlay settings",
-    "Saved networks, passwords and connections are managed in Wi-Fi": "Saved networks, passwords and connections are managed in Wi-Fi"
+    "Saved networks, passwords and connections are managed in Wi-Fi": "Saved networks, passwords and connections are managed in Wi-Fi",
+    "Advanced reset": "Advanced reset",
+    "Confirm reset of advanced options": "Confirm reset of advanced options",
+    "Reset advanced options": "Reset advanced options"
 }

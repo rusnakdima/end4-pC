@@ -61,6 +61,26 @@ Singleton {
         }
     ]
 
+    // Declared defaults from Config.qml, used only for the explicit bulk
+    // reset in the advanced pane.
+    readonly property var defaults: ({
+        "windowSwitcher.enable": true,
+        "windowSwitcher.cardWidth": 400,
+        "windowSwitcher.scope": "all",
+        "windowSwitcher.viewMode": "list",
+        "overviewWindows.enable": true,
+        "osk.layout": "qwerty_full",
+        "osk.pinnedOnStartup": false,
+        "bar.autoHide.hoverRegionWidth": 2,
+        "bar.autoHide.showWhenPressingSuper.enable": true,
+        "bar.autoHide.showWhenPressingSuper.delay": 140,
+        "overlay.clickthroughOpacity": 0.8,
+        "light.night.automatic": true,
+        "light.night.from": "19:00",
+        "light.night.to": "06:30",
+        "light.night.colorTemperature": 5000
+    })
+
     readonly property var paths: {
         const all = [];
         for (const section of root.sections) {

@@ -497,6 +497,20 @@ def test_all_settings_catalog_owns_options_once():
             'internal key leaked into a Settings pane: ' + internal
 
 
+def test_all_settings_reset_backs_up_first():
+    """Bulk reset of advanced options is backed up before writing defaults."""
+    catalog = (ROOT / 'services/ConfigOptionCatalog.qml').read_text()
+    match = re.search(r'defaults:\s*\(\{(.*?)\}\)', catalog, re.S)
+    assert match, 'catalog must declare defaults for every advanced option'
+    defaults = re.findall(r'"([^"]+)"\s*:', match.group(1))
+    assert len(defaults) >= 15, 'every catalog path needs a default'
+    page = (PAGES / 'AllSettingsConfig.qml').read_text()
+    assert 'ConfigBackups.exportBackup(' in page
+    assert 'Config.setNestedValue(' in page
+    assert page.index('ConfigBackups.exportBackup(') < page.index('Config.setNestedValue('), \
+        'backup must happen before any default is written'
+
+
 def test_network_management_stays_in_settings():
     """Quick-panel network details open Settings panes, not external apps."""
     wifi = (ROOT / 'modules/ii/sidebarRight/wifiNetworks/WifiDialog.qml').read_text()
@@ -913,6 +927,7 @@ ALL_TESTS = [
     test_restored_option_controls_are_owned_once,
     test_all_settings_catalog_owns_options_once,
     test_network_management_stays_in_settings,
+    test_all_settings_reset_backs_up_first,
     test_toggle_rows_use_specific_valid_icons,
     test_new_settings_titles_have_translation_keys,
     test_ripple_button_paints_button_icon,
