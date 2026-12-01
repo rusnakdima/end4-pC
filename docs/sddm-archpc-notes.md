@@ -59,3 +59,15 @@ The following checks remain open and must be done by someone at the console:
 No further config changes were made on archpc during this diagnosis: changing SDDM
 settings or restarting the daemon would terminate the active session, which the user
 deferred.
+
+
+## Memory leak in sddm-helper
+
+`sddm-helper` can accumulate gigabytes of RAM when the greeter plays a video
+background. The greeter's `MediaPlayer` emits ffmpeg/h264 errors to stderr, and
+`sddm-helper` reads that pipe without releasing the buffers.
+
+Fix applied in `sddm/ii-sddm-theme/Main.qml`: video backgrounds are no longer
+played; the static placeholder/image is used instead. The wallpaper sync script
+already converts video wallpapers to a static image, so this only affects
+manually configured video backgrounds.
