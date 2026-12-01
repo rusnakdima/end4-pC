@@ -318,6 +318,21 @@ PopupWindow {
                         color: Appearance.colors.colOnLayer0
                     }
 
+                    RippleButton {
+                        implicitWidth: 30
+                        implicitHeight: 30
+                        buttonRadius: Appearance.rounding.full
+                        onClicked: avatarDropArea.pickFile()
+                        contentItem: Item {
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "add_photo_alternate"
+                                iconSize: Appearance.font.pixelSize.normal
+                                color: Appearance.colors.colOnLayer0
+                            }
+                        }
+                    }
+
                     Rectangle {
                         visible: root.hasFolder && avatarModel.count > 0
                         radius: Appearance.rounding.full
@@ -346,6 +361,18 @@ PopupWindow {
                         cardRadius: parent.radius
                         tint: parent.color
                         tintStrength: 0.6
+                    }
+
+                    AvatarDropArea {
+                        id: avatarDropArea
+                        anchors.fill: parent
+                        z: 2
+                        folder: Config.options.profile.avatarPath
+                        onAvatarInstalled: path => {
+                            if (Config.options.profile.avatarPath === "")
+                                Config.options.profile.avatarPath = FileUtils.parentDirectory(path)
+                            Config.options.profile.avatarPicture = path
+                        }
                     }
 
                     StyledGridView {

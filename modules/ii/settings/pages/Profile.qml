@@ -100,6 +100,20 @@ ContentPage {
         nameFilters: ["*.png", "*.svg", "*.jpg", "*.jpeg", "*.webp"]
     }
 
+    // Applying the avatar is idempotent: the dashboard home page has the
+    // same hook, so a change from either page reaches the lock screen.
+    Connections {
+        target: Config.options.profile
+        function onAvatarPictureChanged() {
+            const path = Config.options.profile.avatarPicture;
+            if (path !== "")
+                Quickshell.execDetached([
+                    "sudo", "-n", "/usr/local/bin/end4pc-apply-avatar",
+                    path, SystemInfo.username
+                ]);
+        }
+    }
+
     Process {
         id: hostnameSetProc
         onExited: (exitCode, exitStatus) => {
@@ -322,9 +336,43 @@ ContentPage {
                     }
                 }
 
-                Item {
+                RippleButton {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    Layout.rightMargin: 8
+                    implicitHeight: 42
+                    buttonRadius: Appearance.rounding.small
+                    onClicked: avatarDropArea.pickFile()
+                    contentItem: RowLayout {
+                        spacing: 10
+                        MaterialSymbol {
+                            text: "add_photo_alternate"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Appearance.colors.colOnLayer1
+                        }
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: Translation.tr("Choose your avatar")
+                            color: Appearance.colors.colOnLayer1
+                        }
+                        MaterialSymbol {
+                            text: "chevron_right"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Appearance.colors.colSubtext
+                        }
+                    }
+                }
+
+                AvatarDropArea {
+                    id: avatarDropArea
                     Layout.fillWidth: true
                     implicitHeight: Config.options.profile.avatarPath === "" ? placeholderCol.implicitHeight : avatarFlow.implicitHeight
+                    folder: Config.options.profile.avatarPath
+                    onAvatarInstalled: path => {
+                        if (Config.options.profile.avatarPath === "")
+                            Config.options.profile.avatarPath = FileUtils.parentDirectory(path)
+                        Config.options.profile.avatarPicture = path
+                    }
 
                     Flow {
                         id: avatarFlow

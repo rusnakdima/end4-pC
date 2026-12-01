@@ -375,6 +375,21 @@ Item {
                                 }
 
                                 RippleButton {
+                                    implicitWidth: 38
+                                    implicitHeight: 38
+                                    buttonRadius: 19
+                                    onClicked: avatarDropArea.pickFile()
+                                    contentItem: Item {
+                                        MaterialSymbol {
+                                            anchors.centerIn: parent
+                                            text: "add_photo_alternate"
+                                            iconSize: Appearance.font.pixelSize.larger
+                                            color: "white"
+                                        }
+                                    }
+                                }
+
+                                RippleButton {
                                     implicitWidth: editRow.implicitWidth + 40
                                     implicitHeight: 38
                                     buttonRadius: 19
@@ -521,9 +536,16 @@ Item {
                                         }
                                     }
 
-                                    Item {
+                                    AvatarDropArea {
+                                        id: avatarDropArea
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
+                                        folder: Config.options.profile.avatarPath
+                                        onAvatarInstalled: path => {
+                                            if (Config.options.profile.avatarPath === "")
+                                                Config.options.profile.avatarPath = FileUtils.parentDirectory(path)
+                                            Config.options.profile.avatarPicture = path
+                                        }
 
                                     Flickable {
                                         id: homeAvatars
