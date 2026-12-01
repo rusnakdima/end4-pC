@@ -32,6 +32,7 @@ HOME = Path(os.environ.get("HOME") or Path.home())
 XDG_CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
 XDG_RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
 CONFIG_DIR = XDG_CONFIG_HOME / "end4-pC"
+BACKUP_DIR = CONFIG_DIR / "vnc-backups"
 CONFIG_FILE = CONFIG_DIR / "vnc.json"
 SECRET_FILE = CONFIG_DIR / "vnc.secret"
 VNC_DIR = CONFIG_DIR / "vnc"
@@ -883,6 +884,7 @@ def detected_addresses() -> list[dict]:
         out.append({"address": address, "kind": kind, "interface": interface})
 
     add("127.0.0.1", "loopback", "lo")
+    add("::1", "loopback", "lo")
 
     rc, text, _ = run(["ip", "-j", "addr", "show"], timeout=5)
     if rc == 0:
@@ -894,20 +896,24 @@ def detected_addresses() -> list[dict]:
                 if not name.startswith(LAN_IFACE_PREFIXES):
                     continue
                 for info in iface.get("addr_info", []):
-                    if info.get("family") != "inet":
-                        continue
+                    family = info.get("family")
                     local = str(info.get("local") or "")
-                    if local.startswith("169.254."):
-                        continue
-                    add(local, "lan", name)
+                    if family == "inet":
+                        if local.startswith("169.254."):
+                            continue
+                        add(local, "lan", name)
+                    elif family == "inet6":
+                        if local and not local.startswith("fe80:"):
+                            add(local, "lan", name)
         except ValueError:
             pass
 
     if shutil.which("tailscale"):
-        rc, text, _ = run(["tailscale", "ip", "-4"], timeout=5)
-        if rc == 0:
-            for line in text.splitlines():
-                add(line.strip(), "tailscale", "tailscale0")
+        for flag in ("-4", "-6"):
+            rc, text, _ = run(["tailscale", "ip", flag], timeout=5)
+            if rc == 0:
+                for line in text.splitlines():
+                    add(line.strip(), "tailscale", "tailscale0")
 
     # Fallback when the tailscale CLI is unavailable but the interface exists.
     if not any(entry["kind"] == "tailscale" for entry in out):
@@ -919,8 +925,11 @@ def detected_addresses() -> list[dict]:
                 ifaces = []
             for iface in ifaces:
                 for info in iface.get("addr_info", []):
-                    if info.get("family") == "inet":
-                        add(str(info.get("local") or ""), "tailscale", "tailscale0")
+                    if info.get("family") in ("inet", "inet6"):
+                        local = str(info.get("local") or "")
+                        if info.get("family") == "inet6" and local.startswith("fe80:"):
+                            continue
+                        add(local, "tailscale", "tailscale0")
 
     return out
 
@@ -1309,6 +1318,56 @@ def cmd_validate(_args: argparse.Namespace) -> int:
     errors = validate(cfg, read_secret())
     print(json.dumps({"ok": not errors, "errors": errors}, indent=2))
     return 0 if not errors else 1
+
+
+def cmd_backup(_args: argparse.Namespace) -> int:
+    import shutil as _shutil
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest = BACKUP_DIR / stamp
+    dest.mkdir(parents=True, exist_ok=True)
+    if CONFIG_FILE.exists():
+        _shutil.copy2(CONFIG_FILE, dest / "vnc.json")
+    if WAYVNC_CONF.exists():
+        _shutil.copy2(WAYVNC_CONF, dest / "wayvnc.conf")
+    if SECRET_FILE.exists():
+        _shutil.copy2(SECRET_FILE, dest / "vnc.secret")
+    if TLS_DIR.exists():
+        _shutil.copytree(TLS_DIR, dest / "tls", dirs_exist_ok=True)
+    print(json.dumps({"ok": True, "backup": str(dest)}, indent=2))
+    return 0
+
+
+def cmd_restore(args: argparse.Namespace) -> int:
+    import shutil as _shutil
+    src = Path(args.path)
+    if not src.is_dir():
+        print(json.dumps({"ok": False, "error": f"not a directory: {src}"}))
+        return 2
+    vjson = src / "vnc.json"
+    if not vjson.exists():
+        print(json.dumps({"ok": False, "error": "vnc.json missing in backup"}))
+        return 2
+    cfg = json.loads(vjson.read_text(encoding="utf-8"))
+    secret_path = src / "vnc.secret"
+    secret = secret_path.read_text(encoding="utf-8").strip() if secret_path.exists() else read_secret()
+    errors = validate(cfg, secret)
+    if errors:
+        print(json.dumps({"ok": False, "error": "; ".join(errors)}))
+        return 2
+    # restore files
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    _shutil.copy2(vjson, CONFIG_FILE)
+    if (src / "wayvnc.conf").exists():
+        _shutil.copy2(src / "wayvnc.conf", WAYVNC_CONF)
+    if secret_path.exists():
+        _shutil.copy2(secret_path, SECRET_FILE)
+        os.chmod(SECRET_FILE, 0o600)
+    if (src / "tls").is_dir():
+        if TLS_DIR.exists():
+            _shutil.rmtree(TLS_DIR)
+        _shutil.copytree(src / "tls", TLS_DIR)
+    print(json.dumps({"ok": True, "restored": str(src)}, indent=2))
+    return 0
 
 
 def live_session(hint: Path) -> tuple[Path, str] | None:
@@ -2230,6 +2289,13 @@ def main(argv: list[str]) -> int:
 
     p = sub.add_parser("validate", help="validate the current config")
     p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("backup", help="back up config, secret, TLS cert and wayvnc.conf")
+    p.set_defaults(func=cmd_backup)
+
+    p = sub.add_parser("restore", help="restore from a backup directory")
+    p.add_argument("path")
+    p.set_defaults(func=cmd_restore)
 
     p = sub.add_parser("doctor", help="run health checks (binaries, config, service, port, cert, tailscale)")
     p.set_defaults(func=cmd_doctor)

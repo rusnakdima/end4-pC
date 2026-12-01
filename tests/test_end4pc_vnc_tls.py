@@ -173,6 +173,32 @@ class End4pcVncTlsTest(unittest.TestCase):
         self.assertIn("--cert-file", cert_cmds[0])
         self.assertIn("archpc.tail.ts.net", cert_cmds[0])
 
+    def test_backup_restore_roundtrip(self):
+        mod = self.mod
+        import shutil as _shutil
+        cfg = mod.deep_merge(mod.DEFAULTS, {"network": {"auth": True, "tls": True, "bindMode": "auto", "port": 5900}})
+        Path(mod.CONFIG_FILE).parent.mkdir(parents=True, exist_ok=True)
+        mod.save_config(cfg)
+        Path(mod.SECRET_FILE).parent.mkdir(parents=True, exist_ok=True)
+        Path(mod.SECRET_FILE).write_text("secret", encoding="utf-8")
+        # backup
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = mod.cmd_backup(argparse.Namespace())
+        self.assertEqual(rc, 0)
+        backup_path = json.loads(buf.getvalue())["backup"]
+        # mutate config
+        mod.save_config({"version": 1, "network": {"auth": False, "port": 5999}})
+        # restore
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            rc2 = mod.cmd_restore(argparse.Namespace(path=backup_path))
+        self.assertEqual(rc2, 0)
+        restored = mod.load_config()
+        self.assertTrue(restored["network"]["auth"])
+        self.assertEqual(restored["network"]["port"], 5900)
+
     def test_doctor_runs(self):
         mod = self.mod
         # minimal smoke test: doctor should print JSON with an "ok" key
