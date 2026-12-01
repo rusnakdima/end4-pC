@@ -452,6 +452,16 @@ def test_bar_layout_section_binds_real_config():
     assert 'applyBarLayoutPreset(newValue)' in section
 
 
+def test_bar_layout_editor_restored():
+    """The bar layout must be editable, not just selectable from presets."""
+    bar = (PAGES / 'BarConfig.qml').read_text()
+    assert bar.count('LayoutSection {') == 3, 'expected three editable bar layout lanes'
+    for lane in ('leftLayout', 'middleLayout', 'rightLayout'):
+        assert 'layout: barOptions.layouts.' + lane in bar, 'lane not bound: ' + lane
+    assert bar.count('onWidgetContextRequested: id => page.openWidgetSettings(id)') == 3, \
+        'widget chips must open their own settings'
+
+
 def test_toggle_rows_use_specific_valid_icons():
     valid = {
         line.strip() for line in
@@ -851,6 +861,7 @@ ALL_TESTS = [
     test_no_stale_relocated_quick_control_keys,
     test_dashboard_utility_cards_use_tools_keys,
     test_bar_layout_section_binds_real_config,
+    test_bar_layout_editor_restored,
     test_toggle_rows_use_specific_valid_icons,
     test_new_settings_titles_have_translation_keys,
     test_ripple_button_paints_button_icon,

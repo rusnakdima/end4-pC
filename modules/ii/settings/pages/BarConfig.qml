@@ -808,9 +808,11 @@ readonly property var notificationOptions: Config.options.notifications
         }
 
         ContentSection {
-            icon: "view_column"
-            shape: MaterialShape.Shape.None
+            icon: "splitscreen_add"
+            shape: MaterialShape.Shape.Cookie6Sided
             title: Translation.tr("Bar layout")
+            hint: Translation.tr("Right-click a widget to open its settings (not every widget has settings here)")
+            hintIcon: "info"
             Layout.fillWidth: true
 
             GroupedList {
@@ -823,6 +825,35 @@ readonly property var notificationOptions: Config.options.notifications
                         displayName: p.displayName, icon: p.icon, value: p.value
                     }))
                     onSelected: newValue => page.applyBarLayoutPreset(newValue)
+                }
+            }
+
+            GroupedList {
+                LayoutSection {
+                    sectionTitle: barOptions.vertical ? Translation.tr("Top") : Translation.tr("Left")
+                    layout: barOptions.layouts.leftLayout
+                    availableWidgets: page.availableFor("left")
+                    getWidgetName: page.getWidgetName
+                    onUpdate: list => barOptions.layouts.leftLayout = list
+                    onWidgetContextRequested: id => page.openWidgetSettings(id)
+                }
+
+                LayoutSection {
+                    sectionTitle: Translation.tr("Center")
+                    layout: barOptions.layouts.middleLayout
+                    availableWidgets: page.availableFor("middle")
+                    getWidgetName: page.getWidgetName
+                    onUpdate: list => barOptions.layouts.middleLayout = list
+                    onWidgetContextRequested: id => page.openWidgetSettings(id)
+                }
+
+                LayoutSection {
+                    sectionTitle: barOptions.vertical ? Translation.tr("Bottom") : Translation.tr("Right")
+                    layout: barOptions.layouts.rightLayout
+                    availableWidgets: page.availableFor("right")
+                    getWidgetName: page.getWidgetName
+                    onUpdate: list => barOptions.layouts.rightLayout = list
+                    onWidgetContextRequested: id => page.openWidgetSettings(id)
                 }
             }
         }
