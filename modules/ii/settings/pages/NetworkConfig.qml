@@ -51,11 +51,13 @@ ContentPage {
                         color: Appearance.m3colors.m3onSurfaceVariant
                     }
                 }
-                RippleButton {
-                    Layout.fillWidth: true
-                    buttonText: Translation.tr("Edit connections…")
-                    buttonIcon: "edit"
-                    onClicked: Quickshell.execDetached(["nm-connection-editor"])
+                ConfigRow {
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: Translation.tr("Saved networks, passwords and connections are managed in Wi-Fi")
+                        color: Appearance.m3colors.m3onSurfaceVariant
+                        wrapMode: Text.Wrap
+                    }
                 }
                 RippleButton {
                     Layout.fillWidth: true

@@ -497,6 +497,18 @@ def test_all_settings_catalog_owns_options_once():
             'internal key leaked into a Settings pane: ' + internal
 
 
+def test_network_management_stays_in_settings():
+    """Quick-panel network details open Settings panes, not external apps."""
+    wifi = (ROOT / 'modules/ii/sidebarRight/wifiNetworks/WifiDialog.qml').read_text()
+    bluetooth = (ROOT / 'modules/ii/sidebarRight/bluetoothDevices/BluetoothDialog.qml').read_text()
+    network = (PAGES / 'NetworkConfig.qml').read_text()
+    assert 'GlobalStates.openSettingsAt("wifi"' in wifi
+    assert 'GlobalStates.openSettingsAt("bluetooth"' in bluetooth
+    assert 'Quickshell.execDetached' not in wifi
+    assert 'Quickshell.execDetached' not in bluetooth
+    assert 'nm-connection-editor' not in network
+
+
 def test_toggle_rows_use_specific_valid_icons():
     valid = {
         line.strip() for line in
@@ -900,6 +912,7 @@ ALL_TESTS = [
     test_bar_layout_editor_restored,
     test_restored_option_controls_are_owned_once,
     test_all_settings_catalog_owns_options_once,
+    test_network_management_stays_in_settings,
     test_toggle_rows_use_specific_valid_icons,
     test_new_settings_titles_have_translation_keys,
     test_ripple_button_paints_button_icon,
