@@ -79,3 +79,7 @@ state. Nothing was logged out.
 - **AD/Kerberos accounts:** SDDM hides SID-mapped accounts by default. Use
   **Other user…** to log into an allowed AD account; the lock screen’s
   **Show all accounts** option lists them as well.
+
+- **Live account detection:** the installer enables
+  `end4pc-sddm-users.path`, which restarts SDDM only when no user session is
+  active. New accounts then appear without logging anyone out.
