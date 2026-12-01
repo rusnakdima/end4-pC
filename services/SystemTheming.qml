@@ -59,24 +59,9 @@ Singleton {
         Quickshell.execDetached(["bash", `${root.scriptDir}/set-icon-theme.sh`, theme])
     }
 
-    function applyAppTheming() {
-        const mode = Appearance.m3colors.darkmode ? "dark" : "light"
-        Quickshell.execDetached(["bash", `${root.scriptDir}/app-theming.sh`, mode])
-    }
-
-    function redetectThemes() {
-        const mode = Appearance.m3colors.darkmode ? "dark" : "light"
-        Quickshell.execDetached(["bash", `${root.scriptDir}/theme-provision.sh`, mode, "--refresh"])
-    }
-
     function applyGtkTheme(theme) {
         root.currentGtkTheme = theme
-        // One detached call keeps the three steps ordered: write the user's
-        // GTK choice, refresh the resolved map from it, then push it to apps.
-        const mode = Appearance.m3colors.darkmode ? "dark" : "light"
-        Quickshell.execDetached(["bash", "-c",
-            `bash "$1/set-gtk-theme.sh" "$2" && bash "$1/theme-provision.sh" "$3" --refresh && bash "$1/app-theming.sh" "$3"`,
-            "end4-pc-gtk-theme", root.scriptDir, theme, mode])
+        Quickshell.execDetached(["bash", `${root.scriptDir}/set-gtk-theme.sh`, theme])
     }
 
     // Writes every cursor sink: gsettings + ~/.icons/default + niri (qssettings/shell.kdl)
