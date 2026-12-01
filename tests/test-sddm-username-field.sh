@@ -62,7 +62,13 @@ empty_guards="$(grep -c 'effectiveUsername !== "" && password.text !== ""' "$LOG
 [[ "$empty_guards" -ge 2 ]] || fail "expected empty-username guard on both login paths, got $empty_guards"
 grep -q 'usernameField.text = ""' "$LOGIN" || fail 'login failure does not clear the typed username'
 
-# 6. Syntax check.
+# 6. Uppercase usernames must survive login: this machine has a "Tester"
+#    account, and lowercasing it makes PAM report "User unknown".
+CONFIG="$ROOT/sddm/ii-sddm-theme/Themes/ii-sddm.conf"
+grep -q '^AllowUppercaseLettersInUsernames="true"' "$CONFIG" ||
+    fail 'uppercase usernames are lowercased, so Tester cannot log in'
+
+# 7. Syntax check.
 if command -v qmllint >/dev/null 2>&1; then
     for f in "$BUTTON" "$INPUT" "$LOGIN"; do
         out="$(qmllint "$f" 2>&1)" || fail "qmllint failed for $f: $out"
