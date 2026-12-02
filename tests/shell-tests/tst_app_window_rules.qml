@@ -199,4 +199,67 @@ TestCase {
         compare(rules.currentPickerValue("", ""), "");
         compare(rules.currentPickerValue("definitely-not-running", "whatever"), "");
     }
+
+    // ------------------------------------------------------------------
+    // enabled: the switch stays saved with the rule
+    // ------------------------------------------------------------------
+
+    function test_a_new_rule_defaults_to_enabled() {
+        const rules = testCase.rulesInstance;
+        rules.addEntry();
+        const index = rules.snapshot().length - 1;
+        try {
+            compare(rules.snapshot()[index].enabled, true);
+        } finally {
+            rules.removeEntry(index);
+        }
+    }
+
+    function test_the_enabled_field_survives_a_snapshot_round_trip() {
+        const rules = testCase.rulesInstance;
+        rules.addEntry();
+        const index = rules.snapshot().length - 1;
+        try {
+            rules.setField(index, "winClass", "zen");
+            rules.setField(index, "enabled", false);
+            compare(rules.snapshot()[index].enabled, false);
+            compare(rules.configSnapshot()[index].enabled, false);
+            compare(rules.configSnapshot()[index].class, "zen");
+            rules.setField(index, "enabled", true);
+            compare(rules.configSnapshot()[index].enabled, true);
+        } finally {
+            rules.removeEntry(index);
+        }
+        compare(JSON.stringify(rules.snapshot()), JSON.stringify(rules.configSnapshot()));
+    }
+
+    function test_an_old_rule_without_enabled_loads_as_enabled() {
+        const rules = testCase.rulesInstance;
+        const original = Config.options.hyprland.windowMode.appRules;
+        try {
+            Config.options.hyprland.windowMode.appRules = [{ "class": "legacy", "mode": "stacking" }];
+            rules.loadFromConfig();
+            compare(rules.snapshot()[0].enabled, true);
+            compare(rules.configSnapshot()[0].enabled, true);
+        } finally {
+            Config.options.hyprland.windowMode.appRules = original;
+            rules.loadFromConfig();
+        }
+    }
+
+    function test_a_disabled_rule_shows_a_disabled_badge() {
+        const rules = testCase.rulesInstance;
+        rules.addEntry();
+        const index = rules.snapshot().length - 1;
+        try {
+            rules.setField(index, "enabled", false);
+            const badges = [];
+            findObjects(rules, obj => obj.text === "Disabled", badges);
+            // findObjects walks both children and data(), so one object can
+            // be reported twice; count distinct badge objects instead.
+            compare(new Set(badges).size, 1);
+        } finally {
+            rules.removeEntry(index);
+        }
+    }
 }

@@ -11,7 +11,9 @@ import qs.modules.common.functions
  * always stack, always tile, or always stretch over every monitor, no
  * matter which mode the session is in. A rule can also pin its window
  * (Always On Top) and/or ignore the global opacity; those two effects are
- * independent of the mode and of each other.
+ * independent of the mode and of each other. A rule can be switched off;
+ * it stays in the list with its settings intact but has no effect until
+ * it is switched back on.
  *
  * The list is edited through a ListModel so a half typed class name does
  * not write itself into the config on every keystroke - the model is
@@ -104,7 +106,7 @@ ColumnLayout {
         const list = [];
         for (let i = 0; i < entries.count; i++) {
             const entry = entries.get(i);
-            list.push({ "class": String(entry.winClass), "title": String(entry.winTitle ?? ""), "mode": entry.mode, "disableOpacity": entry.disableOpacity === true, "pin": entry.pin === true });
+            list.push({ "class": String(entry.winClass), "title": String(entry.winTitle ?? ""), "mode": entry.mode, "disableOpacity": entry.disableOpacity === true, "pin": entry.pin === true, "enabled": entry.enabled === true });
         }
         return list;
     }
@@ -118,14 +120,16 @@ ColumnLayout {
             // An old config has no pin field but used the PiP marker for it.
             // Normalize once here so the switch shows the truth and the next
             // commit writes an explicit value.
-            "pin": WindowMode.rulePins(rule)
+            "pin": WindowMode.rulePins(rule),
+            // Likewise, a rule written before the switch existed is on.
+            "enabled": WindowMode.ruleEnabled(rule)
         }));
     }
 
     function loadFromConfig() {
         entries.clear();
         for (const rule of root.configSnapshot()) {
-            entries.append({ "winClass": rule.class, "winTitle": rule.title, "mode": rule.mode, "disableOpacity": rule.disableOpacity === true, "pin": rule.pin === true });
+            entries.append({ "winClass": rule.class, "winTitle": rule.title, "mode": rule.mode, "disableOpacity": rule.disableOpacity === true, "pin": rule.pin === true, "enabled": rule.enabled === true });
         }
     }
 
@@ -142,7 +146,7 @@ ColumnLayout {
     }
 
     function addEntry() {
-        entries.append({ "winClass": "", "winTitle": "", "mode": "stacking", "disableOpacity": false, "pin": false });
+        entries.append({ "winClass": "", "winTitle": "", "mode": "stacking", "disableOpacity": false, "pin": false, "enabled": true });
         // The new row opens itself, and so does the list when the row would
         // otherwise land below the fold.
         root.expandOnCreate = entries.count - 1;
@@ -219,6 +223,7 @@ ColumnLayout {
             readonly property string entryMode: model.mode
             readonly property bool entryDisableOpacity: model.disableOpacity === true
             readonly property bool entryPin: model.pin === true
+            readonly property bool entryEnabled: model.enabled === true
             property bool expanded: false
 
             Component.onCompleted: {
@@ -287,7 +292,11 @@ ColumnLayout {
                                             ? Translation.tr("%1 — %2").arg(label).arg(entryItem.entryTitle)
                                             : label;
                                     }
-                                    color: Appearance.colors.colOnLayer1
+                                    // A parked rule still reads as a saved
+                                    // rule, but not as one that is in force.
+                                    color: entryItem.entryEnabled
+                                        ? Appearance.colors.colOnLayer1
+                                        : Appearance.colors.colSubtext
                                     font.pixelSize: Appearance.font.pixelSize.normal
                                     font.weight: Font.Medium
                                     elide: Text.ElideRight
@@ -296,8 +305,9 @@ ColumnLayout {
                                 // The pin stays legible while the block is
                                 // shut: it is the one rule parameter that
                                 // changes how the window sits above others.
+                                // A parked rule has no live pin to show.
                                 MaterialSymbol {
-                                    visible: entryItem.entryPin
+                                    visible: entryItem.entryPin && entryItem.entryEnabled
                                     Layout.alignment: Qt.AlignVCenter
                                     text: "keep"
                                     iconSize: Appearance.font.pixelSize.normal
@@ -308,15 +318,21 @@ ColumnLayout {
                                     visible: !entryItem.expanded
                                     Layout.alignment: Qt.AlignVCenter
                                     radius: height / 2
-                                    color: ColorUtils.transparentize(Appearance.colors.colPrimary, 0.86)
+                                    color: ColorUtils.transparentize(entryItem.entryEnabled
+                                        ? Appearance.colors.colPrimary
+                                        : Appearance.colors.colSubtext, 0.86)
                                     implicitHeight: modeBadge.implicitHeight + 8
                                     implicitWidth: modeBadge.implicitWidth + 16
 
                                     StyledText {
                                         id: modeBadge
                                         anchors.centerIn: parent
-                                        text: root.modeLabel(entryItem.entryMode)
-                                        color: Appearance.colors.colPrimary
+                                        text: entryItem.entryEnabled
+                                            ? root.modeLabel(entryItem.entryMode)
+                                            : Translation.tr("Disabled")
+                                        color: entryItem.entryEnabled
+                                            ? Appearance.colors.colPrimary
+                                            : Appearance.colors.colSubtext
                                         font.pixelSize: Appearance.font.pixelSize.smaller
                                         font.weight: Font.Medium
                                     }
@@ -327,8 +343,11 @@ ColumnLayout {
                         // not, and a tooltip on a parent without it would
                         // show itself permanently.
                         StyledToolTip {
-                            extraVisibleCondition: entryItem.entryPin
-                            text: Translation.tr("Pinned (Always on top)")
+                            extraVisibleCondition: !entryItem.entryEnabled
+                                || (entryItem.entryPin && entryItem.entryEnabled)
+                            text: !entryItem.entryEnabled
+                                ? Translation.tr("This rule is saved but not applied until you switch it back on.")
+                                : Translation.tr("Pinned (Always on top)")
                         }
                     }
 
@@ -393,6 +412,24 @@ ColumnLayout {
                             // header it opened from.
                             bgcolor: Appearance.colors.colLayer2
                             itemVerticalPadding: 16
+
+                            // The switch belongs to the rule as a whole, so
+                            // it comes before the fields that describe it.
+                            // Switching off parks the rule; the fields stay
+                            // editable and are applied again on switch-on.
+                            ConfigSwitch {
+                                Layout.fillWidth: true
+                                buttonIcon: "toggle_on"
+                                text: Translation.tr("Enabled")
+                                checked: entryItem.entryEnabled
+                                onCheckedChanged: {
+                                    if (checked === entryItem.entryEnabled) return
+                                    root.setField(index, "enabled", checked)
+                                }
+                                StyledToolTip {
+                                    text: Translation.tr("A rule that is off stays saved, but does not affect any window until you switch it back on.")
+                                }
+                            }
 
                             ConfigTextArea {
                                 id: classField

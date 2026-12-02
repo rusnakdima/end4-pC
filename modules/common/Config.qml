@@ -284,12 +284,14 @@ Singleton {
                 // window so they overlap like a classic stacking WM; "tiling"
                 // is the normal dwindle/master/scrolling behaviour.
                 // appRules overrides the mode per app: { class, title, mode,
-                // disableOpacity, pin }. mode is "stacking" (always float),
-                // "tiling" (always tile) or "span" (always float, stretched
-                // over the bounding box of every enabled monitor; fullscreen
-                // requests are ignored). disableOpacity ignores the global
-                // opacity, pin keeps the window "Always On Top" (Super + P);
-                // both are independent of the mode and of each other.
+                // disableOpacity, pin, enabled }. mode is "stacking" (always
+                // float), "tiling" (always tile) or "span" (always float,
+                // stretched over the bounding box of every enabled monitor;
+                // fullscreen requests are ignored). disableOpacity ignores the
+                // global opacity, pin keeps the window "Always On Top"
+                // (Super + P); both are independent of the mode and of each
+                // other. enabled: false keeps the rule saved but inactive;
+                // a rule without the field is enabled.
                 property JsonObject windowMode: JsonObject {
                     property string mode: "tiling"
                     property list<var> appRules: []
