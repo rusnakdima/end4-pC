@@ -1109,6 +1109,13 @@ class SemanticSurfaceTests(unittest.TestCase):
     def test_no_opaque_surface_fills(self):
         test_no_opaque_surface_fills()
 
+    def test_popup_background_alias_is_opaque_outside_settings(self):
+        appearance = (ROOT / 'modules/common/Appearance.qml').read_text()
+        assert ('property color colUiPopupBackground: '
+                'Config?.options.appearance.uiBackground === "oled" ? "#000000" : colLayer1Base') in appearance
+        search = (ROOT / 'modules/ii/settings/SettingsSearchPane.qml').read_text()
+        assert 'color: Appearance.colors.colSurfacePopup' in search
+
 
 ALL_TESTS = [
     test_notification_timeout_is_edited_in_seconds_and_stored_in_ms,
