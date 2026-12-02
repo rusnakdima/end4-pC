@@ -47,6 +47,26 @@ RippleButton {
     // Selection follows the list's keyboard cursor, not the mouse pointer.
     // Hover still gets RippleButton's subtle tint, but never steals selection.
     readonly property bool selected: ListView.isCurrentItem
+    readonly property bool mediaPreviewActive: mediaPreviewLoader.active
+
+    function updateMediaPreview() {
+        if (root.selected && (root.mediaKind === "image" || root.mediaKind === "video"))
+            mediaPreviewTimer.restart();
+        else {
+            mediaPreviewTimer.stop();
+            mediaPreviewLoader.active = false;
+        }
+    }
+
+    onSelectedChanged: root.updateMediaPreview()
+    onMediaKindChanged: root.updateMediaPreview()
+
+    Timer {
+        id: mediaPreviewTimer
+        interval: 1000
+        repeat: false
+        onTriggered: mediaPreviewLoader.active = true
+    }
 
     implicitHeight: rowLayout.implicitHeight + root.buttonVerticalPadding * 2
     implicitWidth: rowLayout.implicitWidth + root.buttonHorizontalPadding * 2
@@ -202,8 +222,8 @@ RippleButton {
             }
             RowLayout {
                 Loader { // Checkmark for copied clipboard entry
-                    visible: itemName == Quickshell.clipboardText && root.cliphistRawString
-                    active: itemName == Quickshell.clipboardText && root.cliphistRawString
+                    visible: root.itemName == Quickshell.clipboardText && root.cliphistRawString
+                    active: root.itemName == Quickshell.clipboardText && root.cliphistRawString
                     sourceComponent: Rectangle {
                         implicitWidth: activeText.implicitHeight
                         implicitHeight: activeText.implicitHeight
@@ -222,7 +242,7 @@ RippleButton {
                     model: root.query == root.itemName ? [] : root.urls
                     Favicon {
                         required property var modelData
-                        size: parent.height
+                        size: Math.max(16, root.height / 2)
                         url: modelData
                     }
                 }
@@ -273,6 +293,22 @@ RippleButton {
             color: Appearance.colors.colOnPrimaryContainer
             horizontalAlignment: Text.AlignRight
             text: root.itemClickActionName
+        }
+
+        Loader {
+            id: mediaPreviewLoader
+            active: false
+            Layout.preferredWidth: 96
+            Layout.preferredHeight: 64
+            Layout.alignment: Qt.AlignVCenter
+            sourceComponent: ThumbnailImage {
+                width: 96
+                height: 64
+                sourcePath: root.rawValue
+                sourceSize: Qt.size(96, 64)
+                generateThumbnail: true
+                fillMode: Image.PreserveAspectCrop
+            }
         }
 
         Loader {
