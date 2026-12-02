@@ -9,6 +9,7 @@ checks guard the exact contracts the hosted Qt tests rely on.
 
 from pathlib import Path
 import re
+import unittest
 
 ROOT = Path('/mnt/Other/THEMES/end4-pC')
 PAGES = ROOT / 'modules/ii/settings/pages'
@@ -1055,7 +1056,8 @@ def test_no_opaque_surface_fills():
     # surfaces and stay opaque, so only the m3surfaceContainer* family is
     # banned here.
     pattern = re.compile(
-        r'^\s*(?:color|colBackground|colBackgroundHover|cardBgColor|bgcolor):\s*'
+        r'^\s*(?:(?:readonly\s+)?property\s+color\s+)?'
+        r'(?:color|colBackground|colBackgroundHover|cardBgColor|bgcolor):\s*'
         r'Appearance\.(?:colors\.colLayer\d+Base|m3colors\.m3surfaceContainer\w*)\b'
     )
     hits = []
@@ -1082,6 +1084,30 @@ def test_grouped_list_rows_track_child_implicit_height():
     assert 'root.rowImplicitHeight(root.items[index])' in text
     assert 'child.itemAt(i)' in text, 'Repeater delegates must contribute their height'
     assert 'implicitHeight: col.implicitHeight' in text
+
+
+class SemanticSurfaceTests(unittest.TestCase):
+    """Make the semantic-surface guards run under unittest discover.
+
+    This module's other checks are plain functions collected only by its
+    __main__ block; the surface contracts need to run in the repo's normal
+    Python test command too.
+    """
+
+    def test_cards_use_semantic_surface(self):
+        test_cards_use_semantic_surface()
+
+    def test_content_section_cards_use_semantic_surface(self):
+        test_content_section_cards_use_semantic_surface()
+
+    def test_popup_surfaces_use_semantic_tokens(self):
+        test_popup_surfaces_use_semantic_tokens()
+
+    def test_overlay_surfaces_use_semantic_tokens(self):
+        test_overlay_surfaces_use_semantic_tokens()
+
+    def test_no_opaque_surface_fills(self):
+        test_no_opaque_surface_fills()
 
 
 ALL_TESTS = [
