@@ -107,8 +107,10 @@ RowLayout {
         // The TextField consumes Tab before it can bubble to SearchWidget's
         // root handler, so forward it explicitly for the focus-zone cycle.
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Tab) {
-                root.tabKey(event.modifiers & Qt.ShiftModifier, event.modifiers & Qt.ControlModifier);
+            if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                // Qt delivers Shift+Tab as Key_Backtab, not Key_Tab + modifier.
+                root.tabKey(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier),
+                            event.modifiers & Qt.ControlModifier);
                 event.accepted = true;
             }
         }

@@ -217,8 +217,9 @@ Item { // Wrapper
     }
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Tab) {
-            root.handleTab(event.modifiers & Qt.ShiftModifier, event.modifiers & Qt.ControlModifier);
+        if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+            root.handleTab(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier),
+                           event.modifiers & Qt.ControlModifier);
             event.accepted = true;
             return;
         }

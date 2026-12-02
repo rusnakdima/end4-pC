@@ -42,6 +42,8 @@ class ZoneNavigationTests(unittest.TestCase):
         bar = (REPO / "modules/ii/overview/SearchBar.qml").read_text(encoding="utf-8")
         self.assertIn("signal tabKey(bool shift, bool control)", bar)
         self.assertIn("Qt.Key_Tab", bar)
+        self.assertIn("Qt.Key_Backtab", bar)
+        self.assertIn("Qt.Key_Backtab", WIDGET)
         self.assertIn("onTabKey", WIDGET)
 
     def test_wrappers_keep_search_width(self):
