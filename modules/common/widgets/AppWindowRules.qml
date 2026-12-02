@@ -195,6 +195,7 @@ ColumnLayout {
 
         delegate: Rectangle {
             id: entryItem
+            objectName: "ruleCard-" + index
             Layout.fillWidth: true
 
             visible: root.listExpanded || index < root.collapsedRows
@@ -351,6 +352,21 @@ ColumnLayout {
                         }
                     }
 
+                    // The switch is a sibling of the header button: RippleButton
+                    // owns a MouseArea across its whole area, so nesting the
+                    // switch inside it would also expand the card on a click.
+                    StyledSwitch {
+                        objectName: "ruleEnabledSwitch-" + index
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 24
+                        Layout.alignment: Qt.AlignVCenter
+                        checked: entryItem.entryEnabled
+                        onClicked: root.setField(index, "enabled", checked)
+                        StyledToolTip {
+                            text: Translation.tr("A rule that is off stays saved, but does not affect any window until you switch it back on.")
+                        }
+                    }
+
                     RippleButton {
                         Layout.preferredWidth: 32
                         Layout.preferredHeight: 32
@@ -412,24 +428,6 @@ ColumnLayout {
                             // header it opened from.
                             bgcolor: Appearance.colors.colLayer2
                             itemVerticalPadding: 16
-
-                            // The switch belongs to the rule as a whole, so
-                            // it comes before the fields that describe it.
-                            // Switching off parks the rule; the fields stay
-                            // editable and are applied again on switch-on.
-                            ConfigSwitch {
-                                Layout.fillWidth: true
-                                buttonIcon: "toggle_on"
-                                text: Translation.tr("Enabled")
-                                checked: entryItem.entryEnabled
-                                onCheckedChanged: {
-                                    if (checked === entryItem.entryEnabled) return
-                                    root.setField(index, "enabled", checked)
-                                }
-                                StyledToolTip {
-                                    text: Translation.tr("A rule that is off stays saved, but does not affect any window until you switch it back on.")
-                                }
-                            }
 
                             ConfigTextArea {
                                 id: classField

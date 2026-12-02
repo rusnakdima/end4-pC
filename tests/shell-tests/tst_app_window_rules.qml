@@ -262,4 +262,44 @@ TestCase {
             rules.removeEntry(index);
         }
     }
+
+    function test_the_header_switch_toggles_a_rule_without_expanding_it() {
+        const rules = testCase.rulesInstance;
+        rules.addEntry();
+        const index = rules.snapshot().length - 1;
+        try {
+            // Other tests may leave a rule in the config, so target the
+            // card this test just added by its index.
+            const switches = [];
+            findObjects(rules, obj => obj.objectName === "ruleEnabledSwitch-" + index, switches);
+            const uniqueSwitches = Array.from(new Set(switches));
+            compare(uniqueSwitches.length, 1);
+            const toggle = uniqueSwitches[0];
+            compare(toggle.checked, true);
+
+            // The expanded-panel switch is gone: there is one control for
+            // the status, in a fixed place on the card header.
+            const oldSwitches = [];
+            findObjects(rules, obj => obj.text === "Enabled", oldSwitches);
+            compare(oldSwitches.length, 0);
+
+            const cards = [];
+            findObjects(rules, obj => obj.objectName === "ruleCard-" + index, cards);
+            const uniqueCards = Array.from(new Set(cards));
+            compare(uniqueCards.length, 1);
+            // Whether the card opened on creation is not this toggle's job;
+            // what matters is that clicking the switch leaves it as it was.
+            const wasExpanded = uniqueCards[0].expanded;
+
+            toggle.click();
+            compare(rules.snapshot()[index].enabled, false);
+            compare(rules.configSnapshot()[index].enabled, false);
+            compare(uniqueCards[0].expanded, wasExpanded);
+
+            toggle.click();
+            compare(rules.snapshot()[index].enabled, true);
+        } finally {
+            rules.removeEntry(index);
+        }
+    }
 }
