@@ -1,0 +1,62 @@
+// Pure helpers for the global search tab strip. No QML dependencies.
+
+var categoryOrder = ["apps", "commands", "folders", "media", "links"];
+
+var prefixCategories = {
+    apps: "apps",
+    links: "links",
+    web: "links",
+    cmd: "commands",
+    command: "commands",
+    commands: "commands",
+    settings: "commands",
+    folders: "folders",
+    files: "folders",
+    media: "media"
+};
+
+var prefixPattern = /^\s*(apps|links|web|cmd|command|commands|settings|folders|files|media):\s*/i;
+
+function parsePrefix(query) {
+    const text = String(query ?? "");
+    const match = prefixPattern.exec(text);
+    if (!match)
+        return { category: "", query: text, matched: false };
+    return {
+        category: prefixCategories[match[1].toLowerCase()] ?? "",
+        query: text.slice(match[0].length).trim(),
+        matched: true
+    };
+}
+
+function isValidCategory(category) {
+    return category === "all" || categoryOrder.indexOf(String(category ?? "")) >= 0;
+}
+
+function selectTabResults(factories, category, caps, enabled, limit) {
+    const items = Array.isArray(factories) ? factories : [];
+    const allowed = Array.isArray(enabled) ? enabled : [];
+    const max = Math.max(0, Number(limit) || 0);
+    const candidates = items.filter(entry => entry && allowed.indexOf(entry.category) >= 0);
+
+    if (category !== "all" && isValidCategory(category))
+        return candidates.filter(entry => entry.category === category).slice(0, max);
+
+    const capsObject = (caps && typeof caps === "object") ? caps : {};
+    const result = [];
+    for (const id of categoryOrder) {
+        if (result.length >= max)
+            break;
+        const cap = Math.max(0, Number(capsObject[id]) || 0);
+        let taken = 0;
+        for (const entry of candidates) {
+            if (result.length >= max || taken >= cap)
+                break;
+            if (entry.category === id) {
+                result.push(entry);
+                taken++;
+            }
+        }
+    }
+    return result;
+}
