@@ -24,6 +24,9 @@ class MediaPreviewWiringTests(unittest.TestCase):
     def test_timer_stops_when_not_selected(self):
         self.assertIn("onSelectedChanged", SOURCE)
 
+    def test_item_declares_media_kind(self):
+        self.assertIn('property string mediaKind: entry?.mediaKind ?? ""', SOURCE)
+
     def test_delegate_errors_fixed(self):
         self.assertIsNone(re.search(r"(?<!root\.)itemName == Quickshell\.clipboardText", SOURCE))
         self.assertEqual(SOURCE.count("root.itemName == Quickshell.clipboardText"), 2)

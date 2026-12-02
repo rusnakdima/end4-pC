@@ -44,6 +44,7 @@ RippleButton {
     property int buttonVerticalPadding: 6
     property bool keyboardDown: false
     property bool itemIsDir: entry?.isDir ?? false
+    property string mediaKind: entry?.mediaKind ?? ""
     // Selection follows the list's keyboard cursor, not the mouse pointer.
     // Hover still gets RippleButton's subtle tint, but never steals selection.
     readonly property bool selected: ListView.isCurrentItem
