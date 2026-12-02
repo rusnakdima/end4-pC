@@ -345,6 +345,7 @@ Item { // Wrapper
             Item {
                 id: searchBarWrapper
                 Layout.fillWidth: true
+                implicitWidth: searchBar.implicitWidth
                 Layout.leftMargin: 10
                 Layout.rightMargin: 4
                 Layout.topMargin: 4
@@ -374,6 +375,7 @@ Item { // Wrapper
             Item {
                 id: categoryTabsWrapper
                 Layout.fillWidth: true
+                implicitWidth: categoryTabs.implicitWidth
                 Layout.topMargin: 4
                 Layout.bottomMargin: 6
                 visible: GlobalStates.overviewOpen
@@ -411,6 +413,7 @@ Item { // Wrapper
             Item {
                 id: resultsWrapper
                 Layout.fillWidth: true
+                implicitWidth: appResults.implicitWidth
                 visible: root.showResults
                 implicitHeight: Math.min(600, appResults.contentHeight + appResults.topMargin + appResults.bottomMargin)
 

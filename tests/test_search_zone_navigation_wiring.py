@@ -35,6 +35,11 @@ class ZoneNavigationTests(unittest.TestCase):
         self.assertIn('root.activeZone = "field"', WIDGET)
         self.assertIn('root.focusResults()', WIDGET)
 
+    def test_wrappers_keep_search_width(self):
+        self.assertIn("implicitWidth: searchBar.implicitWidth", WIDGET)
+        self.assertIn("implicitWidth: categoryTabs.implicitWidth", WIDGET)
+        self.assertIn("implicitWidth: appResults.implicitWidth", WIDGET)
+
     def test_borders_are_not_layout_children(self):
         self.assertNotIn("anchors.fill: searchBar", WIDGET)
         self.assertNotIn("anchors.fill: categoryTabs", WIDGET)
