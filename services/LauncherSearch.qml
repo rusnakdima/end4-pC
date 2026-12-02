@@ -44,7 +44,7 @@ Singleton {
     property var mediaSearchResults: []
     property string lastMediaQuery: ""
     property var categoryCaps: ({
-        apps: 6, commands: 3, folders: 3, media: 3,
+        apps: 6, commands: 0, folders: 3, media: 3,
         links: Config.options.search.tabs.linksInAll ? 2 : 0
     })
 
