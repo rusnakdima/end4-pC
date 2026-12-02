@@ -352,18 +352,15 @@ Item { // Wrapper
             Item {
                 id: searchBarWrapper
                 Layout.fillWidth: true
-                implicitWidth: searchBar.implicitWidth
+                implicitWidth: Math.max(searchBar.implicitWidth, categoryTabs.implicitWidth)
                 Layout.leftMargin: 10
                 Layout.rightMargin: 4
-                Layout.topMargin: 4
-                Layout.bottomMargin: 4
-                implicitHeight: searchBar.implicitHeight
+                implicitHeight: searchBar.implicitHeight + 8
 
                 SearchBar {
                     id: searchBar
                     property real verticalPadding: 4
                     anchors.fill: parent
-                    anchors.margins: verticalPadding
                     onTabKey: (shift, control) => root.handleTab(shift, control)
                     Synchronizer on searchingText {
                         property alias source: root.searchingText

@@ -293,8 +293,23 @@ TestCase {
         wait(100);
         verify(LauncherSearch.tabResults.length > 0);
         for (const entry of LauncherSearch.tabResults)
-            verify(["apps", "links", "commands", "folders", "media"].includes(entry.category),
+            verify(["apps", "links", "commands", "folders", "media", "math"].includes(entry.category),
                 "unexpected category on instantiated result: " + entry.category);
+        resetTabs();
+    }
+
+    function test_math_appears_in_all_tab() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.query = "2+2";
+        tryCompare(LauncherSearch, "resultQuery", "2+2", 1000);
+        wait(300);
+        let found = false;
+        for (const entry of LauncherSearch.tabResults) {
+            if (entry.type === Translation.tr("Math result"))
+                found = true;
+        }
+        verify(found, "math result missing from All tab");
         resetTabs();
     }
 

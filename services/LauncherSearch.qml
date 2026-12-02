@@ -44,7 +44,7 @@ Singleton {
     property var mediaSearchResults: []
     property string lastMediaQuery: ""
     property var categoryCaps: ({
-        apps: 6, commands: 0, folders: 3, media: 3,
+        apps: 6, commands: 0, folders: 3, media: 3, math: 1,
         links: Config.options.search.tabs.linksInAll ? 2 : 0
     })
 
@@ -1007,7 +1007,7 @@ Singleton {
                 Quickshell.clipboardText = root.mathResult;
             }
         });
-        mathFactory.category = "commands";
+        mathFactory.category = "math";
 
         // Local media only exists on the tabbed path. buildResults() (Waffle)
         // calls computeAllResults() without options and never sees these.

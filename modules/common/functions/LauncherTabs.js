@@ -1,6 +1,6 @@
 // Pure helpers for the global search tab strip. No QML dependencies.
 
-var categoryOrder = ["apps", "commands", "folders", "media", "links"];
+var categoryOrder = ["apps", "commands", "folders", "media", "math", "links"];
 
 var prefixCategories = {
     apps: "apps",
@@ -51,7 +51,9 @@ function selectTabResults(factories, category, caps, enabled, limit) {
     const items = toItems(factories);
     const allowed = toItems(enabled);
     const max = Math.max(0, Number(limit) || 0);
-    const candidates = items.filter(entry => entry && allowed.indexOf(entry.category) >= 0);
+    // Math is always available in All (and any dedicated tab that asks for it),
+    // even though it has no tab of its own in enabledCategories.
+    const candidates = items.filter(entry => entry && (allowed.indexOf(entry.category) >= 0 || entry.category === "math"));
 
     if (category !== "all" && isValidCategory(category))
         return candidates.filter(entry => entry.category === category).slice(0, max);

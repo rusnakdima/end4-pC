@@ -47,7 +47,7 @@ class ZoneNavigationTests(unittest.TestCase):
         self.assertIn("onTabKey", WIDGET)
 
     def test_wrappers_keep_search_width(self):
-        self.assertIn("implicitWidth: searchBar.implicitWidth", WIDGET)
+        self.assertIn("implicitWidth: Math.max(searchBar.implicitWidth, categoryTabs.implicitWidth)", WIDGET)
         self.assertIn("implicitWidth: categoryTabs.implicitWidth", WIDGET)
         self.assertIn("implicitWidth: appResults.implicitWidth", WIDGET)
 
