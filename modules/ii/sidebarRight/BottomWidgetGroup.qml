@@ -54,13 +54,14 @@ Rectangle {
         },
     ]
 
-    Behavior on implicitHeight {
-        NumberAnimation {
-            duration: Appearance.animation.elementMove.duration
-            easing.type: Appearance.animation.elementMove.type
-            easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
-        }
-    }
+    // No card-level `Behavior on implicitHeight` here: ReorderableColumn's
+    // slot-height Behavior is the single motion source for every sidebar
+    // spoiler (see plan 002, Task 1a). Animating this card's implicitHeight as
+    // well makes the slot chase a moving target, so the collapse takes two
+    // animation steps - the card stays tall and empty while the content has
+    // already vanished, and the centred calendar grid is squeezed up over the
+    // header while expanding.
+    readonly property alias contentRow: bottomWidgetGroupRow
 
     Keys.onPressed: event => {
         if ((event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp) && event.modifiers === Qt.ControlModifier) {
@@ -94,6 +95,11 @@ Rectangle {
     RowLayout {
         id: bottomWidgetGroupRow
 
+        // The slot height animates while this row's content is already
+        // visible again. Clipping at the row (which starts below the header)
+        // keeps the centred calendar grid from painting over the header text
+        // while the card is still shorter than the grid.
+        clip: true
         visible: !root.collapsed
         anchors {
             top: header.bottom

@@ -96,6 +96,31 @@ TestCase {
         leaveSandbox();
     }
 
+    // The card must report its height immediately in both states. The only
+    // collapse animation lives in ReorderableColumn's slot; a card-level
+    // `Behavior on implicitHeight` would make the slot chase a moving target
+    // and leave the card tall (empty on collapse, overlapping the header on
+    // expand) for an extra animation step.
+    function test_collapsed_height_is_reported_immediately() {
+        verify(testCase.group.implicitHeight >= 350,
+            "the card must start at its expanded height");
+        Persistent.states.sidebar.bottomGroup.collapsed = true;
+        compare(testCase.group.collapsed, true, "the card must reflect the collapsed state");
+        verify(testCase.group.implicitHeight <= 60,
+            "collapsed height must be reported at once, without a nested card animation");
+        Persistent.states.sidebar.bottomGroup.collapsed = false;
+        verify(testCase.group.implicitHeight >= 350,
+            "expanded height must be reported at once, without a nested card animation");
+    }
+
+    // While the slot height animates, the content row can be smaller than the
+    // calendar grid it holds. The row is anchored below the header, so it must
+    // clip its children or the centred grid paints over the header text.
+    function test_content_row_clips_under_header() {
+        compare(testCase.group.contentRow?.clip, true,
+            "the content row must clip while the card height animates");
+    }
+
     function test_calendar_widget_survives_collapse_and_expand() {
         const first = waitForCalendar();
         verify(first !== null, "the calendar widget must load initially");
