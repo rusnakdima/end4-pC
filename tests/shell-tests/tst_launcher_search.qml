@@ -323,4 +323,41 @@ TestCase {
         verify(LauncherSearch.tabResults.length <= LauncherSearch.results.length);
         resetTabs();
     }
+
+    function test_clipboard_prefix_results_visible_in_all_tab() {
+        resetTabs();
+        const savedEntries = Cliphist.entries;
+        Cliphist.entries = ["12\texplicit clipboard text"];
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.activeCategory = "all";
+        LauncherSearch.query = ";clipboard";
+        tryCompare(LauncherSearch, "resultQuery", ";clipboard", 1000);
+        wait(150);
+        let found = false;
+        for (const entry of LauncherSearch.tabResults) {
+            if (entry.clipboard && entry.name === "explicit clipboard text")
+                found = true;
+        }
+        verify(found, "clipboard result missing from All tab for explicit ; prefix");
+        Cliphist.entries = savedEntries;
+        resetTabs();
+    }
+
+    function test_empty_clipboard_prefix_does_not_capture_every_query() {
+        resetTabs();
+        const savedPrefix = Config.options.search.prefix.clipboard;
+        const savedEntries = Cliphist.entries;
+        Config.options.search.prefix.clipboard = "";
+        Cliphist.entries = ["12\tfirefox clipboard entry"];
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.query = "fire";
+        tryCompare(LauncherSearch, "resultQuery", "fire", 1000);
+        wait(150);
+        const results = LauncherSearch.tabResults.slice();
+        Config.options.search.prefix.clipboard = savedPrefix;
+        Cliphist.entries = savedEntries;
+        resetTabs();
+        for (const entry of results)
+            verify(!entry.clipboard, "empty clipboard prefix captured an ordinary query");
+    }
 }

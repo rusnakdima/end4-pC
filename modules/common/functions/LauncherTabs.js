@@ -61,18 +61,24 @@ function selectTabResults(factories, category, caps, enabled, limit) {
     const capsObject = (caps && typeof caps === "object") ? caps : {};
     const result = [];
     for (const id of categoryOrder) {
-        if (result.length >= max)
-            break;
         const cap = Math.max(0, Number(capsObject[id]) || 0);
         let taken = 0;
         for (const entry of candidates) {
-            if (result.length >= max || taken >= cap)
+            if (result.length >= max)
                 break;
-            if (entry.category === id) {
+            if (entry.category !== id)
+                continue;
+            // An explicit operator (;, >, ? and friends) bypasses the
+            // per-category cap: the user asked for that source directly.
+            if (entry.explicitPrefix) {
+                result.push(entry);
+            } else if (taken < cap) {
                 result.push(entry);
                 taken++;
             }
         }
+        if (result.length >= max)
+            break;
     }
     return result;
 }

@@ -71,10 +71,14 @@ Singleton {
         root.activeCategory = (def === "all" || LauncherTabs.isCategoryEnabled(Config.options.search.tabs.enabledCategories,def)) ? def : "all";
     }
 
-    function tagCategory(items, category) {
+    function tagCategory(items, category, explicitPrefix = false) {
         for (const entry of (Array.isArray(items) ? items : [])) {
-            if (entry)
+            if (entry) {
                 entry.category = category;
+                // An explicit operator (;, >, ? ...) must survive the All-tab
+                // caps, unlike an ordinary command result of the same category.
+                entry.explicitPrefix = explicitPrefix;
+            }
         }
         return items;
     }
@@ -306,8 +310,15 @@ Singleton {
         };
     }
 
+    // An empty prefix (a user can clear it in Settings) must never match
+    // every query: startsWith("") is always true.
+    function hasPrefix(text, prefix) {
+        const p = String(prefix ?? "");
+        return p.length > 0 && String(text ?? "").startsWith(p);
+    }
+
     function ensurePrefix(prefix) {
-        if ([Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.symbols, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch,].some(i => root.query.startsWith(i))) {
+        if ([Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.symbols, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch,].some(i => root.hasPrefix(root.query, i))) {
             root.query = prefix + root.query.slice(1);
         } else {
             root.query = prefix + root.query;
@@ -687,7 +698,7 @@ Singleton {
         interval: Config.options.search.nonAppResultDelay
         onTriggered: {
             let expr = root.resultQuery;
-            if (expr.startsWith(Config.options.search.prefix.math)) {
+            if (root.hasPrefix(expr, Config.options.search.prefix.math)) {
                 expr = expr.slice(Config.options.search.prefix.math.length);
             }
             mathProc.calculateExpression(expr);
@@ -722,7 +733,7 @@ Singleton {
             return [];
 
         ///////////// Special cases ///////////////
-        if (root.resultQuery.startsWith(Config.options.search.prefix.clipboard)) {
+        if (root.hasPrefix(root.resultQuery, Config.options.search.prefix.clipboard)) {
             // Clipboard
             const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.clipboard);
             const clipboardEntries = Cliphist.fuzzyQuery(searchString);
@@ -792,8 +803,8 @@ Singleton {
                     }
                 })]
             }));
-            return tagCategory([...lostPins, ...clipboardResults.filter(result => result.pinned), ...clipboardResults.filter(result => !result.pinned)], "commands");
-        } else if (root.resultQuery.startsWith(Config.options.search.prefix.emojis)) {
+            return tagCategory([...lostPins, ...clipboardResults.filter(result => result.pinned), ...clipboardResults.filter(result => !result.pinned)], "commands", true);
+        } else if (root.hasPrefix(root.resultQuery, Config.options.search.prefix.emojis)) {
             // Emojis
             const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.emojis);
             return tagCategory(Emojis.fuzzyQuery(searchString).map(entry => {
@@ -809,8 +820,8 @@ Singleton {
                         Quickshell.clipboardText = entry.match(/^\s*(\S+)/)?.[1];
                     }
                 });
-            }).filter(Boolean), "commands");
-        } else if (root.resultQuery.startsWith(Config.options.search.prefix.keybinds ?? "<")) {
+            }).filter(Boolean), "commands", true);
+        } else if (root.hasPrefix(root.resultQuery, Config.options.search.prefix.keybinds ?? "<")) {
             // Keybinds
             const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.keybinds ?? "<");
             const flatBinds = (function flatten(node) {
@@ -840,8 +851,8 @@ Singleton {
                         Quickshell.clipboardText = keyStr;
                     }
                 });
-            }).filter(Boolean), "commands");
-        } else if (root.resultQuery.startsWith(Config.options.search.prefix.symbols)) {
+            }).filter(Boolean), "commands", true);
+        } else if (root.hasPrefix(root.resultQuery, Config.options.search.prefix.symbols)) {
             // Material Symbols
             const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.symbols);
             return tagCategory(MaterialSymbolsSearch.fuzzyQuery(searchString).map(entry => {
@@ -860,7 +871,7 @@ Singleton {
                         Quickshell.clipboardText = symName;
                     }
                 });
-            }).filter(Boolean), "commands");
+            }).filter(Boolean), "commands", true);
         } else if (Config.options.search.omni.enableAiShortcuts && /^(?:gpt|chatgpt|claude|ai)\b/i.test(root.query.trim())) {
             // Optional AI quick-launch prefixes: gpt, chatgpt, claude, ai
             const fullTrimmed = root.query.trim();
@@ -881,7 +892,7 @@ Singleton {
                         if (prompt) Quickshell.clipboardText = prompt;
                         Quickshell.execDetached(["python3", root.helperScriptPath, "open-claude", prompt]);
                     }
-                })], "commands");
+                })], "commands", true);
             } else if (prefix === "gpt" || prefix === "chatgpt") {
                 return tagCategory([resultComp.createObject(null, {
                     name: prompt || "ChatGPT",
@@ -895,7 +906,7 @@ Singleton {
                         if (prompt) Quickshell.clipboardText = prompt;
                         Quickshell.execDetached(["python3", root.helperScriptPath, "open-chatgpt", prompt]);
                     }
-                })], "commands");
+                })], "commands", true);
             }
 
             return tagCategory([resultComp.createObject(null, {
@@ -913,7 +924,7 @@ Singleton {
                         });
                     }
                 }
-            })], "commands");
+            })], "commands", true);
         } else if (Config.options.search.omni.enableSpotify && /^[pqPQ](\s+.*)?$/.test(root.query)) {
             // Optional Spotify Play (p <song>) or Queue (q <song>)
             const isPlay = root.query[0].toLowerCase() === "p";
@@ -950,7 +961,7 @@ Singleton {
                     iconType: LauncherSearchResult.IconType.Material,
                     execute: () => {}
                 });
-                return tagCategory(historyItems.length > 0 ? historyItems.concat([promptItem]) : [promptItem], "media");
+                return tagCategory(historyItems.length > 0 ? historyItems.concat([promptItem]) : [promptItem], "media", true);
             }
 
             const directItem = resultComp.createObject(null, {
@@ -989,10 +1000,10 @@ Singleton {
                         ]
                     });
                 });
-                return tagCategory(historyItems.concat(trackItems).concat([directItem]), "media");
+                return tagCategory(historyItems.concat(trackItems).concat([directItem]), "media", true);
             }
 
-            return tagCategory(historyItems.concat([directItem]), "media");
+            return tagCategory(historyItems.concat([directItem]), "media", true);
         }
 
         ////////////////// Init ///////////////////
@@ -1019,7 +1030,6 @@ Singleton {
                 const factory = () => resultComp.createObject(null, {
                     name: item.name,
                     rawValue: item.path,
-                    mediaKind: item.kind,
                     comment: item.comment,
                     verb: Translation.tr("Open"),
                     type: type,
@@ -1101,7 +1111,7 @@ Singleton {
             execute: () => {
                 let cleanedCommand = root.resultQuery.replace("file://", "");
                 cleanedCommand = StringUtils.cleanPrefix(cleanedCommand, Config.options.search.prefix.shellCommand);
-                if (cleanedCommand.startsWith(Config.options.search.prefix.shellCommand)) {
+                if (root.hasPrefix(cleanedCommand, Config.options.search.prefix.shellCommand)) {
                     cleanedCommand = cleanedCommand.slice(Config.options.search.prefix.shellCommand.length);
                 }
                 const escaped = StringUtils.shellSingleQuoteEscape(cleanedCommand);
@@ -1298,9 +1308,9 @@ Singleton {
             }
         }
         const startsWithNumber = /^\d/.test(root.resultQuery);
-        const startsWithMathPrefix = root.resultQuery.startsWith(Config.options.search.prefix.math);
-        const startsWithShellCommandPrefix = root.resultQuery.startsWith(Config.options.search.prefix.shellCommand);
-        const startsWithWebSearchPrefix = root.resultQuery.startsWith(Config.options.search.prefix.webSearch);
+        const startsWithMathPrefix = root.hasPrefix(root.resultQuery, Config.options.search.prefix.math);
+        const startsWithShellCommandPrefix = root.hasPrefix(root.resultQuery, Config.options.search.prefix.shellCommand);
+        const startsWithWebSearchPrefix = root.hasPrefix(root.resultQuery, Config.options.search.prefix.webSearch);
         if (startsWithNumber || startsWithMathPrefix) {
             result.push(mathFactory);
         } else if (startsWithShellCommandPrefix || root.completionActive) {
@@ -1362,6 +1372,8 @@ Singleton {
             // it onto the instance the tab strip and results view read.
             if (entry.category)
                 object.category = entry.category;
+            if (entry.explicitPrefix)
+                object.explicitPrefix = true;
             return object;
         });
     }

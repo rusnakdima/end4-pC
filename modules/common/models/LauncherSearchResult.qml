@@ -10,7 +10,6 @@ QtObject {
     property var fontType: LauncherSearchResult.FontType.Normal
     property string name: ""
     property string rawValue: ""
-    property string mediaKind: ""
     property string iconName: ""
     property var iconType: LauncherSearchResult.IconType.None
     property string verb: ""
@@ -34,4 +33,7 @@ QtObject {
 
     // Extra stuff to allow for more flexibility
     property string category: type
+    // Set on results produced by an explicit operator (;, >, ? ...). Used by
+    // the All tab to keep those results even when the category cap is zero.
+    property bool explicitPrefix: false
 }

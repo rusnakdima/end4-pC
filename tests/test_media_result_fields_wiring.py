@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static wiring checks for media result fields."""
+"""Media results carry a path, not an inline-preview kind."""
 
 import unittest
 from pathlib import Path
@@ -12,14 +12,13 @@ def source(relative):
 
 
 class MediaResultFieldTests(unittest.TestCase):
-    def test_result_has_media_kind(self):
-        self.assertIn('property string mediaKind: ""',
-                      source("modules/common/models/LauncherSearchResult.qml"))
+    def test_result_has_no_media_kind(self):
+        self.assertNotIn("mediaKind", source("modules/common/models/LauncherSearchResult.qml"))
 
-    def test_media_factory_sets_fields(self):
+    def test_media_factory_sets_path_only(self):
         text = source("services/LauncherSearch.qml")
         self.assertIn("rawValue: item.path", text)
-        self.assertIn("mediaKind: item.kind", text)
+        self.assertNotIn("mediaKind: item.kind", text)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,11 @@ RowLayout {
 
     signal tabKey(bool shift, bool control)
 
+    function hasPrefix(text, prefix) {
+        const value = String(prefix ?? "");
+        return value.length > 0 && String(text ?? "").startsWith(value);
+    }
+
     function forceFocus() {
         searchInput.forceActiveFocus();
     }
@@ -35,15 +40,15 @@ RowLayout {
         if (Config.options.search.omni.enableAiShortcuts && /^(?:gpt|chatgpt|claude|ai)\b/i.test(root.searchingText.trim())) return SearchBar.SearchPrefixType.AskAI;
         if (Config.options.search.omni.enableSpotify && /^[pP]\s+/.test(root.searchingText)) return SearchBar.SearchPrefixType.SpotifyPlay;
         if (Config.options.search.omni.enableSpotify && /^[qQ]\s+/.test(root.searchingText)) return SearchBar.SearchPrefixType.SpotifyQueue;
-        if (root.searchingText.startsWith(Config.options.search.prefix.action)) return SearchBar.SearchPrefixType.Action;
-        if (root.searchingText.startsWith(Config.options.search.prefix.app)) return SearchBar.SearchPrefixType.App;
-        if (root.searchingText.startsWith(Config.options.search.prefix.clipboard)) return SearchBar.SearchPrefixType.Clipboard;
-        if (root.searchingText.startsWith(Config.options.search.prefix.emojis)) return SearchBar.SearchPrefixType.Emojis;
-        if (root.searchingText.startsWith(Config.options.search.prefix.symbols)) return SearchBar.SearchPrefixType.Symbols;
-        if (root.searchingText.startsWith(Config.options.search.prefix.math)) return SearchBar.SearchPrefixType.Math;
-        if (root.searchingText.startsWith(Config.options.search.prefix.shellCommand)) return SearchBar.SearchPrefixType.ShellCommand;
-        if (root.searchingText.startsWith(Config.options.search.prefix.webSearch)) return SearchBar.SearchPrefixType.WebSearch;
-        if (root.searchingText.startsWith(Config.options.search.prefix.keybinds ?? "<")) return SearchBar.SearchPrefixType.Keybinds;
+        if (root.hasPrefix(root.searchingText, Config.options.search.prefix.action)) return SearchBar.SearchPrefixType.Action;
+        if (root.hasPrefix(root.searchingText, Config.options.search.prefix.app)) return SearchBar.SearchPrefixType.App;
+        if (root.hasPrefix(root.searchingText, Config.options.search.prefix.clipboard)) return SearchBar.SearchPrefixType.Clipboard;
+        if (root.hasPrefix(root.searchingText, Config.options.search.prefix.emojis)) return SearchBar.SearchPrefixType.Emojis;
+        if (root.hasPrefix(root.searchingText, Config.options.search.prefix.symbols)) return SearchBar.SearchPrefixType.Symbols;
+        if (root.hasPrefix(root.searchingText, Config.options.search.prefix.math)) return SearchBar.SearchPrefixType.Math;
+        if (root.hasPrefix(root.searchingText, Config.options.search.prefix.shellCommand)) return SearchBar.SearchPrefixType.ShellCommand;
+        if (root.hasPrefix(root.searchingText, Config.options.search.prefix.webSearch)) return SearchBar.SearchPrefixType.WebSearch;
+        if (root.hasPrefix(root.searchingText, Config.options.search.prefix.keybinds ?? "<")) return SearchBar.SearchPrefixType.Keybinds;
         return SearchBar.SearchPrefixType.DefaultSearch;
     }
     

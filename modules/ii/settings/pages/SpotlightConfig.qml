@@ -35,17 +35,6 @@ ContentPage {
                     value: Config.options.search.engineBaseUrl
                     onValueChanged: Config.options.search.engineBaseUrl = value
                 }
-                ConfigTextArea {
-                    text: Translation.tr("Web search prefix")
-                    value: Config.options.search.prefix.webSearch
-                    onValueChanged: Config.options.search.prefix.webSearch = value
-                }
-                ConfigSwitch {
-                    buttonIcon: "content_copy"
-                    text: Translation.tr("Clipboard prefix")
-                    checked: Config.options.search.prefix.clipboard === ";"
-                    onCheckedChanged: Config.options.search.prefix.clipboard = checked ? ";" : ""
-                }
                 ConfigSwitch {
                     buttonIcon: "bolt"
                     text: Translation.tr("Sloppy clipboard search")
@@ -280,23 +269,41 @@ ContentPage {
                     ConfigRow {
                         uniform: true
                         ConfigTextArea {
+                            id: actionPrefixField
                             Layout.fillWidth: true
                             buttonIcon: "bolt"
                             fieldWidth: 100
                             text: Translation.tr("Action")
-                            value: searchOptions.prefix.action
+                            value: Config.options.search.prefix.action
                             onValueChanged: {
-                                searchOptions.prefix.action = value;
+                                actionPrefixSaveTimer.restart();
+                            }
+                            // Config reloads 50 ms after a write; saving on every keystroke
+                            // races with that reload and drops characters while typing.
+                            Timer {
+                                id: actionPrefixSaveTimer
+                                interval: 500
+                                repeat: false
+                                onTriggered: Config.options.search.prefix.action = actionPrefixField.value
                             }
                         }
                         ConfigTextArea {
+                            id: clipboardPrefixField
                             Layout.fillWidth: true
                             buttonIcon: "content_paste"
                             fieldWidth: 100
                             text: Translation.tr("Clipboard")
-                            value: searchOptions.prefix.clipboard
+                            value: Config.options.search.prefix.clipboard
                             onValueChanged: {
-                                searchOptions.prefix.clipboard = value;
+                                clipboardPrefixSaveTimer.restart();
+                            }
+                            // Config reloads 50 ms after a write; saving on every keystroke
+                            // races with that reload and drops characters while typing.
+                            Timer {
+                                id: clipboardPrefixSaveTimer
+                                interval: 500
+                                repeat: false
+                                onTriggered: Config.options.search.prefix.clipboard = clipboardPrefixField.value
                             }
                         }
                     }
@@ -304,23 +311,41 @@ ContentPage {
                     ConfigRow {
                         uniform: true
                         ConfigTextArea {
+                            id: emojisPrefixField
                             Layout.fillWidth: true
                             buttonIcon: "mood"
                             fieldWidth: 100
                             text: Translation.tr("Emojis")
-                            value: searchOptions.prefix.emojis
+                            value: Config.options.search.prefix.emojis
                             onValueChanged: {
-                                searchOptions.prefix.emojis = value;
+                                emojisPrefixSaveTimer.restart();
+                            }
+                            // Config reloads 50 ms after a write; saving on every keystroke
+                            // races with that reload and drops characters while typing.
+                            Timer {
+                                id: emojisPrefixSaveTimer
+                                interval: 500
+                                repeat: false
+                                onTriggered: Config.options.search.prefix.emojis = emojisPrefixField.value
                             }
                         }
                         ConfigTextArea {
+                            id: symbolsPrefixField
                             Layout.fillWidth: true
                             buttonIcon: "emoji_symbols"
                             fieldWidth: 100
                             text: Translation.tr("Icons")
-                            value: searchOptions.prefix.symbols
+                            value: Config.options.search.prefix.symbols
                             onValueChanged: {
-                                searchOptions.prefix.symbols = value;
+                                symbolsPrefixSaveTimer.restart();
+                            }
+                            // Config reloads 50 ms after a write; saving on every keystroke
+                            // races with that reload and drops characters while typing.
+                            Timer {
+                                id: symbolsPrefixSaveTimer
+                                interval: 500
+                                repeat: false
+                                onTriggered: Config.options.search.prefix.symbols = symbolsPrefixField.value
                             }
                         }
                     }
@@ -328,23 +353,41 @@ ContentPage {
                     ConfigRow {
                         uniform: true
                         ConfigTextArea {
+                            id: shellCommandPrefixField
                             Layout.fillWidth: true
                             buttonIcon: "terminal"
                             fieldWidth: 100
                             text: Translation.tr("Shell command")
-                            value: searchOptions.prefix.shellCommand
+                            value: Config.options.search.prefix.shellCommand
                             onValueChanged: {
-                                searchOptions.prefix.shellCommand = value;
+                                shellCommandPrefixSaveTimer.restart();
+                            }
+                            // Config reloads 50 ms after a write; saving on every keystroke
+                            // races with that reload and drops characters while typing.
+                            Timer {
+                                id: shellCommandPrefixSaveTimer
+                                interval: 500
+                                repeat: false
+                                onTriggered: Config.options.search.prefix.shellCommand = shellCommandPrefixField.value
                             }
                         }
                         ConfigTextArea {
+                            id: webSearchPrefixField
                             Layout.fillWidth: true
-                            fieldWidth: 100
                             buttonIcon: "travel_explore"
+                            fieldWidth: 100
                             text: Translation.tr("Web search")
-                            value: searchOptions.prefix.webSearch
+                            value: Config.options.search.prefix.webSearch
                             onValueChanged: {
-                                searchOptions.prefix.webSearch = value;
+                                webSearchPrefixSaveTimer.restart();
+                            }
+                            // Config reloads 50 ms after a write; saving on every keystroke
+                            // races with that reload and drops characters while typing.
+                            Timer {
+                                id: webSearchPrefixSaveTimer
+                                interval: 500
+                                repeat: false
+                                onTriggered: Config.options.search.prefix.webSearch = webSearchPrefixField.value
                             }
                         }
                     }
@@ -352,59 +395,60 @@ ContentPage {
                     ConfigRow {
                         uniform: true
                         ConfigTextArea {
+                            id: appPrefixField
                             Layout.fillWidth: true
                             buttonIcon: "apps"
                             fieldWidth: 100
                             text: Translation.tr("Apps")
-                            value: searchOptions.prefix.app
+                            value: Config.options.search.prefix.app
                             onValueChanged: {
-                                searchOptions.prefix.app = value;
+                                appPrefixSaveTimer.restart();
+                            }
+                            // Config reloads 50 ms after a write; saving on every keystroke
+                            // races with that reload and drops characters while typing.
+                            Timer {
+                                id: appPrefixSaveTimer
+                                interval: 500
+                                repeat: false
+                                onTriggered: Config.options.search.prefix.app = appPrefixField.value
                             }
                         }
                         ConfigTextArea {
+                            id: keybindsPrefixField
                             Layout.fillWidth: true
                             buttonIcon: "keyboard_command_key"
                             fieldWidth: 100
                             text: Translation.tr("Keybinds")
-                            value: searchOptions.prefix.keybinds
+                            value: Config.options.search.prefix.keybinds
                             onValueChanged: {
-                                searchOptions.prefix.keybinds = value;
+                                keybindsPrefixSaveTimer.restart();
+                            }
+                            // Config reloads 50 ms after a write; saving on every keystroke
+                            // races with that reload and drops characters while typing.
+                            Timer {
+                                id: keybindsPrefixSaveTimer
+                                interval: 500
+                                repeat: false
+                                onTriggered: Config.options.search.prefix.keybinds = keybindsPrefixField.value
                             }
                         }
                         ConfigTextArea {
+                            id: mathPrefixField
                             Layout.fillWidth: true
                             buttonIcon: "calculate"
                             fieldWidth: 100
                             text: Translation.tr("Math")
-                            value: searchOptions.prefix.math
+                            value: Config.options.search.prefix.math
                             onValueChanged: {
-                                searchOptions.prefix.math = value;
+                                mathPrefixSaveTimer.restart();
                             }
-                        }
-                    }
-                }
-            }
-            ContentSubsection {
-                title: Translation.tr("Web search")
-
-                GroupedList {
-                    ConfigTextArea {
-                        id: baseUrlField
-                        Layout.fillWidth: true
-                        fieldWidth: 320
-                        buttonIcon: "travel_explore"
-                        text: Translation.tr("Base URL")
-                        value: searchOptions.engineBaseUrl
-                        onValueChanged: {
-                            baseUrlDebounceTimer.restart();
-                        }
-
-                        Timer {
-                            id: baseUrlDebounceTimer
-                            interval: 600
-                            repeat: false
-                            onTriggered: {
-                                searchOptions.engineBaseUrl = baseUrlField.value;
+                            // Config reloads 50 ms after a write; saving on every keystroke
+                            // races with that reload and drops characters while typing.
+                            Timer {
+                                id: mathPrefixSaveTimer
+                                interval: 500
+                                repeat: false
+                                onTriggered: Config.options.search.prefix.math = mathPrefixField.value
                             }
                         }
                     }

@@ -41,36 +41,19 @@ RippleButton {
     activeFocusOnTab: false
     property int horizontalMargin: 10
     property int buttonHorizontalPadding: 10
-    property int buttonVerticalPadding: 6
+    property int buttonVerticalPadding: 2
     property bool keyboardDown: false
     property bool itemIsDir: entry?.isDir ?? false
-    property string mediaKind: entry?.mediaKind ?? ""
     // Selection follows the list's keyboard cursor, not the mouse pointer.
     // Hover still gets RippleButton's subtle tint, but never steals selection.
     readonly property bool selected: ListView.isCurrentItem
-    readonly property bool mediaPreviewActive: mediaPreviewLoader.active
-
-    function updateMediaPreview() {
-        if (root.selected && (root.mediaKind === "image" || root.mediaKind === "video"))
-            mediaPreviewTimer.restart();
-        else {
-            mediaPreviewTimer.stop();
-            mediaPreviewLoader.active = false;
-        }
-    }
-
-    onSelectedChanged: root.updateMediaPreview()
-    onMediaKindChanged: root.updateMediaPreview()
-
-    Timer {
-        id: mediaPreviewTimer
-        interval: 1000
-        repeat: false
-        onTriggered: mediaPreviewLoader.active = true
-    }
 
     implicitHeight: rowLayout.implicitHeight + root.buttonVerticalPadding * 2
     implicitWidth: rowLayout.implicitWidth + root.buttonHorizontalPadding * 2
+    leftPadding: root.horizontalMargin + root.buttonHorizontalPadding
+    rightPadding: root.horizontalMargin + root.buttonHorizontalPadding
+    topPadding: root.buttonVerticalPadding
+    bottomPadding: root.buttonVerticalPadding
     buttonRadius: Appearance.rounding.normal
     colBackground: (root.down || root.keyboardDown) ? Appearance.colors.colPrimaryContainerActive : 
         (selected ? Appearance.colors.colPrimaryContainer : 
@@ -154,12 +137,12 @@ RippleButton {
         }
     }
 
-    RowLayout {
+    // Own the control's contentItem instead of adding a child RowLayout: a
+    // child of a Control is parented to its default contentItem, which nested
+    // a second layout and doubled the row height.
+    contentItem: RowLayout {
         id: rowLayout
-        spacing: iconLoader.sourceComponent === null ? 0 : 10
-        anchors.fill: parent
-        anchors.leftMargin: root.horizontalMargin + root.buttonHorizontalPadding
-        anchors.rightMargin: root.horizontalMargin + root.buttonHorizontalPadding
+        spacing: iconLoader.sourceComponent === null ? 0 : 8
 
         // Icon
         Loader {
@@ -183,8 +166,8 @@ RippleButton {
             id: iconImageComponent
             IconImage {
                 source: SystemAppearance.iconPath(root.iconName, "image-missing")
-                width: 35
-                height: 35
+                width: 28
+                height: 28
             }
         }
 
@@ -192,7 +175,7 @@ RippleButton {
             id: materialSymbolComponent
             MaterialSymbol {
                 text: root.materialSymbol
-                iconSize: 30
+                iconSize: 26
                 color: root.colForeground
             }
         }
@@ -297,22 +280,6 @@ RippleButton {
         }
 
         Loader {
-            id: mediaPreviewLoader
-            active: false
-            Layout.preferredWidth: 96
-            Layout.preferredHeight: 64
-            Layout.alignment: Qt.AlignVCenter
-            sourceComponent: ThumbnailImage {
-                width: 96
-                height: 64
-                sourcePath: root.rawValue
-                sourceSize: Qt.size(96, 64)
-                generateThumbnail: true
-                fillMode: Image.PreserveAspectCrop
-            }
-        }
-
-        Loader {
             id: controlLoader
             active: root.hasControl
             visible: active
@@ -391,50 +358,53 @@ RippleButton {
             }
         }
 
-        RowLayout {
-            Layout.alignment: Qt.AlignTop
-            Layout.topMargin: root.buttonVerticalPadding
-            Layout.bottomMargin: -root.buttonVerticalPadding // Why is this necessary? Good question.
-            spacing: 4
-            Repeater {
-                model: (root.entry.actions ?? []).slice(0, 4)
-                delegate: RippleButton {
-                    id: actionButton
-                    required property var modelData
-                    property var iconType: modelData.iconType
-                    property string iconName: modelData.iconName ?? ""
-                    implicitHeight: 34
-                    implicitWidth: 34
+        // Action buttons are an affordance for the active row. Keeping them
+        // out of the layout for every other row is what makes the list compact.
+        Loader {
+            active: (root.selected || root.hovered) && (root.entry?.actions ?? []).length > 0
+            Layout.alignment: Qt.AlignVCenter
+            sourceComponent: RowLayout {
+                spacing: 4
+                Repeater {
+                    model: (root.entry.actions ?? []).slice(0, 4)
+                    delegate: RippleButton {
+                        id: actionButton
+                        required property var modelData
+                        property var iconType: modelData.iconType
+                        property string iconName: modelData.iconName ?? ""
+                        implicitHeight: 26
+                        implicitWidth: 26
 
-                    colBackgroundHover: Appearance.colors.colSecondaryContainerHover
-                    colRipple: Appearance.colors.colSecondaryContainerActive
+                        colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                        colRipple: Appearance.colors.colSecondaryContainerActive
 
-                    contentItem: Item {
-                        id: actionContentItem
-                        anchors.centerIn: parent
-                        Loader {
+                        contentItem: Item {
+                            id: actionContentItem
                             anchors.centerIn: parent
-                            active: actionButton.iconType === LauncherSearchResult.IconType.Material || actionButton.iconName === ""
-                            sourceComponent: MaterialSymbol {
-                                text: actionButton.iconName || "video_settings"
-                                font.pixelSize: Appearance.font.pixelSize.hugeass
-                                color: root.colForeground
+                            Loader {
+                                anchors.centerIn: parent
+                                active: actionButton.iconType === LauncherSearchResult.IconType.Material || actionButton.iconName === ""
+                                sourceComponent: MaterialSymbol {
+                                    text: actionButton.iconName || "video_settings"
+                                    font.pixelSize: Appearance.font.pixelSize.large
+                                    color: root.colForeground
+                                }
+                            }
+                            Loader {
+                                anchors.centerIn: parent
+                                active: actionButton.iconType === LauncherSearchResult.IconType.System && actionButton.iconName !== ""
+                                sourceComponent: IconImage {
+                                    source: SystemAppearance.iconPath(actionButton.iconName)
+                                    implicitSize: 18
+                                }
                             }
                         }
-                        Loader {
-                            anchors.centerIn: parent
-                            active: actionButton.iconType === LauncherSearchResult.IconType.System && actionButton.iconName !== ""
-                            sourceComponent: IconImage {
-                                source: SystemAppearance.iconPath(actionButton.iconName)
-                                implicitSize: 20
-                            }
+
+                        onClicked: modelData.execute()
+
+                        StyledToolTip {
+                            text: modelData.name
                         }
-                    }
-
-                    onClicked: modelData.execute()
-
-                    StyledToolTip {
-                        text: modelData.name
                     }
                 }
             }
