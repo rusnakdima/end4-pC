@@ -69,6 +69,10 @@ Singleton {
     }
 
     function closeChat(): void {
+        // Closing the chat during a recording must stop the microphone too;
+        // otherwise the bar/pill keeps recording with no visible surface.
+        if (root.state === "listening")
+            root.dictationStopRequested();
         root.chatVisible = false;
         root.pendingTranscript = "";
         root.state = "idle";

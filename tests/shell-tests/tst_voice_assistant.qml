@@ -60,6 +60,15 @@ TestCase {
         compare(VoiceAssistant.pendingTranscript, "");
     }
 
+    function test_close_chat_stops_active_dictation() {
+        reset();
+        VoiceAssistant.activate();
+        VoiceAssistant.closeChat();
+        compare(VoiceAssistant.state, "idle");
+        compare(VoiceAssistant.chatVisible, false);
+        compare(stopSpy.count, 1);
+    }
+
     function test_cancel_listening_keeps_chat_open() {
         reset();
         VoiceAssistant.activate();
