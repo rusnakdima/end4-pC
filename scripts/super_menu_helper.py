@@ -447,6 +447,120 @@ def search_files(raw_query: str) -> list[dict]:
     return results[:12]
 
 
+MEDIA_IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "tif", "tiff", "ico", "heic"}
+MEDIA_VIDEO_EXTENSIONS = {"mp4", "mkv", "webm", "avi", "mov", "m4v", "3gp", "ogv"}
+MEDIA_AUDIO_EXTENSIONS = {"mp3", "flac", "ogg", "opus", "wav", "aac", "m4a", "wma"}
+
+
+def _media_kind(path_str: str) -> str | None:
+    ext = Path(path_str).suffix.lower().lstrip(".")
+    if ext in MEDIA_IMAGE_EXTENSIONS:
+        return "image"
+    if ext in MEDIA_VIDEO_EXTENSIONS:
+        return "video"
+    if ext in MEDIA_AUDIO_EXTENSIONS:
+        return "audio"
+    return None
+
+
+def xdg_media_folders() -> list[str]:
+    """Pictures/Videos/Music from user-dirs.dirs, with conventional fallbacks."""
+    values: dict[str, str] = {}
+    try:
+        lines = (Path(HOME) / ".config" / "user-dirs.dirs").read_text(encoding="utf-8").splitlines()
+        for line in lines:
+            match = re.match(r'^\s*XDG_(PICTURES|VIDEOS|MUSIC)_DIR="?([^"\n]+)"?', line)
+            if not match:
+                continue
+            value = match.group(2).strip().replace("$HOME", HOME)
+            if not os.path.isabs(value):
+                value = os.path.join(HOME, value)
+            values[match.group(1)] = os.path.expanduser(value)
+    except Exception:
+        pass
+
+    folders: list[str] = []
+    for key, fallback in (("PICTURES", "Pictures"), ("VIDEOS", "Videos"), ("MUSIC", "Music")):
+        folder = values.get(key) or os.path.join(HOME, fallback)
+        if folder not in folders:
+            folders.append(folder)
+    downloads = os.path.join(HOME, "Downloads")
+    if downloads not in folders:
+        folders.append(downloads)
+    return folders
+
+
+def media_search(query: str, folders: list[str] | None = None, limit: int = 12) -> list[dict]:
+    """Find local image/video/audio files by basename in the given folders."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    try:
+        limit = max(1, int(limit))
+    except (TypeError, ValueError):
+        limit = 12
+
+    search_dirs = [folder for folder in (folders or xdg_media_folders()) if folder and os.path.isdir(folder)]
+    if not search_dirs:
+        return []
+
+    extensions = sorted(MEDIA_IMAGE_EXTENSIONS | MEDIA_VIDEO_EXTENSIONS | MEDIA_AUDIO_EXTENSIONS)
+    paths: list[str] = []
+    seen: set[str] = set()
+
+    def add(path: str) -> None:
+        norm = os.path.normpath(path)
+        if norm not in seen:
+            seen.add(norm)
+            paths.append(norm)
+
+    fd = shutil.which("fd")
+    if fd:
+        try:
+            command = [fd, "--follow", "--type", "f", "--max-depth", "4", "--max-results", str(limit),
+                       "--color", "never", "-i", q]
+            for ext in extensions:
+                command += ["--extension", ext]
+            command += search_dirs
+            output = subprocess.check_output(command, text=True, stderr=subprocess.DEVNULL, timeout=1.5)
+            for line in output.splitlines():
+                if line.strip() and _media_kind(line.strip()):
+                    add(line.strip())
+        except Exception:
+            pass
+
+    if not paths:
+        for folder in search_dirs:
+            for root, dirs, files in os.walk(folder):
+                depth = root[len(folder):].count(os.sep)
+                if depth >= 4:
+                    dirs[:] = []
+                    continue
+                dirs[:] = [d for d in dirs if not d.startswith(".")]
+                for name in files:
+                    if name.startswith(".") or not _media_kind(name) or q.lower() not in name.lower():
+                        continue
+                    add(os.path.join(root, name))
+                    if len(paths) >= limit:
+                        break
+                if len(paths) >= limit:
+                    break
+            if len(paths) >= limit:
+                break
+
+    results: list[dict] = []
+    for path in paths[:limit]:
+        entry = make_file_entry(path)
+        if not entry:
+            continue
+        entry["comment"] = f"{path} — Open with default app"
+        entry["verb"] = "Open"
+        entry["is_dir"] = False
+        entry["kind"] = _media_kind(path)
+        results.append(entry)
+    return results
+
+
 # Executable names keyed by the PATH string they were scanned from. Launcher
 # completions fire on every keystroke, so rescanning PATH each time is wasteful.
 _COMPLETION_PATH_CACHE: dict[str, list[str]] = {}
@@ -967,6 +1081,18 @@ def main() -> None:
         record_history(arg, arg2, arg3)
     elif cmd == "complete":
         print(json.dumps(complete(arg), ensure_ascii=False))
+    elif cmd == "media-search":
+        try:
+            folders = json.loads(arg2) if arg2 else []
+        except (TypeError, ValueError):
+            folders = []
+        if not isinstance(folders, list):
+            folders = []
+        try:
+            limit = int(arg3) if arg3 else 12
+        except (TypeError, ValueError):
+            limit = 12
+        print(json.dumps(media_search(arg, folders, limit), ensure_ascii=False))
     elif cmd == "clipboard-classify":
         try:
             texts = json.loads(arg)
