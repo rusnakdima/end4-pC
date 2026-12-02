@@ -581,4 +581,46 @@ TestCase {
         // 0xdead is gone; 0x1 is still a span window and stays.
         compare(plan.spans.join(","), "0x1");
     }
+
+    // ------------------------------------------------------------------
+    // enabled: a rule that is switched off stays saved but does nothing
+    // ------------------------------------------------------------------
+
+    function test_a_disabled_rule_is_ignored_everywhere() {
+        const disabled = [{ "class": "kitty", "mode": "stacking", "disableOpacity": true, "pin": true, "enabled": false }];
+        compare(WindowMode.ruleEnabled(disabled[0]), false);
+        compare(WindowMode.matchRule("kitty", disabled), null);
+        compare(WindowMode.desiredFloat("kitty", "tiling", disabled), null);
+        compare(WindowMode.desiredSpan("kitty", disabled), false);
+        compare(WindowMode.disablesOpacity("kitty", disabled), false);
+        compare(WindowMode.wantsAlwaysOnTop("kitty", disabled), false);
+
+        // The same rule with the switch on still applies.
+        const enabled = [{ "class": "kitty", "mode": "stacking", "disableOpacity": true, "pin": true, "enabled": true }];
+        compare(WindowMode.ruleEnabled(enabled[0]), true);
+        verify(WindowMode.matchRule("kitty", enabled) !== null);
+        compare(WindowMode.desiredFloat("kitty", "tiling", enabled), true);
+        compare(WindowMode.disablesOpacity("kitty", enabled), true);
+        compare(WindowMode.wantsAlwaysOnTop("kitty", enabled), true);
+    }
+
+    function test_a_rule_without_an_enabled_field_is_active() {
+        const legacy = [{ "class": "kitty", "mode": "stacking" }];
+        compare(WindowMode.ruleEnabled(legacy[0]), true);
+        verify(WindowMode.matchRule("kitty", legacy) !== null);
+    }
+
+    function test_a_disabled_rule_emits_no_window_rules() {
+        const rules = [
+            { "class": "spanapp", "mode": "span", "pin": true, "enabled": false },
+            { "class": "zen", "title": "Picture-in-Picture", "mode": "stacking", "disableOpacity": true, "pin": true, "enabled": false },
+        ];
+        const rect = { "x": 0, "y": 0, "width": 1920, "height": 1080 };
+        const source = WindowMode.rulesSource("stacking", rules, rect);
+        verify(source.indexOf("spanapp") === -1);
+        verify(source.indexOf("zen") === -1);
+        verify(source.indexOf("opaque") === -1);
+        verify(source.indexOf("pin") === -1);
+        verify(source.indexOf("initial_title") === -1);
+    }
 }

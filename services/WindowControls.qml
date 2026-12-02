@@ -279,7 +279,8 @@ Singleton {
     // type button never adds the same rule twice.
     function hasSpanRule(rules, winClass) {
         return (rules ?? []).some(rule =>
-            rule?.mode === "span" && root.patternMatchesClass(rule?.class, winClass));
+            WindowMode.ruleEnabled(rule) && rule?.mode === "span"
+            && root.patternMatchesClass(rule?.class, winClass));
     }
 
     // Dispatcher strings. Pure so the fallback chain is testable. The

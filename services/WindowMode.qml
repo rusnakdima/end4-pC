@@ -67,9 +67,9 @@ Singleton {
     readonly property string spanKey: root.spanRect
         ? `${root.spanRect.x},${root.spanRect.y},${root.spanRect.width},${root.spanRect.height}`
         : ""
-    readonly property bool hasSpanRules: (root.appRules ?? []).some(rule => rule?.mode === "span")
-    readonly property bool hasOpacityRules: (root.appRules ?? []).some(rule => rule?.disableOpacity === true)
-    readonly property bool hasPinRules: (root.appRules ?? []).some(rule => root.rulePins(rule))
+    readonly property bool hasSpanRules: (root.appRules ?? []).some(rule => root.ruleEnabled(rule) && rule?.mode === "span")
+    readonly property bool hasOpacityRules: (root.appRules ?? []).some(rule => root.ruleEnabled(rule) && rule?.disableOpacity === true)
+    readonly property bool hasPinRules: (root.appRules ?? []).some(rule => root.ruleEnabled(rule) && root.rulePins(rule))
 
     readonly property string rulesDir: FileUtils.trimFileProtocol(`${Directories.config}/hypr/hyprland/shellOverrides`)
     readonly property string rulesPath: `${root.rulesDir}/windowMode.lua`
@@ -111,6 +111,13 @@ Singleton {
         return titleArg;
     }
 
+    // A rule with enabled === false is parked: it stays in the settings list
+    // but has no effect on any window. Configs from before this field treat
+    // every rule as enabled.
+    function ruleEnabled(rule) {
+        return rule?.enabled !== false;
+    }
+
     // The first rule whose class/title patterns match the window, or null.
     // The patterns are regular expressions, searched like the compositor
     // searches its own rules: "firefox" matches "org.mozilla.firefox". An
@@ -122,6 +129,7 @@ Singleton {
             ? titleArg
             : root._winTitleOf(winOrClass, undefined);
         for (const rule of rules ?? []) {
+            if (!root.ruleEnabled(rule)) continue;
             const classPattern = String(rule?.class ?? "");
             const titlePattern = String(rule?.title ?? "");
             if (classPattern.length === 0 && titlePattern.length === 0) continue;
@@ -304,6 +312,7 @@ Singleton {
             lines.push('hl.window_rule({ match = { class = ".*" }, float = true })');
         }
         for (const rule of rules ?? []) {
+            if (!root.ruleEnabled(rule)) continue;
             const classPattern = root.luaQuote(rule?.class ?? "");
             const titlePattern = root.luaQuote(rule?.title ?? "");
             if (classPattern.length === 0 && titlePattern.length === 0) continue;

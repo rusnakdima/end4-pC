@@ -123,6 +123,12 @@ TestCase {
         verify(!WindowControls.hasSpanRule([{ "class": "remmina", "mode": "stacking" }], "remmina"));
     }
 
+    function test_a_disabled_span_rule_does_not_block_a_new_span_rule() {
+        const rules = [{ "class": "remmina", "mode": "span", "enabled": false }];
+        verify(!WindowControls.hasSpanRule(rules, "remmina"));
+        verify(WindowControls.hasSpanRule([{ "class": "remmina", "mode": "span", "enabled": true }], "remmina"));
+    }
+
     // ------------------------------------------------------------------
     // View helpers (shared by the cluster and the type menu)
     // ------------------------------------------------------------------
