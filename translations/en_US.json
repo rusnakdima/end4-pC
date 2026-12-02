@@ -2009,5 +2009,8 @@
     "Media folders": "Media folders",
     "Browser history": "Browser history",
     "Direct links": "Direct links",
-    "File search": "File search"
+    "File search": "File search",
+    "Pin (Always on top)": "Pin (Always on top)",
+    "Pinned (Always on top)": "Pinned (Always on top)",
+    "Keep this window above other windows, like Super + P. Independent of the mode and of Disable opacity.": "Keep this window above other windows, like Super + P. Independent of the mode and of Disable opacity."
 }
