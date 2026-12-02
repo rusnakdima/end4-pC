@@ -28,6 +28,17 @@ class ZoneNavigationTests(unittest.TestCase):
 
     def test_no_input_list_arrow_jump(self):
         self.assertNotIn("Qt.Key_Down && searchBar.searchInput.activeFocus", WIDGET)
+        self.assertNotIn("KeyNavigation.up: searchBar", WIDGET)
+
+    def test_zone_syncs_with_actual_focus(self):
+        self.assertEqual(WIDGET.count("onActiveFocusChanged"), 3)
+        self.assertIn('root.activeZone = "field"', WIDGET)
+        self.assertIn('root.focusResults()', WIDGET)
+
+    def test_borders_are_not_layout_children(self):
+        self.assertNotIn("anchors.fill: searchBar", WIDGET)
+        self.assertNotIn("anchors.fill: categoryTabs", WIDGET)
+        self.assertNotIn("anchors.fill: appResults", WIDGET)
 
 
 if __name__ == "__main__":

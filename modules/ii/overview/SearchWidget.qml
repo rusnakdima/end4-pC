@@ -79,6 +79,7 @@ Item { // Wrapper
         function onOverviewOpenChanged() {
             if (GlobalStates.overviewOpen) {
                 LauncherSearch.setTabbedSearchActive(true)
+                root.activeZone = "field"
             } else {
                 LauncherSearch.setTabbedSearchActive(false)
                 root.resetPreview()
@@ -105,8 +106,28 @@ Item { // Wrapper
     }
 
     function focusFirstItem() {
-        appResults.currentIndex = 0;
-        appResults.forceActiveFocus();
+        root.focusResults();
+    }
+
+    Connections {
+        target: searchBar.searchInput
+        function onActiveFocusChanged() {
+            if (searchBar.searchInput.activeFocus) root.activeZone = "field"
+        }
+    }
+
+    Connections {
+        target: categoryTabs
+        function onActiveFocusChanged() {
+            if (categoryTabs.activeFocus) root.activeZone = "tabs"
+        }
+    }
+
+    Connections {
+        target: appResults
+        function onActiveFocusChanged() {
+            if (appResults.activeFocus) root.activeZone = "results"
+        }
     }
 
     // Down from the input advances from the already-selected first row, so one
@@ -321,23 +342,57 @@ Item { // Wrapper
                 }
             }
 
-            SearchBar {
-                id: searchBar
-                property real verticalPadding: 4
+            Item {
+                id: searchBarWrapper
                 Layout.fillWidth: true
                 Layout.leftMargin: 10
                 Layout.rightMargin: 4
-                Layout.topMargin: verticalPadding
-                Layout.bottomMargin: verticalPadding
-                Synchronizer on searchingText {
-                    property alias source: root.searchingText
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                implicitHeight: searchBar.implicitHeight
+
+                SearchBar {
+                    id: searchBar
+                    property real verticalPadding: 4
+                    anchors.fill: parent
+                    anchors.margins: verticalPadding
+                    Synchronizer on searchingText {
+                        property alias source: root.searchingText
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: root.activeZone === "field"
+                    color: "transparent"
+                    border.color: Appearance.colors.colTertiary
+                    border.width: 2
+                    radius: searchBarWrapper.height / 2
                 }
             }
 
-            CategoryTabs {
-                id: categoryTabs
+            Item {
+                id: categoryTabsWrapper
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                Layout.bottomMargin: 6
                 visible: GlobalStates.overviewOpen
-                onActivated: root.focusSearchInput()
+                implicitHeight: categoryTabs.implicitHeight
+
+                CategoryTabs {
+                    id: categoryTabs
+                    anchors.fill: parent
+                    onActivated: root.focusSearchInput()
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: root.activeZone === "tabs"
+                    color: "transparent"
+                    border.color: Appearance.colors.colTertiary
+                    border.width: 2
+                    radius: Appearance.rounding.normal
+                }
             }
 
             CompletionStrip {
@@ -353,17 +408,20 @@ Item { // Wrapper
                 color: Appearance.colors.colOutlineVariant
             }
 
-            ListView { // App results
-                id: appResults
-                visible: root.showResults
+            Item {
+                id: resultsWrapper
                 Layout.fillWidth: true
-                implicitHeight: Math.min(600, appResults.contentHeight + topMargin + bottomMargin)
+                visible: root.showResults
+                implicitHeight: Math.min(600, appResults.contentHeight + appResults.topMargin + appResults.bottomMargin)
+
+                ListView { // App results
+                id: appResults
+                anchors.fill: parent
                 clip: true
                 topMargin: 10
                 bottomMargin: 10
                 spacing: 2
                 activeFocusOnTab: false
-                KeyNavigation.up: searchBar
                 highlightMoveDuration: 100
 
                 onFocusChanged: {
@@ -425,34 +483,14 @@ Item { // Wrapper
 
                 }
             }
-
-            // Tertiary border marks which of the three zones has focus.
             Rectangle {
-                visible: root.activeZone === "field"
-                anchors.fill: searchBar
-                anchors.margins: -2
-                color: "transparent"
-                border.color: Appearance.colors.colTertiary
-                border.width: 2
-                radius: searchBar.height / 2 + 2
-            }
-            Rectangle {
-                visible: root.activeZone === "tabs"
-                anchors.fill: categoryTabs
-                anchors.margins: -2
-                color: "transparent"
-                border.color: Appearance.colors.colTertiary
-                border.width: 2
-                radius: Appearance.rounding.normal
-            }
-            Rectangle {
+                anchors.fill: parent
                 visible: root.activeZone === "results"
-                anchors.fill: appResults
-                anchors.margins: -2
                 color: "transparent"
                 border.color: Appearance.colors.colTertiary
                 border.width: 2
                 radius: Appearance.rounding.normal
+            }
             }
         }
     }
