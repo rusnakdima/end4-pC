@@ -1027,6 +1027,28 @@ def test_popup_surfaces_use_semantic_tokens():
                 assert 'm3surfaceContainer' not in line, rel + ' must not use a raw M3 surface'
 
 
+def test_overlay_surfaces_use_semantic_tokens():
+    # Overlay/toolbar surfaces that still use a raw M3 surface or an opaque
+    # layer fill stay solid when transparency is enabled. These assignments
+    # must resolve through the semantic tokens instead.
+    expected = {
+        'modules/ii/overlay/OverlayBackground.qml': 'color: Appearance.colors.colSurfacePane',
+        'modules/ii/overlay/OverlayTaskbar.qml': 'color: Appearance.colors.colSurfacePane',
+        'modules/common/widgets/Toolbar.qml': 'property color colBackground: Appearance.colors.colSurfacePane',
+        'modules/ii/sidebarLeft/SidebarPlayerControl.qml': 'color: Appearance.colors.colSurfaceCard',
+        'modules/ii/sidebarLeft/anime/BooruImage.qml': 'color: Appearance.colors.colSurfaceCard',
+        'modules/ii/settings/DashboardGroupRail.qml': 'color: Appearance.colors.colSurfaceDialog',
+        'modules/ii/windowSwitcher/WindowSwitcherCard.qml': 'color: Appearance.colors.colSurfacePopup',
+        'modules/ii/utilities/ScreenRuler.qml': 'color: Appearance.colors.colSurfacePopup',
+    }
+    for rel, assignment in expected.items():
+        text = (ROOT / rel).read_text()
+        assert assignment in text, rel + ' must use ' + assignment
+    # Glyphs are not surfaces: this fill must stay opaque.
+    glyph = (ROOT / 'modules/ii/bar/BatteryGlyph.qml').read_text()
+    assert 'color: Appearance.m3colors.m3surface' in glyph
+
+
 def test_empty_states_reserve_a_minimum_height_and_message():
     wifi = (PAGES / 'WifiConfig.qml').read_text()
     assert 'Layout.minimumHeight' in wifi, 'Wi-Fi empty state needs a minimum height'
@@ -1110,6 +1132,7 @@ ALL_TESTS = [
     test_content_section_icons_are_valid_and_visible,
     test_content_section_cards_use_semantic_surface,
     test_popup_surfaces_use_semantic_tokens,
+    test_overlay_surfaces_use_semantic_tokens,
     test_empty_states_reserve_a_minimum_height_and_message,
     test_grouped_list_rows_track_child_implicit_height,
 ]

@@ -494,7 +494,7 @@ Scope {
                 width: toolbarRow.implicitWidth + 16
                 height: 48
                 radius: 14
-                color: Appearance.colors.colLayer2Base
+                color: Appearance.colors.colSurfacePopup
                 border.width: 1
                 border.color: Appearance.colors.colOutlineVariant
 
@@ -560,7 +560,7 @@ Scope {
                         implicitWidth: readoutText.implicitWidth + 16
                         height: 36
                         radius: 8
-                        color: Appearance.colors.colLayer4Base
+                        color: Appearance.colors.colSurfaceDialog
                         StyledText {
                             id: readoutText
                             anchors.centerIn: parent

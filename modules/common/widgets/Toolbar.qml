@@ -16,7 +16,7 @@ Item {
     readonly property bool glassOn: glass && Config.options.background.widgets.glass.enable
     property bool outerShadow: false
     property real padding: 8
-    property color colBackground: Appearance.m3colors.m3surfaceContainer
+    property color colBackground: Appearance.colors.colSurfacePane
     property alias spacing: toolbarLayout.spacing
     default property alias data: toolbarLayout.data
     implicitWidth: background.implicitWidth

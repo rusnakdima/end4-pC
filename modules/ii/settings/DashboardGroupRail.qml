@@ -109,7 +109,7 @@ ColumnLayout {
                     implicitHeight: 20
                     implicitWidth: Math.max(20, badgeText.implicitWidth + 10)
                     radius: 10
-                    color: Appearance.m3colors.m3surfaceContainerHighest
+                    color: Appearance.colors.colSurfaceDialog
 
                     StyledText {
                         id: badgeText
