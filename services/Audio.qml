@@ -18,6 +18,9 @@ import Quickshell.Services.Pipewire
 Singleton {
     id: root
 
+    // Shared value-scroll step for volume, in percent (0-1 for setOutputVolume).
+    readonly property real valueScrollStepFraction: Config.options.interactions.valueScrollStep / 100
+
     // Misc props
     property bool ready: (AudioDevices.sinks.length > 0 || AudioDevices.sources.length > 0)
         || (root.sink?.ready ?? false)
@@ -191,15 +194,13 @@ Singleton {
     function incrementVolume() {
         if (!Audio.sink?.audio) return;
         const currentVolume = root.outputVolume();
-        const step = currentVolume < 0.1 ? 0.01 : 0.02;
-        root.setOutputVolume(Math.min(1, Math.round((currentVolume + step) * 100) / 100));
+        root.setOutputVolume(Math.min(1, Math.round((currentVolume + root.valueScrollStepFraction) * 100) / 100));
     }
 
     function decrementVolume() {
         if (!Audio.sink?.audio) return;
         const currentVolume = root.outputVolume();
-        const step = currentVolume < 0.1 ? 0.01 : 0.02;
-        root.setOutputVolume(Math.max(0, Math.round((currentVolume - step) * 100) / 100));
+        root.setOutputVolume(Math.max(0, Math.round((currentVolume - root.valueScrollStepFraction) * 100) / 100));
     }
 
     function setDefaultSink(node) {

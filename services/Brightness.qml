@@ -18,6 +18,11 @@ Singleton {
     id: root
     signal brightnessChanged()
 
+    // Shared value-scroll step, in percent. Gamma and keyboard backlight are
+    // expressed in 0-100, monitor brightness in 0-1.
+    readonly property real valueScrollStepPercent: Config.options.interactions.valueScrollStep
+    readonly property real valueScrollStepFraction: valueScrollStepPercent / 100
+
     property var ddcMonitors: []
     readonly property list<BrightnessMonitor> monitors: Quickshell.screens.map(screen => monitorComp.createObject(root, {
         screen
@@ -30,22 +35,22 @@ Singleton {
     function increaseBrightness(): void {
         // if gamma is not yet 100, first increase gamma
         if (Hyprsunset.gamma !== 100) {
-            Hyprsunset.setGamma(Hyprsunset.gamma + 5);
+            Hyprsunset.setGamma(Hyprsunset.gamma + root.valueScrollStepPercent);
             return;
         }
 
         const monitor = getMonitorForScreen(WM.focusedScreen);
         if (monitor)
-            monitor.setBrightness(monitor.brightness + 0.05);
+            monitor.setBrightness(monitor.brightness + root.valueScrollStepFraction);
     }
 
     function decreaseBrightness(): void {
         const monitor = getMonitorForScreen(WM.focusedScreen);
-        if (monitor && monitor.brightness > 0) 
-            monitor.setBrightness(monitor.brightness - 0.05);
+        if (monitor && monitor.brightness > 0)
+            monitor.setBrightness(monitor.brightness - root.valueScrollStepFraction);
         // if brightness is 0, then decrease gamma
         else {
-            Hyprsunset.setGamma(Hyprsunset.gamma - 5);
+            Hyprsunset.setGamma(Hyprsunset.gamma - root.valueScrollStepPercent);
         }
     }
 
@@ -268,8 +273,8 @@ Singleton {
 
         readonly property string helper: "/usr/local/bin/kbd-rgb"
 
-        function increase(): void { kbMonitor.set(kbMonitor.brightnessPercent + 5); }
-        function decrease(): void { kbMonitor.set(kbMonitor.brightnessPercent - 5); }
+        function increase(): void { kbMonitor.set(kbMonitor.brightnessPercent + root.valueScrollStepPercent); }
+        function decrease(): void { kbMonitor.set(kbMonitor.brightnessPercent - root.valueScrollStepPercent); }
 
         function report(ok: bool, message: string): void {
             kbMonitor.statusOk = ok;
