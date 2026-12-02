@@ -357,6 +357,9 @@ ColumnLayout {
                     // switch inside it would also expand the card on a click.
                     StyledSwitch {
                         objectName: "ruleEnabledSwitch-" + index
+                        // The visible switch has no text label; keep the
+                        // setting name for assistive technology.
+                        Accessible.name: Translation.tr("Enabled")
                         Layout.preferredWidth: 40
                         Layout.preferredHeight: 24
                         Layout.alignment: Qt.AlignVCenter

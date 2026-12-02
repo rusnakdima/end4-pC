@@ -276,6 +276,9 @@ TestCase {
             compare(uniqueSwitches.length, 1);
             const toggle = uniqueSwitches[0];
             compare(toggle.checked, true);
+            // The old labeled ConfigSwitch is gone; the bare header switch
+            // still needs a name for assistive technology.
+            compare(toggle.Accessible.name, "Enabled");
 
             // The expanded-panel switch is gone: there is one control for
             // the status, in a fixed place on the card header.
