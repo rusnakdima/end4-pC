@@ -68,3 +68,25 @@ end
 function end4pc-speed --description 'Measure end4-pC script execution speed'
     command end4pc-ctl speed $argv
 end
+
+# A shell started from an old terminal inherits a stale HYPRLAND_INSTANCE_SIGNATURE
+# and loses IPC, shortcuts and workspace data. Resolve the live instance before
+# launching the end4-pC config; other configs are passed through untouched.
+function qs --description 'Launch Quickshell with the live Hyprland instance'
+    set -l end4pc 0
+    for arg in $argv
+        if test "$arg" = end4-pC
+            set end4pc 1
+        end
+    end
+    if test $end4pc -eq 1
+        set -l resolver "$HOME/.config/quickshell/end4-pC/scripts/hyprland/live-hypr-instance.sh"
+        if test -x "$resolver"
+            set -l sig ($resolver)
+            if test -n "$sig"
+                set -lx HYPRLAND_INSTANCE_SIGNATURE "$sig"
+            end
+        end
+    end
+    command qs $argv
+end
