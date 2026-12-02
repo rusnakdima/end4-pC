@@ -1018,6 +1018,8 @@ Singleton {
                     : Translation.tr("Audio");
                 const factory = () => resultComp.createObject(null, {
                     name: item.name,
+                    rawValue: item.path,
+                    mediaKind: item.kind,
                     comment: item.comment,
                     verb: Translation.tr("Open"),
                     type: type,

@@ -10,6 +10,7 @@ QtObject {
     property var fontType: LauncherSearchResult.FontType.Normal
     property string name: ""
     property string rawValue: ""
+    property string mediaKind: ""
     property string iconName: ""
     property var iconType: LauncherSearchResult.IconType.None
     property string verb: ""
