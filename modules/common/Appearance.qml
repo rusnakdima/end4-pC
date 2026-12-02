@@ -134,7 +134,7 @@ Singleton {
         property color colLayer0Base: ColorUtils.mix(m3colors.m3background, m3colors.m3primary, Config.options.appearance.extraBackgroundTint ? 0.99 : 1)
         property color colLayer0: ColorUtils.transparentize(colLayer0Base, root.backgroundTransparency)
         property color colUiBackground: Config?.options.appearance.uiBackground === "oled" ? ColorUtils.transparentize("#000000", root.backgroundTransparency) : colLayer0
-        property color colUiPopupBackground: Config?.options.appearance.uiBackground === "oled" ? "#000000" : colLayer1Base
+        property color colUiPopupBackground: colSurfacePopup
         property color colUiSurfaceContainer: Config?.options.appearance.uiBackground === "oled" ? ColorUtils.transparentize("#000000", root.backgroundTransparency) : colBackgroundSurfaceContainer
         property color colOnLayer0: m3colors.m3onBackground
         property color colLayer0Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.9, root.contentTransparency))
@@ -167,6 +167,17 @@ Singleton {
         property color colLayer4Hover: ColorUtils.solveOverlayColor(colLayer3Base, ColorUtils.mix(colLayer4Base, colOnLayer4, 0.90), 1 - root.contentTransparency)
         property color colLayer4Active: ColorUtils.solveOverlayColor(colLayer3Base, ColorUtils.mix(colLayer4Base, colOnLayer4, 0.80), 1 - root.contentTransparency);
         property color colOnLayer4: m3colors.m3onSurface;
+        // Semantic surface roles. These alias the translucency-aware layer
+        // colours so call sites never have to pick an opaque `*Base` token.
+        property color colSurfaceWindow: colUiBackground
+        property color colSurfacePane: colLayer1
+        property color colSurfacePaneHover: colLayer1Hover
+        property color colSurfaceCard: colLayer2
+        property color colSurfaceCardHover: colLayer2Hover
+        property color colSurfacePopup: colLayer3
+        property color colSurfacePopupHover: colLayer3Hover
+        property color colSurfaceDialog: colLayer4
+        property color colSurfaceDialogHover: colLayer4Hover
         // Primary
         property color colPrimary: Config?.options.background.widgets.glass.enable ? ColorUtils.transparentize(m3colors.m3primary, 0.1) : m3colors.m3primary
         property color colOnPrimary: m3colors.m3onPrimary

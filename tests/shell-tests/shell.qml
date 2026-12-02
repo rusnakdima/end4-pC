@@ -42,6 +42,7 @@ ShellRoot {
     // and the files on disk in sync.
     property var testFiles: [
         "tst_strings.qml", "tst_numbers.qml", "tst_colors.qml", "tst_files.qml",
+        "tst_surface_tokens.qml",
         "tst_dates.qml", "tst_objects.qml", "tst_notifications.qml", "tst_shapes.qml",
         "tst_fuzzy.qml", "tst_levenshtein.qml", "tst_keycombos.qml", "tst_translation.qml",
         "tst_appearance.qml", "tst_images.qml", "tst_config.qml", "tst_hyprland_config.qml",
