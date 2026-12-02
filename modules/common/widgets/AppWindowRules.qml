@@ -9,7 +9,9 @@ import qs.modules.common.functions
 /**
  * The per-app half of the window mode: a list of window classes that
  * always stack, always tile, or always stretch over every monitor, no
- * matter which mode the session is in.
+ * matter which mode the session is in. A rule can also pin its window
+ * (Always On Top) and/or ignore the global opacity; those two effects are
+ * independent of the mode and of each other.
  *
  * The list is edited through a ListModel so a half typed class name does
  * not write itself into the config on every keystroke - the model is
@@ -102,7 +104,7 @@ ColumnLayout {
         const list = [];
         for (let i = 0; i < entries.count; i++) {
             const entry = entries.get(i);
-            list.push({ "class": String(entry.winClass), "title": String(entry.winTitle ?? ""), "mode": entry.mode, "disableOpacity": entry.disableOpacity === true });
+            list.push({ "class": String(entry.winClass), "title": String(entry.winTitle ?? ""), "mode": entry.mode, "disableOpacity": entry.disableOpacity === true, "pin": entry.pin === true });
         }
         return list;
     }
@@ -112,14 +114,18 @@ ColumnLayout {
             "class": String(rule?.class ?? ""),
             "title": String(rule?.title ?? ""),
             "mode": root.normalizeMode(rule?.mode),
-            "disableOpacity": rule?.disableOpacity === true
+            "disableOpacity": rule?.disableOpacity === true,
+            // An old config has no pin field but used the PiP marker for it.
+            // Normalize once here so the switch shows the truth and the next
+            // commit writes an explicit value.
+            "pin": WindowMode.rulePins(rule)
         }));
     }
 
     function loadFromConfig() {
         entries.clear();
         for (const rule of root.configSnapshot()) {
-            entries.append({ "winClass": rule.class, "winTitle": rule.title, "mode": rule.mode, "disableOpacity": rule.disableOpacity === true });
+            entries.append({ "winClass": rule.class, "winTitle": rule.title, "mode": rule.mode, "disableOpacity": rule.disableOpacity === true, "pin": rule.pin === true });
         }
     }
 
@@ -136,7 +142,7 @@ ColumnLayout {
     }
 
     function addEntry() {
-        entries.append({ "winClass": "", "winTitle": "", "mode": "stacking", "disableOpacity": false });
+        entries.append({ "winClass": "", "winTitle": "", "mode": "stacking", "disableOpacity": false, "pin": false });
         // The new row opens itself, and so does the list when the row would
         // otherwise land below the fold.
         root.expandOnCreate = entries.count - 1;
@@ -212,6 +218,7 @@ ColumnLayout {
             readonly property string entryTitle: model.winTitle ?? ""
             readonly property string entryMode: model.mode
             readonly property bool entryDisableOpacity: model.disableOpacity === true
+            readonly property bool entryPin: model.pin === true
             property bool expanded: false
 
             Component.onCompleted: {
@@ -284,6 +291,20 @@ ColumnLayout {
                                     font.pixelSize: Appearance.font.pixelSize.normal
                                     font.weight: Font.Medium
                                     elide: Text.ElideRight
+                                }
+
+                                // The pin stays legible while the block is
+                                // shut: it is the one rule parameter that
+                                // changes how the window sits above others.
+                                MaterialSymbol {
+                                    visible: entryItem.entryPin
+                                    Layout.alignment: Qt.AlignVCenter
+                                    text: "keep"
+                                    iconSize: Appearance.font.pixelSize.normal
+                                    color: Appearance.colors.colPrimary
+                                    StyledToolTip {
+                                        text: Translation.tr("Pinned (Always on top)")
+                                    }
                                 }
 
                                 Rectangle {
@@ -477,6 +498,20 @@ ColumnLayout {
                                 onCheckedChanged: {
                                     if (checked === entryItem.entryDisableOpacity) return
                                     root.setField(index, "disableOpacity", checked)
+                                }
+                            }
+
+                            ConfigSwitch {
+                                Layout.fillWidth: true
+                                buttonIcon: "keep"
+                                text: Translation.tr("Pin (Always on top)")
+                                checked: entryItem.entryPin
+                                onCheckedChanged: {
+                                    if (checked === entryItem.entryPin) return
+                                    root.setField(index, "pin", checked)
+                                }
+                                StyledToolTip {
+                                    text: Translation.tr("Keep this window above other windows, like Super + P. Independent of the mode and of Disable opacity.")
                                 }
                             }
                         }

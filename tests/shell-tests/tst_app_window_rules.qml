@@ -103,6 +103,35 @@ TestCase {
         compare(JSON.stringify(rules.snapshot()), JSON.stringify(rules.configSnapshot()));
     }
 
+    function test_a_new_rule_defaults_to_unpinned() {
+        const rules = testCase.rulesInstance;
+        rules.addEntry();
+        const index = rules.snapshot().length - 1;
+        try {
+            compare(rules.snapshot()[index].pin, false);
+        } finally {
+            rules.removeEntry(index);
+        }
+    }
+
+    function test_the_pin_field_survives_a_snapshot_round_trip() {
+        const rules = testCase.rulesInstance;
+        rules.addEntry();
+        const index = rules.snapshot().length - 1;
+        try {
+            rules.setField(index, "winClass", "zen");
+            rules.setField(index, "pin", true);
+            // Both the model and the config view must see the new field:
+            // the switch is driven by the model, the rules file by the config.
+            compare(rules.snapshot()[index].pin, true);
+            compare(rules.snapshot()[index].class, "zen");
+            compare(rules.configSnapshot()[index].pin, true);
+        } finally {
+            rules.removeEntry(index);
+        }
+        compare(JSON.stringify(rules.snapshot()), JSON.stringify(rules.configSnapshot()));
+    }
+
     function test_the_running_window_list_offers_a_name_class_and_title() {
         const windows = testCase.rulesInstance.runningWindows;
         verify(Array.isArray(windows));
