@@ -284,13 +284,13 @@ def test_invalid_material_symbols_are_replaced():
     assert 'icon: "bookmark"' in wifi
 
 
-def test_cards_use_opaque_surface():
+def test_cards_use_semantic_surface():
     about = (PAGES / 'About.qml').read_text()
-    assert 'color: Appearance.colors.colLayer1Base' in about
+    assert 'color: Appearance.colors.colSurfacePane' in about
     card = (WIDGETS / 'AboutCard.qml').read_text()
-    assert 'cardBgColor: Appearance.colors.colLayer1Base' in card
+    assert 'cardBgColor: Appearance.colors.colSurfaceCard' in card
     grouped = (WIDGETS / 'GroupedList.qml').read_text()
-    assert 'bgcolor: Appearance.colors.colLayer1Base' in grouped
+    assert 'bgcolor: Appearance.colors.colSurfaceCard' in grouped
 
 
 def test_power_battery_battery_style_is_a_cross_reference():
@@ -986,13 +986,14 @@ def test_content_section_icons_are_valid_and_visible():
     assert 'notifications_none' not in notifications
 
 
-def test_content_section_cards_are_opaque():
+def test_content_section_cards_use_semantic_surface():
     text = (WIDGETS / 'ContentSection.qml').read_text()
     card_start = text.index('id: card')
     fill = text[text.index('color: headerArea.containsMouse', card_start):text.index('border.width:', card_start)]
-    assert 'Appearance.colors.colLayer1Base' in fill, 'card fill must be opaque'
-    assert 'Appearance.colors.colLayer2Base' in fill, 'card hover fill must be opaque'
-    assert 'ColorUtils.transparentize' not in fill, 'card fill must not be translucent'
+    assert 'Appearance.colors.colSurfaceCardHover' in fill, 'card hover fill must follow the semantic surface token'
+    assert 'Appearance.colors.colSurfaceCard' in fill, 'card fill must follow the semantic surface token'
+    assert 'Base' not in fill, 'card fill must not force an opaque base colour'
+    assert 'ColorUtils.transparentize' not in fill, 'card fill must come from Appearance'
     for name in ('NotificationsConfig.qml', 'ConfigBackupsConfig.qml',
                  'ControlCenterConfig.qml', 'WifiConfig.qml'):
         page = (PAGES / name).read_text()
@@ -1036,7 +1037,7 @@ ALL_TESTS = [
     test_highlighted_search_row_uses_secondary_container,
     test_quick_control_keys_follow_the_new_section_title,
     test_invalid_material_symbols_are_replaced,
-    test_cards_use_opaque_surface,
+    test_cards_use_semantic_surface,
     test_power_battery_battery_style_is_a_cross_reference,
     test_config_backups_popup_is_parented_to_overlay,
     test_plain_string_content_section_titles_are_wrapped,
@@ -1081,7 +1082,7 @@ ALL_TESTS = [
     test_relocated_sections_have_a_single_owner,
     test_content_sections_are_not_nested,
     test_content_section_icons_are_valid_and_visible,
-    test_content_section_cards_are_opaque,
+    test_content_section_cards_use_semantic_surface,
     test_empty_states_reserve_a_minimum_height_and_message,
     test_grouped_list_rows_track_child_implicit_height,
 ]

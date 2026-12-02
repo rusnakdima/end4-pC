@@ -28,7 +28,7 @@ ContentPage {
         Layout.rightMargin: !isMinimal ? 16 : 0
 
         radius: 24
-        color: Appearance.colors.colLayer1Base
+        color: Appearance.colors.colSurfacePane
 
         RowLayout {
             anchors.top: parent.top

@@ -47,7 +47,7 @@ Rectangle {
     // the structure but hidden so only nav items are shown.
     property var groupHeaderItems: []
 
-    color: Appearance.colors.colLayer1Base
+    color: Appearance.colors.colSurfacePane
     radius: Appearance.rounding.normal
     clip: true
 

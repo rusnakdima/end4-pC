@@ -228,10 +228,20 @@ TestCase {
         tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
     }
 
-    function test_content_pane_is_opaque_and_themed() {
+    function test_content_pane_follows_surface_token() {
         const pane = testCase.content.contentPaneItem;
-        compare(pane.color.a, 1, "content pane must not let the desktop show through");
-        compare(String(pane.color), String(Appearance.colors.colLayer0Base), "content pane must use a themed opaque surface");
+        compare(String(pane.color), String(Appearance.colors.colSurfaceWindow),
+            "content pane must use the semantic window surface token");
+        const savedEnable = Config.options.appearance.transparency.enable;
+        const savedAutomatic = Config.options.appearance.transparency.automatic;
+        const savedBackground = Config.options.appearance.transparency.backgroundTransparency;
+        Config.options.appearance.transparency.enable = true;
+        Config.options.appearance.transparency.automatic = false;
+        Config.options.appearance.transparency.backgroundTransparency = 0.2;
+        verify(pane.color.a < 1, "content pane must let the desktop show through when transparency is enabled");
+        Config.options.appearance.transparency.enable = savedEnable;
+        Config.options.appearance.transparency.automatic = savedAutomatic;
+        Config.options.appearance.transparency.backgroundTransparency = savedBackground;
     }
 
     function test_search_row_stays_a_single_row() {

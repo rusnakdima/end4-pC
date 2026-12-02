@@ -174,7 +174,7 @@ Item {
             bottom: parent.bottom
             left: parent.left
         }
-        color: Appearance.colors.colLayer1Base
+        color: Appearance.colors.colSurfacePane
         radius: Appearance.rounding.normal
 
         // Loaded by URL: Quickshell's virtual qs module does not register a
@@ -214,7 +214,7 @@ Item {
             leftMargin: (!root.narrow && sidebarShell.visible) ? 8 : 0
             right: parent.right
         }
-        color: Appearance.colors.colLayer0Base
+        color: Appearance.colors.colSurfaceWindow
         radius: Appearance.rounding.normal
         clip: true
 

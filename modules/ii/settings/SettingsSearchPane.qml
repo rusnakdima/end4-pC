@@ -29,11 +29,7 @@ Rectangle {
 
     visible: pane.hasQuery
     implicitHeight: pane.visible ? pane.targetHeight : 0
-    // Opaque on purpose. colLayer* colours carry alpha = 1 - contentTransparency,
-    // which is 0.9 here, so a colLayer2 card sits at 10% and the rows behind it
-    // are unreadable over the page content. This is the shell's own popup
-    // surface and it has no alpha.
-    color: Appearance.colors.colUiPopupBackground
+    color: Appearance.colors.colSurfacePopup
     radius: Appearance.rounding.normal
 
     onQueryChanged: searchDebounce.restart()
@@ -109,13 +105,9 @@ Rectangle {
 
         implicitHeight: rowContent.implicitHeight + 16
         buttonRadius: Appearance.rounding.normal
-        // Both states opaque: "transparent" left the resting rows at alpha 0,
-        // so a result had no block of its own. m3surfaceContainerHigh is the
-        // raw M3 surface colour, i.e. colLayer3Base without the alpha that the
-        // layer colours multiply in.
         colBackground: keyboardSelected
             ? Appearance.colors.colPrimaryContainer
-            : Appearance.m3colors.m3surfaceContainerHigh
+            : Appearance.colors.colSurfacePopup
         colBackgroundHover: Appearance.colors.colPrimaryContainer
         colRipple: Appearance.colors.colPrimaryContainerActive
 
