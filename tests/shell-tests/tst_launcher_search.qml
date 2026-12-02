@@ -316,8 +316,8 @@ TestCase {
     function test_results_list_stays_unfiltered() {
         resetTabs();
         LauncherSearch.tabbedSearchActive = true;
-        LauncherSearch.query = "fire";
-        tryCompare(LauncherSearch, "resultQuery", "fire", 1000);
+        LauncherSearch.query = "idea";
+        tryCompare(LauncherSearch, "resultQuery", "idea", 1000);
         verify(LauncherSearch.results.length > 0);
         verify(LauncherSearch.tabResults.length > 0);
         verify(LauncherSearch.tabResults.length <= LauncherSearch.results.length);
@@ -341,6 +341,20 @@ TestCase {
         verify(found, "clipboard result missing from All tab for explicit ; prefix");
         Cliphist.entries = savedEntries;
         resetTabs();
+    }
+
+    function test_plain_query_has_no_math_or_web_search_fallback() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.query = "idea";
+        tryCompare(LauncherSearch, "resultQuery", "idea", 1000);
+        wait(150);
+        const results = LauncherSearch.tabResults.slice();
+        resetTabs();
+        for (const entry of results) {
+            verify(entry.type !== Translation.tr("Math result"), "math result shown for a plain word");
+            verify(entry.type !== Translation.tr("Web search"), "web search shown for a plain word");
+        }
     }
 
     function test_all_tab_fills_the_result_list() {

@@ -1330,16 +1330,10 @@ Singleton {
         ////////// Launcher actions ////////////
         result = result.concat(launcherActionObjects);
 
-        /// Math result, command, web search ///
-        if (Config.options.search.prefix.showDefaultActionsWithoutPrefix) {
-            if (!startsWithShellCommandPrefix && !root.completionActive)
-                result.push(commandFactory);
-            if (!startsWithNumber && !startsWithMathPrefix)
-                result.push(mathFactory);
-            if (!startsWithWebSearchPrefix)
-                result.push(webSearchFactory);
-        }
-        
+        // Math, shell and web results are added above only when the query
+        // actually looks like one (number, =, $ or ?). Adding them for every
+        // plain word put a bogus "Math result" into the visible list.
+
         return result;
     }
 
