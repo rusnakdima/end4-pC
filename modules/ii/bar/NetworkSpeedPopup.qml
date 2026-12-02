@@ -189,7 +189,7 @@ StyledPopup {
                 || Network.macAddress !== ""
 
             Layout.fillWidth: true
-            bgcolor: Appearance.colors.colSurfaceContainerLow
+            bgcolor: Appearance.colors.colLayer1Base
 
             StyledPopupValueRow {
                 Layout.fillWidth: true

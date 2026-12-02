@@ -33,7 +33,7 @@ WindowDialog {
 
     GroupedList {
         itemVerticalPadding: 16
-        bgcolor: Appearance.colors.colSurfaceContainerHigh  
+        bgcolor: Appearance.colors.colLayer1Base  
         ConfigSwitch {
             Layout.topMargin: -2
             iconSize: Appearance.font.pixelSize.larger
@@ -76,7 +76,7 @@ WindowDialog {
 
     GroupedList {
         itemVerticalPadding: 16
-        bgcolor: Appearance.colors.colSurfaceContainerHigh
+        bgcolor: Appearance.colors.colLayer1Base
         ConfigSwitch {
             Layout.topMargin: -2  
             iconSize: Appearance.font.pixelSize.larger
@@ -114,7 +114,7 @@ WindowDialog {
 
     GroupedList {
         itemVerticalPadding: 16
-        bgcolor: Appearance.colors.colSurfaceContainerHigh  
+        bgcolor: Appearance.colors.colLayer1Base  
 
         WindowDialogSlider {
             Layout.topMargin: -2
@@ -130,7 +130,7 @@ WindowDialog {
 
     GroupedList {
         itemVerticalPadding: 16
-        bgcolor: Appearance.colors.colSurfaceContainerHigh
+        bgcolor: Appearance.colors.colLayer1Base
         WindowDialogSlider {
             from: Hyprsunset.gammaLowerLimit / 100
             value: Hyprsunset.gamma / 100

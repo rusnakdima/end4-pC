@@ -1100,6 +1100,18 @@ class SemanticSurfaceTests(unittest.TestCase):
     def test_no_opaque_surface_fills(self):
         test_no_opaque_surface_fills()
 
+    def test_shared_surfaces_are_scoped_per_caller(self):
+        toolbar = (ROOT / 'modules/common/widgets/Toolbar.qml').read_text()
+        assert 'property color colBackground: Appearance.m3colors.m3surfaceContainer' in toolbar
+        grouped = (ROOT / 'modules/common/widgets/GroupedList.qml').read_text()
+        assert 'property color bgcolor: Appearance.colors.colSurfaceCard' in grouped
+        dashboard = (ROOT / 'modules/ii/settings/DashboardContent.qml').read_text()
+        assert 'colBackground: ui.surface' in dashboard
+        night = (ROOT / 'modules/ii/sidebarRight/nightLight/NightLightDialog.qml').read_text()
+        assert night.count('bgcolor: Appearance.colors.colLayer1Base') == 4
+        network = (ROOT / 'modules/ii/bar/NetworkSpeedPopup.qml').read_text()
+        assert 'bgcolor: Appearance.colors.colLayer1Base' in network
+
     def test_popup_background_alias_is_opaque_outside_settings(self):
         appearance = (ROOT / 'modules/common/Appearance.qml').read_text()
         assert ('property color colUiPopupBackground: '
