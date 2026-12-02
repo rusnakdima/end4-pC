@@ -44,7 +44,9 @@ Singleton {
     property var mediaSearchResults: []
     property string lastMediaQuery: ""
     property var categoryCaps: ({
-        apps: 6, commands: 0, folders: 3, media: 3, math: 1,
+        // Fill the visible slice with apps before the smaller source caps.
+        // Explicit-prefix results bypass these caps entirely.
+        apps: 12, commands: 0, folders: 3, media: 3, math: 1,
         links: Config.options.search.tabs.linksInAll ? 2 : 0
     })
 

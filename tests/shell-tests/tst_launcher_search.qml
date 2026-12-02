@@ -343,6 +343,17 @@ TestCase {
         resetTabs();
     }
 
+    function test_all_tab_fills_the_result_list() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.query = "q";
+        tryCompare(LauncherSearch, "resultQuery", "q", 1000);
+        wait(150);
+        const count = LauncherSearch.tabResults.length;
+        resetTabs();
+        verify(count >= 10 && count <= 15, "All tab should show 10-15 results, got " + count);
+    }
+
     function test_empty_clipboard_prefix_does_not_capture_every_query() {
         resetTabs();
         const savedPrefix = Config.options.search.prefix.clipboard;
