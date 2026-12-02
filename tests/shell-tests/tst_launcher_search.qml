@@ -278,9 +278,23 @@ TestCase {
         LauncherSearch.query = "fire";
         tryCompare(LauncherSearch, "resultQuery", "fire", 1000);
         LauncherSearch.activeCategory = "apps";
+        verify(LauncherSearch.tabResults.length > 0);
         verify(LauncherSearch.tabResults.length <= LauncherSearch.resultsLimit);
         for (const entry of LauncherSearch.tabResults)
             compare(entry.category, "apps");
+        resetTabs();
+    }
+
+    function test_tab_results_carry_stable_category_ids() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.query = "idea";
+        tryCompare(LauncherSearch, "resultQuery", "idea", 1000);
+        wait(100);
+        verify(LauncherSearch.tabResults.length > 0);
+        for (const entry of LauncherSearch.tabResults)
+            verify(["apps", "links", "commands", "folders", "media"].includes(entry.category),
+                "unexpected category on instantiated result: " + entry.category);
         resetTabs();
     }
 
@@ -290,6 +304,7 @@ TestCase {
         LauncherSearch.query = "fire";
         tryCompare(LauncherSearch, "resultQuery", "fire", 1000);
         verify(LauncherSearch.results.length > 0);
+        verify(LauncherSearch.tabResults.length > 0);
         verify(LauncherSearch.tabResults.length <= LauncherSearch.results.length);
         resetTabs();
     }

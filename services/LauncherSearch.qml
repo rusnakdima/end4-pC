@@ -54,7 +54,7 @@ Singleton {
         const id = String(category ?? "all");
         if (!LauncherTabs.isValidCategory(id))
             return false;
-        if (id !== "all" && !Config.options.search.tabs.enabledCategories.includes(id))
+        if (id !== "all" && !LauncherTabs.isCategoryEnabled(Config.options.search.tabs.enabledCategories,id))
             return false;
         root.activeCategory = id;
         return true;
@@ -68,7 +68,7 @@ Singleton {
 
     function resetCategory() {
         const def = String(Config.options.search.tabs.defaultCategory ?? "all");
-        root.activeCategory = (def === "all" || Config.options.search.tabs.enabledCategories.includes(def)) ? def : "all";
+        root.activeCategory = (def === "all" || LauncherTabs.isCategoryEnabled(Config.options.search.tabs.enabledCategories,def)) ? def : "all";
     }
 
     function tagCategory(items, category) {
@@ -158,7 +158,7 @@ Singleton {
         resultQueryTimer.restart();
         const parsed = (root.tabbedSearchActive && !root.internalCompletionUpdate && !root.internalPrefixUpdate)
             ? LauncherTabs.parsePrefix(root.query) : null;
-        if (parsed?.matched && Config.options.search.tabs.enabledCategories.includes(parsed.category)) {
+        if (parsed?.matched && LauncherTabs.isCategoryEnabled(Config.options.search.tabs.enabledCategories,parsed.category)) {
             root.activeCategory = parsed.category;
             root.internalPrefixUpdate = true;
             root.query = parsed.query;
@@ -176,7 +176,7 @@ Singleton {
         }
         const wantsMedia = root.tabbedSearchActive && root.query.length > 0
             && (root.activeCategory === "media"
-                || (root.activeCategory === "all" && Config.options.search.tabs.enabledCategories.includes("media")));
+                || (root.activeCategory === "all" && LauncherTabs.isCategoryEnabled(Config.options.search.tabs.enabledCategories,"media")));
         if (wantsMedia)
             mediaSearchTimer.restart();
         else {
@@ -603,7 +603,7 @@ Singleton {
         onTriggered: {
             const wantsMedia = root.tabbedSearchActive && root.query.length > 0
                 && (root.activeCategory === "media"
-                    || (root.activeCategory === "all" && Config.options.search.tabs.enabledCategories.includes("media")));
+                    || (root.activeCategory === "all" && LauncherTabs.isCategoryEnabled(Config.options.search.tabs.enabledCategories,"media")));
             if (wantsMedia)
                 mediaSearchProc.search(root.query);
         }
@@ -1351,7 +1351,17 @@ Singleton {
             Config.options.search.tabs.enabledCategories,
             root.resultsLimit
         );
-        return selected.map(entry => (typeof entry === "function" ? entry() : entry));
+        return selected.map(entry => {
+            if (typeof entry !== "function")
+                return entry;
+            const object = entry();
+            // LauncherSearchResult defaults category to its translated `type`.
+            // The factory's stable id does not survive createObject(), so copy
+            // it onto the instance the tab strip and results view read.
+            if (entry.category)
+                object.category = entry.category;
+            return object;
+        });
     }
 
     property list<var> tabResults: buildTabResults()

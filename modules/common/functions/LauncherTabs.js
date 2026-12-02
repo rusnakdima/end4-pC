@@ -33,9 +33,23 @@ function isValidCategory(category) {
     return category === "all" || categoryOrder.indexOf(String(category ?? "")) >= 0;
 }
 
+// QML list<var> / list<string> expose length and indices but are not JS arrays.
+function toItems(value) {
+    const items = [];
+    if (!value || typeof value.length !== "number")
+        return items;
+    for (let i = 0; i < value.length; i++)
+        items.push(value[i]);
+    return items;
+}
+
+function isCategoryEnabled(enabled, category) {
+    return toItems(enabled).indexOf(String(category ?? "")) >= 0;
+}
+
 function selectTabResults(factories, category, caps, enabled, limit) {
-    const items = Array.isArray(factories) ? factories : [];
-    const allowed = Array.isArray(enabled) ? enabled : [];
+    const items = toItems(factories);
+    const allowed = toItems(enabled);
     const max = Math.max(0, Number(limit) || 0);
     const candidates = items.filter(entry => entry && allowed.indexOf(entry.category) >= 0);
 

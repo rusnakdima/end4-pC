@@ -82,4 +82,21 @@ TestCase {
         verify(LauncherTabs.isValidCategory("media"));
         verify(LauncherTabs.isValidCategory("all"));
     }
+
+    function toArrayLike(items) {
+        const arrayLike = { length: items.length };
+        items.forEach((item, index) => arrayLike[index] = item);
+        return arrayLike;
+    }
+
+    function test_qml_list_like_inputs() {
+        // QML `list<var>` and `list<string>` are array-like, but Array.isArray
+        // returns false for them.
+        const results = LauncherTabs.selectTabResults(
+            toArrayLike(fixture), "apps", caps, toArrayLike(allCategories), 15);
+        compare(results.length, 8);
+        compare(countCategory(results, "apps"), 8);
+        verify(LauncherTabs.isCategoryEnabled(toArrayLike(allCategories), "media"));
+        verify(!LauncherTabs.isCategoryEnabled(toArrayLike(["apps"]), "media"));
+    }
 }
