@@ -386,6 +386,13 @@ ContentPage {
                         checked: Config.options.sidebar.cornerOpen.valueScroll
                         onCheckedChanged: { Config.options.sidebar.cornerOpen.valueScroll = checked }
                     }
+                    ConfigSpinBox {
+                        icon: "unfold_more_double"
+                        text: Translation.tr("Value scroll step (%)")
+                        value: Config.options.interactions.valueScrollStep
+                        from: 1; to: 20; stepSize: 1
+                        onValueChanged: { Config.options.interactions.valueScrollStep = value }
+                    }
                     ConfigSwitch {
                         buttonIcon: "visibility"
                         text: Translation.tr("Visualize region")

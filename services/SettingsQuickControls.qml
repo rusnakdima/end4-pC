@@ -285,6 +285,7 @@ Singleton {
         "interface:Hover to trigger": root.optionSwitch("sidebar.cornerOpen.clickless"),
         "interface:Place at bottom": root.optionSwitch("sidebar.cornerOpen.bottom"),
         "interface:Value scroll": root.optionSwitch("sidebar.cornerOpen.valueScroll"),
+        "interface:Value scroll step (%)": root.optionSpin("interactions.valueScrollStep", 1, 20, 1),
         "interface:Visualize region": root.optionSwitch("sidebar.cornerOpen.visualize"),
         "interface:Force hover at absolute corner": root.optionSwitch("sidebar.cornerOpen.clicklessCornerEnd"),
         "interface:Vertical offset": root.optionSpin("sidebar.cornerOpen.clicklessCornerVerticalOffset", 0, 20, 1),
