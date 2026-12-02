@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quickshell.Services.Pipewire
+import qs.modules.common
 import qs.services
 
 /**
@@ -78,5 +79,44 @@ TestCase {
         Audio.setOutputVolume(original / 100);
         verify(Math.abs(written - 33) <= 2,
             "device volume stayed at " + written + "% after a 33% write");
+    }
+
+    function settledVolume(name) {
+        let value = -1;
+        let stable = 0;
+        for (let i = 0; i < 40; ++i) {
+            const current = AudioDevices.sink(name)?.volume ?? -1;
+            if (current >= 0 && current === value) {
+                if (++stable >= 3) return current;
+            } else {
+                value = current;
+                stable = 0;
+            }
+            wait(150);
+        }
+        return value;
+    }
+
+    function test_two_fast_scroll_steps_accumulate() {
+        // The pactl mirror refreshes asynchronously; two wheel notches in quick
+        // succession must still add two full steps instead of writing the same
+        // absolute level twice.
+        waitForPipewire();
+        if (Pipewire.nodes.values.length === 0) return;
+        for (let i = 0; i < 30 && !AudioDevices.ready; ++i) wait(100);
+        for (let i = 0; i < 20 && !Audio.sink?.audio; ++i) wait(100);
+        const name = AudioDevices.defaultSinkName;
+        if (!Audio.sink?.audio || !name) return;
+        wait(1200); // let the previous test's async volume restore land
+        const original = settledVolume(name);
+        if (original < 0 || original > 90) return; // avoid the upper clamp
+        const expected = Math.round(Config.options.interactions.valueScrollStep * 2);
+        Audio.incrementVolume();
+        Audio.incrementVolume();
+        const after = settledVolume(name);
+        Audio.setOutputVolume(original / 100);
+        verify(Math.abs(after - original - expected) <= 2,
+            "two back-to-back wheel steps changed volume by " + (after - original)
+            + "%, expected " + expected + "%");
     }
 }

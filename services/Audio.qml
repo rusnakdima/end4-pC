@@ -21,6 +21,19 @@ Singleton {
     // Shared value-scroll step for volume, in percent (0-1 for setOutputVolume).
     readonly property real valueScrollStepFraction: Config.options.interactions.valueScrollStep / 100
 
+    // outputVolume() reads the pactl mirror, which is refreshed asynchronously.
+    // Fast wheel notches would all read the same stale value and write the same
+    // absolute level, so keep the last commanded value locally until the device
+    // catches up -- the same pattern BrightnessMonitor uses for its own value.
+    property real pendingStepVolume: -1
+    readonly property real stepBaseVolume: pendingStepVolume >= 0 ? pendingStepVolume : root.outputVolume()
+
+    Timer {
+        id: pendingStepClear
+        interval: 2000
+        onTriggered: root.pendingStepVolume = -1
+    }
+
     // Misc props
     property bool ready: (AudioDevices.sinks.length > 0 || AudioDevices.sources.length > 0)
         || (root.sink?.ready ?? false)
@@ -193,14 +206,18 @@ Singleton {
 
     function incrementVolume() {
         if (!Audio.sink?.audio) return;
-        const currentVolume = root.outputVolume();
-        root.setOutputVolume(Math.min(1, Math.round((currentVolume + root.valueScrollStepFraction) * 100) / 100));
+        const next = Math.min(1, Math.round((root.stepBaseVolume + root.valueScrollStepFraction) * 100) / 100);
+        root.pendingStepVolume = next;
+        pendingStepClear.restart();
+        root.setOutputVolume(next);
     }
 
     function decrementVolume() {
         if (!Audio.sink?.audio) return;
-        const currentVolume = root.outputVolume();
-        root.setOutputVolume(Math.max(0, Math.round((currentVolume - root.valueScrollStepFraction) * 100) / 100));
+        const next = Math.max(0, Math.round((root.stepBaseVolume - root.valueScrollStepFraction) * 100) / 100);
+        root.pendingStepVolume = next;
+        pendingStepClear.restart();
+        root.setOutputVolume(next);
     }
 
     function setDefaultSink(node) {
@@ -378,8 +395,20 @@ Singleton {
     }
     Connections {
         target: AudioDevices
-        function onDefaultSinkNameChanged(): void { root.bindDefaultNodes() }
+        function onDefaultSinkNameChanged(): void {
+            root.pendingStepVolume = -1;
+            pendingStepClear.stop();
+            root.bindDefaultNodes();
+        }
         function onDefaultSourceNameChanged(): void { root.bindDefaultNodes() }
+        function onSinksChanged(): void {
+            const dev = AudioDevices.sink(root.deviceName(true));
+            if (root.pendingStepVolume < 0 || !dev) return;
+            if (Math.abs(dev.volume / 100 - root.pendingStepVolume) < 0.005) {
+                root.pendingStepVolume = -1;
+                pendingStepClear.stop();
+            }
+        }
     }
     Timer {
         interval: 1000
