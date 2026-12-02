@@ -21,6 +21,7 @@ Item { // Wrapper
 
     property string searchingText: LauncherSearch.query
     property bool showResults: searchingText != ""
+    property string activeZone: "field"
     implicitWidth: searchWidgetContent.implicitWidth + Appearance.sizes.elevationMargin * 2
     implicitHeight: searchWidgetContent.implicitHeight + searchBar.verticalPadding * 2 + Appearance.sizes.elevationMargin * 2
 
@@ -119,7 +120,24 @@ Item { // Wrapper
     }
 
     function focusSearchInput() {
+        root.focusField();
+    }
+
+    function focusField() {
+        activeZone = "field";
         searchBar.forceFocus();
+    }
+
+    function focusTabs() {
+        activeZone = "tabs";
+        categoryTabs.forceFocus();
+    }
+
+    function focusResults() {
+        activeZone = "results";
+        if (appResults.currentIndex < 0)
+            appResults.currentIndex = 0;
+        appResults.forceActiveFocus();
     }
 
     function disableExpandAnimation() {
@@ -161,8 +179,41 @@ Item { // Wrapper
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Tab) {
-            if (root.acceptHighlightedResult())
+            if (event.modifiers & Qt.ControlModifier) {
+                // Old Tab completion now lives on Ctrl+Tab.
+                event.accepted = root.acceptHighlightedResult();
+            } else if (event.modifiers & Qt.ShiftModifier) {
+                if (root.activeZone === "field") root.focusResults();
+                else if (root.activeZone === "tabs") root.focusField();
+                else root.focusTabs();
                 event.accepted = true;
+            } else {
+                if (root.activeZone === "field") root.focusTabs();
+                else if (root.activeZone === "tabs") root.focusResults();
+                else root.focusField();
+                event.accepted = true;
+            }
+            return;
+        }
+
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+            if (root.activeZone === "tabs") {
+                categoryTabs.moveSelection(event.key === Qt.Key_Left ? -1 : 1);
+                event.accepted = true;
+            }
+            return;
+        }
+
+        if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+            if (root.activeZone === "results" && appResults.count > 0) {
+                if (event.key === Qt.Key_Down) {
+                    root.focusNextItem();
+                } else if (appResults.currentIndex > 0) {
+                    appResults.decrementCurrentIndex();
+                }
+                appResults.forceActiveFocus();
+                event.accepted = true;
+            }
             return;
         }
 
@@ -198,23 +249,6 @@ Item { // Wrapper
                 event.accepted = true;
             }
             // If already focused, let TextField handle it
-            return;
-        }
-
-        // Down arrow moves focus from the input field into the results list.
-        if (event.key === Qt.Key_Down && searchBar.searchInput.activeFocus) {
-            if (root.showResults && appResults.count > 0) {
-                root.focusNextItem();
-                event.accepted = true;
-            }
-            return;
-        }
-        // Up arrow at the top of the list returns focus to the input field.
-        if (event.key === Qt.Key_Up && !searchBar.searchInput.activeFocus) {
-            if (appResults.currentIndex <= 0) {
-                root.focusSearchInput();
-                event.accepted = true;
-            }
             return;
         }
 
@@ -389,12 +423,36 @@ Item { // Wrapper
                     Component.onDestruction: root.setPreviewItem(searchItem, false)
                     query: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.symbols, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
 
-                    Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Tab) {
-                            event.accepted = root.acceptHighlightedResult();
-                        }
-                    }
                 }
+            }
+
+            // Tertiary border marks which of the three zones has focus.
+            Rectangle {
+                visible: root.activeZone === "field"
+                anchors.fill: searchBar
+                anchors.margins: -2
+                color: "transparent"
+                border.color: Appearance.colors.colTertiary
+                border.width: 2
+                radius: searchBar.height / 2 + 2
+            }
+            Rectangle {
+                visible: root.activeZone === "tabs"
+                anchors.fill: categoryTabs
+                anchors.margins: -2
+                color: "transparent"
+                border.color: Appearance.colors.colTertiary
+                border.width: 2
+                radius: Appearance.rounding.normal
+            }
+            Rectangle {
+                visible: root.activeZone === "results"
+                anchors.fill: appResults
+                anchors.margins: -2
+                color: "transparent"
+                border.color: Appearance.colors.colTertiary
+                border.width: 2
+                radius: Appearance.rounding.normal
             }
         }
     }

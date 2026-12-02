@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Static wiring checks for global search focus zones."""
+
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+WIDGET = (REPO / "modules/ii/overview/SearchWidget.qml").read_text(encoding="utf-8")
+TABS = (REPO / "modules/ii/overview/CategoryTabs.qml").read_text(encoding="utf-8")
+
+
+class ZoneNavigationTests(unittest.TestCase):
+    def test_tab_cycle(self):
+        for needle in ("Qt.Key_Tab", "Qt.ShiftModifier", "focusField()", "focusTabs()", "focusResults()"):
+            self.assertIn(needle, WIDGET)
+
+    def test_arrows_are_zone_local(self):
+        self.assertIn('activeZone === "tabs"', WIDGET)
+        self.assertIn('activeZone === "results"', WIDGET)
+        self.assertIn("moveSelection(delta)", TABS)
+
+    def test_zone_borders(self):
+        self.assertEqual((WIDGET + TABS).count("border.color: Appearance.colors.colTertiary"), 3)
+
+    def test_completion_moved_to_ctrl_tab(self):
+        self.assertIn("Qt.ControlModifier", WIDGET)
+        self.assertIn("acceptHighlightedResult()", WIDGET)
+
+    def test_no_input_list_arrow_jump(self):
+        self.assertNotIn("Qt.Key_Down && searchBar.searchInput.activeFocus", WIDGET)
+
+
+if __name__ == "__main__":
+    unittest.main()

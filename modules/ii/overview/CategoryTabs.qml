@@ -23,6 +23,19 @@ RowLayout {
         return ids;
     }
 
+    function forceFocus() {
+        root.forceActiveFocus();
+    }
+
+    function moveSelection(delta) {
+        const ids = root.tabIds();
+        if (ids.length === 0) return;
+        let index = ids.indexOf(String(LauncherSearch.activeCategory));
+        if (index < 0) index = 0;
+        const next = (index + delta + ids.length) % ids.length;
+        LauncherSearch.setActiveCategory(ids[next]);
+    }
+
     function labelFor(id) {
         switch (id) {
         case "all": return Translation.tr("All")
