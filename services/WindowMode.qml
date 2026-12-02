@@ -69,6 +69,7 @@ Singleton {
         : ""
     readonly property bool hasSpanRules: (root.appRules ?? []).some(rule => rule?.mode === "span")
     readonly property bool hasOpacityRules: (root.appRules ?? []).some(rule => rule?.disableOpacity === true)
+    readonly property bool hasPinRules: (root.appRules ?? []).some(rule => root.rulePins(rule))
 
     readonly property string rulesDir: FileUtils.trimFileProtocol(`${Directories.config}/hypr/hyprland/shellOverrides`)
     readonly property string rulesPath: `${root.rulesDir}/windowMode.lua`
@@ -183,12 +184,18 @@ Singleton {
     function desiredOpacity(winOrClass, rules, titleArg) { return root.disablesOpacity(winOrClass, rules, titleArg); }
     function opacityDisabled(winOrClass, rules, titleArg) { return root.disablesOpacity(winOrClass, rules, titleArg); }
 
-    // Whether a rule wants its window in the theme's "Always On Top" state,
-    // which is Hyprland's window pin (Super + P). The PiP marker is reused so
-    // no schema change is needed; the title is forwarded for the same reason
-    // as the opacity predicate.
+    // The "Always On Top" state is Hyprland's window pin (Super + P). An
+    // explicit pin field decides it; older configs only have the PiP marker
+    // (disableOpacity), so those rules keep pinning until the user sets the
+    // new field. An explicit false always wins over the legacy fallback.
+    function rulePins(rule) {
+        return rule?.pin === true || (rule?.pin === undefined && rule?.disableOpacity === true);
+    }
+
+    // The title is forwarded for the same reason as the opacity predicate:
+    // a rule can target a single window (a browser PiP) by its title alone.
     function wantsAlwaysOnTop(winOrClass, rules, titleArg) {
-        return root.matchRule(winOrClass, rules, titleArg)?.disableOpacity === true;
+        return root.rulePins(root.matchRule(winOrClass, rules, titleArg));
     }
 
     // The bounding box of every enabled screen, in the layout coordinates
@@ -301,6 +308,7 @@ Singleton {
             const titlePattern = root.luaQuote(rule?.title ?? "");
             if (classPattern.length === 0 && titlePattern.length === 0) continue;
             const disableOpacity = rule?.disableOpacity === true;
+            const pin = root.rulePins(rule);
             // Build the match clause: class and/or title, mirroring Hyprland's
             // own window rule matcher so a PiP window can be targeted by its
             // title without dragging in every other window of the same app.
@@ -310,19 +318,19 @@ Singleton {
             const matchClause = `match = { ${matchParts.join(", ")} }`;
 
             if (rule.mode === "span") {
-                lines.push(`hl.window_rule({ ${matchClause}, float = true${root.spanSizeRule(spanRect)}, border_size = 0, rounding = 0, opaque = true, suppress_event = "fullscreen" })`);
+                lines.push(`hl.window_rule({ ${matchClause}, float = true${root.spanSizeRule(spanRect)}, border_size = 0, rounding = 0, opaque = true${pin ? ", pin = true" : ""}, suppress_event = "fullscreen" })`);
                 continue;
             }
             // A rule that only repeats what the mode already does is left
-            // out, unless it also disables opacity for this window: then the
-            // opacity override still has to be written even though the float
+            // out, unless it also disables opacity or pins this window: then
+            // the override still has to be written even though the float
             // behaviour is already implied by the mode.
             const modeRedundant = (rule.mode === "tiling" && currentMode === "tiling")
                 || (rule.mode === "stacking" && currentMode === "stacking");
             // A title-scoped rule that only repeats the mode is still
             // redundant (the mode already covers every window), so it is
-            // skipped unless it disables opacity.
-            if (modeRedundant && !disableOpacity) continue;
+            // skipped unless it disables opacity or pins the window.
+            if (modeRedundant && !disableOpacity && !pin) continue;
 
             const props = [];
             if (rule.mode === "tiling") {
@@ -338,21 +346,24 @@ Singleton {
             // nothing. Verified against Hyprland 0.57.2.
             if (disableOpacity) props.push("opaque = true");
             // "Always On Top" in this theme is Hyprland's window pin (Super + P).
-            // A PiP rule keeps its window pinned so it stays visible over the
-            // other windows. rules.lua pins PiP too, and this rule wins because
-            // the shell overrides load last.
-            if (disableOpacity) props.push("pin = true");
+            // A pinned rule keeps its window visible over the others. rules.lua
+            // also pins PiP windows, and this rule wins because the shell
+            // overrides load last. Pin is independent of the opacity override.
+            if (pin) props.push("pin = true");
             if (props.length === 0) continue;
             lines.push(`hl.window_rule({ ${matchClause}, ${props.join(", ")} })`);
             // A title may only become known after the window is created, so
             // also match the initial title (the one Hyprland sees at creation)
             // for the opacity and pin overrides. Emitted as a separate rule so
             // the two matchers are ORed instead of ANDed.
-            if (disableOpacity && titlePattern.length > 0) {
+            if ((disableOpacity || pin) && titlePattern.length > 0) {
                 const initialMatchParts = [];
                 if (classPattern.length > 0) initialMatchParts.push(`class = "${classPattern}"`);
                 initialMatchParts.push(`initial_title = "${titlePattern}"`);
-                lines.push(`hl.window_rule({ match = { ${initialMatchParts.join(", ")} }, opaque = true, pin = true })`);
+                const initialProps = [];
+                if (disableOpacity) initialProps.push("opaque = true");
+                if (pin) initialProps.push("pin = true");
+                lines.push(`hl.window_rule({ match = { ${initialMatchParts.join(", ")} }, ${initialProps.join(", ")} })`);
             }
         }
         return lines.join("\n") + "\n";
@@ -849,7 +860,9 @@ Singleton {
         // at window creation, and a PiP window's title may not be known yet
         // then, so apply it here based on the current title. The "Always On
         // Top" pin is left to reconcile(), which reads a fresh client list
-        // that already includes the state the creation rule applied.
+        // that already includes the state the creation rule applied. Pin
+        // rules below ask it to run even on the early-return paths.
+        const pin = root.rulePins(rule);
         if (rule?.disableOpacity === true) {
             root.setOpacity(address, true);
         }
@@ -857,11 +870,11 @@ Singleton {
         // a non-span window in tiling mode keeps the old path (the rule
         // floats an always-stacking app, and reconcile catches a miss).
         if (!root.stacking && !span) {
-            if (rule?.disableOpacity === true) root.scheduleReconcile();
+            if (rule?.disableOpacity === true || pin) root.scheduleReconcile();
             return;
         }
         if (want !== true) {
-            if (rule?.disableOpacity === true) root.scheduleReconcile();
+            if (rule?.disableOpacity === true || pin) root.scheduleReconcile();
             return;
         }
         root.setFloat(address, true);
@@ -942,7 +955,8 @@ Singleton {
                 "mode": root.mode,
                 "spanRect": root.spanRect,
                 "hasSpanRules": root.hasSpanRules,
-                "hasOpacityRules": (root.appRules ?? []).some(rule => rule?.disableOpacity === true),
+                "hasOpacityRules": root.hasOpacityRules,
+                "hasPinRules": root.hasPinRules,
                 "appRules": root.appRules,
                 "ownedFloats": root.ownedFloats(),
                 "ownedSpans": root.ownedSpans(),

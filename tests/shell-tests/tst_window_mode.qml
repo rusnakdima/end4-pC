@@ -462,43 +462,94 @@ TestCase {
     }
 
     function test_a_title_scoped_rule_matches_by_title() {
-        const rules = [{ "class": "zen", "title": "Picture-in-Picture", "mode": "stacking", "disableOpacity": true }];
+        const rules = [{ "class": "zen", "title": "Picture-in-Picture", "mode": "stacking", "disableOpacity": true, "pin": false }];
         verify(WindowMode.matchRule({ "class": "zen", "title": "Picture-in-Picture" }, rules) !== null);
         compare(WindowMode.matchRule({ "class": "zen", "title": "Mozilla Zen" }, rules), null);
         const src = WindowMode.rulesSource("tiling", rules, null);
         verify(src.indexOf('title = "Picture-in-Picture"') !== -1);
         verify(src.indexOf("opaque = true") !== -1);
-        verify(src.indexOf("pin = true") !== -1);
+        // Opacity and pin are independent: this rule has no pin field.
+        verify(src.indexOf("pin = true") === -1);
     }
 
-    function test_a_title_scoped_opacity_rule_also_matches_the_initial_title() {
+    function test_a_title_scoped_opacity_rule_reemits_only_opacity() {
         // A PiP window can announce its real title only after it is
         // created, so the opacity effect is written a second time against
         // the initial title: the two matchers are ORed by being separate
-        // rules.
-        const rules = [{ "class": "zen", "title": "Picture-in-Picture", "mode": "tiling", "disableOpacity": true }];
+        // rules. The pin is not part of an opacity-only rule any more.
+        const rules = [{ "class": "zen", "title": "Picture-in-Picture", "mode": "tiling", "disableOpacity": true, "pin": false }];
         const src = WindowMode.rulesSource("tiling", rules, null);
         verify(src.indexOf('initial_title = "Picture-in-Picture"') !== -1);
         compare(src.match(/opaque = true/g).length, 2);
-        compare(src.match(/pin = true/g).length, 2);
+        verify(src.indexOf("pin =") === -1);
     }
 
-    function test_a_rule_without_the_pip_marker_never_pins() {
-        // "Always On Top" is only for rules that carry the PiP marker; a
-        // floating rule for any other app must not pin its window.
+    function test_a_rule_without_the_pin_flag_never_pins() {
+        // "Always On Top" is only for rules that carry the pin flag; an
+        // ordinary floating rule must not pin its window.
         const source = WindowMode.rulesSource("tiling", [{ "class": "firefox", "mode": "stacking" }], null);
         verify(source.indexOf("firefox") !== -1);
         verify(source.indexOf("pin =") === -1);
     }
 
-    function test_wants_always_on_top_uses_the_pip_marker_and_title() {
-        const rules = [{ "class": "zen", "title": "Picture-in-Picture", "mode": "stacking", "disableOpacity": true }];
+    function test_wants_always_on_top_uses_the_pin_field_and_title() {
+        const rules = [{ "class": "zen", "title": "Picture-in-Picture", "mode": "stacking", "pin": true }];
         compare(WindowMode.wantsAlwaysOnTop({ "class": "zen", "title": "Picture-in-Picture" }, rules), true);
         compare(WindowMode.wantsAlwaysOnTop({ "class": "zen", "title": "Mozilla Zen" }, rules), false);
         compare(WindowMode.wantsAlwaysOnTop("kitty", [{ "class": "kitty", "mode": "stacking" }]), false);
         // The title argument is forwarded for string callers, as it is for
         // the opacity predicate.
         compare(WindowMode.wantsAlwaysOnTop("zen", rules, "Picture-in-Picture"), true);
+    }
+
+    function test_a_pin_only_rule_emits_pin_but_not_opaque() {
+        const source = WindowMode.rulesSource("tiling", [{ "class": "firefox", "mode": "stacking", "pin": true }], null);
+        verify(source.indexOf("firefox") !== -1);
+        verify(source.indexOf("pin = true") !== -1);
+        verify(source.indexOf("opaque") === -1);
+    }
+
+    function test_an_opacity_only_rule_does_not_pin() {
+        const source = WindowMode.rulesSource("tiling", [{ "class": "firefox", "mode": "stacking", "disableOpacity": true, "pin": false }], null);
+        verify(source.indexOf("opaque = true") !== -1);
+        verify(source.indexOf("pin =") === -1);
+    }
+
+    function test_a_legacy_opacity_rule_still_pins_when_pin_is_undefined() {
+        // Old configs used the PiP marker for both effects. An upgrade must
+        // not unpin those windows before the user edits the rule.
+        const rules = [{ "class": "firefox", "mode": "stacking", "disableOpacity": true }];
+        compare(WindowMode.wantsAlwaysOnTop("firefox", rules), true);
+        verify(WindowMode.rulesSource("tiling", rules, null).indexOf("pin = true") !== -1);
+    }
+
+    function test_an_explicit_false_pin_overrides_the_legacy_opacity_pin() {
+        const rules = [{ "class": "firefox", "mode": "stacking", "disableOpacity": true, "pin": false }];
+        compare(WindowMode.wantsAlwaysOnTop("firefox", rules), false);
+        const source = WindowMode.rulesSource("tiling", rules, null);
+        verify(source.indexOf("opaque = true") !== -1);
+        verify(source.indexOf("pin =") === -1);
+    }
+
+    function test_a_pin_rule_is_written_even_when_its_mode_is_redundant() {
+        const source = WindowMode.rulesSource("stacking", [{ "class": "firefox", "mode": "stacking", "pin": true }], null);
+        verify(source.indexOf("firefox") !== -1);
+        verify(source.indexOf("pin = true") !== -1);
+    }
+
+    function test_a_title_scoped_pin_rule_emits_the_initial_title_pin_rule() {
+        const rules = [{ "class": "zen", "title": "Picture-in-Picture", "mode": "stacking", "pin": true }];
+        const source = WindowMode.rulesSource("tiling", rules, null);
+        verify(source.indexOf('initial_title = "Picture-in-Picture"') !== -1);
+        compare(source.match(/pin = true/g).length, 2);
+        verify(source.indexOf("opaque") === -1);
+    }
+
+    function test_a_span_rule_with_pin_emits_pin() {
+        const rect = { "x": 0, "y": 0, "width": 1920, "height": 1080 };
+        const source = WindowMode.rulesSource("tiling", [{ "class": "remmina", "mode": "span", "pin": true }], rect);
+        verify(source.indexOf("remmina") !== -1);
+        verify(source.indexOf("pin = true") !== -1);
     }
 
     function test_disables_opacity_considers_the_title_too() {
