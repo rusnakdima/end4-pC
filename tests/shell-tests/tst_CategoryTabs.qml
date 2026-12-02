@@ -21,4 +21,22 @@ TestCase {
         compare(tabs.labelFor("media"), Translation.tr("Media"));
         tabs.destroy();
     }
+
+    function test_all_tab_is_always_present() {
+        const component = Qt.createComponent("modules/ii/overview/CategoryTabs.qml");
+        tryCompare(component, "status", Component.Ready, 3000);
+        const tabs = component.createObject(testCase);
+        verify(tabs !== null);
+        let repeater = null;
+        for (let i = 0; i < tabs.children.length; i++) {
+            if (tabs.children[i] instanceof Repeater) {
+                repeater = tabs.children[i];
+                break;
+            }
+        }
+        verify(repeater !== null);
+        compare(repeater.count, 6);
+        compare(repeater.itemAt(0).modelData, "all");
+        tabs.destroy();
+    }
 }

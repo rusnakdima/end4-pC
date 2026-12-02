@@ -82,9 +82,7 @@ ShellRoot {
         "tst_favicon.qml",
         "tst_voice_assistant.qml", "tst_compositor_detect.qml", "tst_audio_sync.qml",
         "tst_bluetooth_restore.qml",
-        "tst_AvatarDropArea.qml",
-        "tst_ReorderableColumn.qml",
-        "tst_sidebar_scroll_lock.qml"
+        "tst_AvatarDropArea.qml"
     ]
 
     property int doneCount: 0

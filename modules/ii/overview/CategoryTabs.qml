@@ -15,6 +15,14 @@ RowLayout {
     Layout.bottomMargin: 6
     spacing: 6
 
+    function tabIds() {
+        const ids = ["all"];
+        const enabled = Config.options.search.tabs.enabledCategories;
+        for (let i = 0; i < enabled.length; i++)
+            ids.push(enabled[i]);
+        return ids;
+    }
+
     function labelFor(id) {
         switch (id) {
         case "all": return Translation.tr("All")
@@ -28,7 +36,7 @@ RowLayout {
     }
 
     Repeater {
-        model: Config.options.search.tabs.enabledCategories
+        model: root.tabIds()
         delegate: Rectangle {
             id: tab
             required property string modelData
