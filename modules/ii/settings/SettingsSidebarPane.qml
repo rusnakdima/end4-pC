@@ -413,6 +413,10 @@ Rectangle {
                                         : (root.selectedPageId === pageData.id
                                             ? Appearance.colors.colPrimaryContainer
                                             : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7))
+                                    colBackgroundHover: (root.selectedPageId === pageData.id
+                                        || (root.searchQuery && pageData.id === root.highlightedPageId))
+                                        ? pageRow.colBackground
+                                        : Appearance.colors.colTertiaryContainer
                                     onClicked: {
                                         if (hasChildren) root.toggleGroup(pageData.id);
                                         root.pageSelected(pageData.id);
@@ -449,6 +453,7 @@ Rectangle {
                                 Repeater {
                                     model: SettingsPages.childrenOf(pageData.id)
                                     delegate: RippleButton {
+                                        id: childRow
                                         objectName: "settingsNavChild-" + modelData.id
                                         width: paneColumn.width - 24
                                         x: 24
@@ -460,6 +465,10 @@ Rectangle {
                                             : (root.selectedPageId === modelData.id
                                                 ? Appearance.colors.colSecondaryContainer
                                                 : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7))
+                                        colBackgroundHover: (root.selectedPageId === modelData.id
+                                            || (root.searchQuery && modelData.id === root.highlightedPageId))
+                                            ? childRow.colBackground
+                                            : Appearance.colors.colTertiaryContainer
                                         onClicked: root.pageSelected(modelData.id)
                                         contentItem: RowLayout {
                                             anchors.fill: parent

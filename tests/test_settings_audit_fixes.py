@@ -245,6 +245,18 @@ def test_highlighted_search_row_uses_secondary_container():
             assert 'colSecondaryContainer' in binding, binding
 
 
+def test_nav_hover_uses_tertiary_container_only_when_not_selected():
+    sb = (ROOT / 'modules/ii/settings/SettingsSidebarPane.qml').read_text()
+    hover_bindings = re.findall(
+        r'colBackgroundHover:.*?(?=\n\s*onClicked|\n\s*contentItem)', sb, re.S)
+    assert len(hover_bindings) == 2, (
+        'both nav row buttons must define a hover background')
+    for binding in hover_bindings:
+        assert 'selectedPageId' in binding, binding
+        assert 'highlightedPageId' in binding, binding
+        assert 'Appearance.colors.colTertiaryContainer' in binding, binding
+
+
 def test_quick_control_keys_follow_the_new_section_title():
     text = (ROOT / 'services/SettingsQuickControls.qml').read_text()
     assert '"services:Enable update checks"' not in text
@@ -1144,6 +1156,7 @@ ALL_TESTS = [
     test_relocated_pages_declare_local_helpers,
     test_bar_deeplinks_route_to_relocated_panes,
     test_highlighted_search_row_uses_secondary_container,
+    test_nav_hover_uses_tertiary_container_only_when_not_selected,
     test_quick_control_keys_follow_the_new_section_title,
     test_invalid_material_symbols_are_replaced,
     test_cards_use_semantic_surface,
