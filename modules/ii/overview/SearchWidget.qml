@@ -76,7 +76,13 @@ Item { // Wrapper
     Connections {
         target: GlobalStates
         function onOverviewOpenChanged() {
-            if (!GlobalStates.overviewOpen) root.resetPreview()
+            if (GlobalStates.overviewOpen) {
+                LauncherSearch.setTabbedSearchActive(true)
+            } else {
+                LauncherSearch.setTabbedSearchActive(false)
+                root.resetPreview()
+                LauncherSearch.resetCategory()
+            }
         }
     }
 
@@ -294,6 +300,12 @@ Item { // Wrapper
                 }
             }
 
+            CategoryTabs {
+                id: categoryTabs
+                visible: GlobalStates.overviewOpen
+                onActivated: root.focusSearchInput()
+            }
+
             CompletionStrip {
                 id: completionStrip
                 visible: root.showResults && LauncherSearch.completions.length > 0
@@ -347,15 +359,15 @@ Item { // Wrapper
                     id: debounceTimer
                     interval: root.typingDebounceInterval
                     onTriggered: {
-                        resultModel.values = LauncherSearch.results ?? [];
+                        resultModel.values = LauncherSearch.tabResults ?? [];
                         appResults.resetSelection();
                     }
                 }
 
                 Connections {
                     target: LauncherSearch
-                    function onResultsChanged() {
-                        resultModel.values = LauncherSearch.results.slice(0, root.typingResultLimit);
+                    function onTabResultsChanged() {
+                        resultModel.values = LauncherSearch.tabResults.slice(0, root.typingResultLimit);
                         appResults.resetSelection();
                         debounceTimer.restart();
                     }

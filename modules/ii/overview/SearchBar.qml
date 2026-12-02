@@ -19,6 +19,14 @@ RowLayout {
         searchInput.forceActiveFocus();
     }
 
+    Connections {
+        target: LauncherSearch
+        function onPrefixConsumed(text) {
+            searchInput.text = text;
+            searchInput.cursorPosition = text.length;
+        }
+    }
+
     enum SearchPrefixType { Action, App, Clipboard, Emojis, Symbols, Math, ShellCommand, WebSearch, Keybinds, SpotifyPlay, SpotifyQueue, AskAI, DefaultSearch }
 
     property var searchPrefixType: {
