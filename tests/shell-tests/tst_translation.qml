@@ -68,10 +68,10 @@ TestCase {
     }
 
     function test_the_english_translations_are_loaded() {
-        // 1965 settings-era keys (1884 shipped plus settings titles); the hosted
-        // fixture symlinks en_US.json.
-        verify(waitForTranslations(1965));
-        compare(Object.keys(Translation.translations).length, 1965);
+        // The hosted fixture symlinks en_US.json; keep this count in sync with
+        // that file (including the 10 global-search tab keys added in 2026-12).
+        verify(waitForTranslations(2011));
+        compare(Object.keys(Translation.translations).length, 2011);
         for (const title of ["Display & Appearance", "Account", "Control Center",
                              "Config & Backups", "Sidebar quick toggles"]) {
             verify(title in Translation.translations, "missing translation: " + title);
@@ -80,19 +80,19 @@ TestCase {
     }
 
     function test_tr_returns_the_translation_of_an_existing_key() {
-        verify(waitForTranslations(1965));
+        verify(waitForTranslations(2011));
         verify("Unknown device" in Translation.translations);
         compare(Translation.tr("Unknown device"), Translation.translations["Unknown device"]);
         compare(Translation.tr("Unknown device"), "Unknown device");
     }
 
     function test_tr_returns_the_key_when_the_translation_is_missing() {
-        verify(waitForTranslations(1965));
+        verify(waitForTranslations(2011));
         compare(Translation.tr("No Such Key At All"), "No Such Key At All");
     }
 
     function test_tr_of_an_empty_string_is_empty() {
-        verify(waitForTranslations(1965));
+        verify(waitForTranslations(2011));
         compare(Translation.tr(""), "");
     }
 }
