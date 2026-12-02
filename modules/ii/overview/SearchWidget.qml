@@ -374,8 +374,8 @@ Item { // Wrapper
                     anchors.fill: parent
                     visible: root.activeZone === "field"
                     color: "transparent"
-                    border.color: Appearance.colors.colTertiary
-                    border.width: 2
+                    border.color: ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)
+                    border.width: 1
                     radius: searchBarWrapper.height / 2
                 }
             }
@@ -399,8 +399,8 @@ Item { // Wrapper
                     anchors.fill: parent
                     visible: root.activeZone === "tabs"
                     color: "transparent"
-                    border.color: Appearance.colors.colTertiary
-                    border.width: 2
+                    border.color: ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)
+                    border.width: 1
                     radius: Appearance.rounding.normal
                 }
             }
@@ -493,8 +493,8 @@ Item { // Wrapper
                 anchors.fill: parent
                 visible: root.activeZone === "results"
                 color: "transparent"
-                border.color: Appearance.colors.colTertiary
-                border.width: 2
+                border.color: ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)
+                border.width: 1
                 radius: Appearance.rounding.normal
             }
             }

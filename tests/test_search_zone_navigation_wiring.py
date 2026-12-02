@@ -20,7 +20,7 @@ class ZoneNavigationTests(unittest.TestCase):
         self.assertIn("moveSelection(delta)", TABS)
 
     def test_zone_borders(self):
-        self.assertEqual((WIDGET + TABS).count("border.color: Appearance.colors.colTertiary"), 3)
+        self.assertEqual(WIDGET.count("border.color: ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)"), 3)
 
     def test_completion_moved_to_ctrl_tab(self):
         self.assertIn("Qt.ControlModifier", WIDGET)
@@ -50,6 +50,10 @@ class ZoneNavigationTests(unittest.TestCase):
         self.assertIn("implicitWidth: searchBar.implicitWidth", WIDGET)
         self.assertIn("implicitWidth: categoryTabs.implicitWidth", WIDGET)
         self.assertIn("implicitWidth: appResults.implicitWidth", WIDGET)
+
+    def test_border_is_subtle(self):
+        self.assertEqual(WIDGET.count("border.width: 1"), 3)
+        self.assertIn("ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)", WIDGET)
 
     def test_borders_are_not_layout_children(self):
         self.assertNotIn("anchors.fill: searchBar", WIDGET)
