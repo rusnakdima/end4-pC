@@ -354,7 +354,7 @@ PopupWindow {
                     Layout.fillWidth: true
                     implicitHeight: root.hasFolder && avatarModel.count > 0 ? Math.min(grid.contentHeight, root.gridMaxHeight) + root.gridPadding * 2 : 110
                     radius: root.innerRadius
-                    color: Appearance.colors.colSurfacePopup
+                    color: Appearance.colors.colLayer2Base
 
                     WindowGlass {
                         anchors.fill: parent

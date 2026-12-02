@@ -203,7 +203,7 @@ ComboBox {
                 id: popupBackground
                 anchors.fill: parent
                 radius: Appearance.rounding.normal
-                color: Appearance.colors.colSurfacePopup
+                color: Appearance.m3colors.m3surfaceContainerHigh
             }
         }
 

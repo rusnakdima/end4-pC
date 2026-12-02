@@ -37,7 +37,7 @@ StyledPopup {
             implicitWidth: 280
             implicitHeight: visible ? emptyText.implicitHeight + 24 : 0
             radius: Appearance.rounding.normal
-            color: Appearance.colors.colSurfacePopup
+            color: Appearance.colors.colLayer1Base
 
             StyledText {
                 id: emptyText

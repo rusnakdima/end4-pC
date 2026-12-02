@@ -464,7 +464,7 @@ ContentPage {
             width: Math.min(parent.width - 40, 440)
             height: Math.min(parent.height - 40, 520)
             radius: Appearance.rounding.normal
-            color: Appearance.colors.colSurfaceDialog
+            color: Appearance.m3colors.m3surfaceContainerHigh
             border.width: 1
             border.color: ColorUtils.transparentize(Appearance.colors.colOutline, 0.3)
 

@@ -1002,50 +1002,41 @@ def test_content_section_cards_use_semantic_surface():
             name + ' still paints a translucent card')
 
 
-def test_popup_surfaces_use_semantic_tokens():
-    # A popup or dialog that keeps a raw M3 surface or an opaque layer fill
-    # ignores the configured transparency. Each assignment below must resolve
-    # through one of the semantic surface tokens; legacy colUiPopupBackground
-    # callers are covered because that token is now a translucent alias.
+def test_non_settings_popups_are_opaque():
+    # Popups and dialogs outside Settings must stay solid: the wallpaper may
+    # not show through them. These are the exact pre-migration assignments.
     expected = {
-        'modules/ii/bar/AvatarPopup.qml': 'color: Appearance.colors.colSurfacePopup',
-        'modules/common/widgets/WindowDialog.qml': 'color: Appearance.colors.colSurfaceDialog',
-        'modules/common/widgets/StyledComboBox.qml': 'color: Appearance.colors.colSurfacePopup',
-        'modules/common/widgets/SelectionDialog.qml': 'color: Appearance.colors.colSurfaceDialog',
-        'modules/common/widgets/PresetPopup.qml': 'color: Appearance.colors.colSurfacePopup',
-        'modules/common/widgets/StreamDeviceSelector.qml': 'color: Appearance.colors.colSurfacePopup',
-        'modules/ii/sidebarRight/todo/TodoWidget.qml': 'color: Appearance.colors.colSurfaceDialog',
-        'modules/ii/bar/BluetoothPopup.qml': 'color: Appearance.colors.colSurfacePopup',
-        'modules/ii/settings/pages/DefaultAppsConfig.qml': 'color: Appearance.colors.colSurfaceDialog',
-        'modules/ii/settings/DashboardHomePage.qml': 'color: Appearance.colors.colSurfaceDialog',
+        'modules/ii/bar/AvatarPopup.qml': 'color: Appearance.colors.colLayer2Base',
+        'modules/common/widgets/WindowDialog.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
+        'modules/common/widgets/StyledComboBox.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
+        'modules/common/widgets/SelectionDialog.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
+        'modules/common/widgets/PresetPopup.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
+        'modules/common/widgets/StreamDeviceSelector.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
+        'modules/ii/sidebarRight/todo/TodoWidget.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
+        'modules/ii/bar/BluetoothPopup.qml': 'color: Appearance.colors.colLayer1Base',
+        'modules/ii/settings/pages/DefaultAppsConfig.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
+        'modules/ii/settings/DashboardHomePage.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
     }
     for rel, assignment in expected.items():
         text = (ROOT / rel).read_text()
-        assert assignment in text, rel + ' must use ' + assignment
-        for line in text.splitlines():
-            if line.strip() == assignment:
-                assert 'Base' not in line, rel + ' must not force an opaque base colour'
-                assert 'm3surfaceContainer' not in line, rel + ' must not use a raw M3 surface'
+        assert assignment in text, rel + ' must restore ' + assignment
 
 
-def test_overlay_surfaces_use_semantic_tokens():
-    # Overlay/toolbar surfaces that still use a raw M3 surface or an opaque
-    # layer fill stay solid when transparency is enabled. These assignments
-    # must resolve through the semantic tokens instead.
+def test_non_settings_overlays_are_opaque():
     expected = {
-        'modules/ii/overlay/OverlayBackground.qml': 'color: Appearance.colors.colSurfacePane',
-        'modules/ii/overlay/OverlayTaskbar.qml': 'color: Appearance.colors.colSurfacePane',
-        'modules/common/widgets/Toolbar.qml': 'property color colBackground: Appearance.colors.colSurfacePane',
-        'modules/ii/sidebarLeft/SidebarPlayerControl.qml': 'color: Appearance.colors.colSurfaceCard',
-        'modules/ii/sidebarLeft/anime/BooruImage.qml': 'color: Appearance.colors.colSurfaceCard',
-        'modules/ii/settings/DashboardGroupRail.qml': 'color: Appearance.colors.colSurfaceDialog',
-        'modules/ii/windowSwitcher/WindowSwitcherCard.qml': 'color: Appearance.colors.colSurfacePopup',
-        'modules/ii/utilities/ScreenRuler.qml': 'color: Appearance.colors.colSurfacePopup',
+        'modules/ii/overlay/OverlayBackground.qml': 'color: Appearance.m3colors.m3surfaceContainer',
+        'modules/ii/overlay/OverlayTaskbar.qml': 'color: Appearance.m3colors.m3surfaceContainer',
+        'modules/ii/sidebarLeft/SidebarPlayerControl.qml': 'color: Appearance.m3colors.m3surfaceContainer',
+        'modules/ii/sidebarLeft/anime/BooruImage.qml': 'color: Appearance.m3colors.m3surfaceContainer',
+        'modules/ii/settings/DashboardGroupRail.qml': 'color: Appearance.m3colors.m3surfaceContainerHighest',
+        'modules/ii/windowSwitcher/WindowSwitcherCard.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
+        'modules/ii/utilities/ScreenRuler.qml': 'color: Appearance.colors.colLayer2Base',
+        'modules/ii/sidebarLeft/FootballPage.qml': 'color: Appearance.colors.colLayer1Base',
+        'modules/ii/wallpaperSelector/WallpaperSelectorContent.qml': 'color: Appearance.m3colors.m3surfaceContainer',
     }
     for rel, assignment in expected.items():
         text = (ROOT / rel).read_text()
-        assert assignment in text, rel + ' must use ' + assignment
-    # Glyphs are not surfaces: this fill must stay opaque.
+        assert assignment in text, rel + ' must restore ' + assignment
     glyph = (ROOT / 'modules/ii/bar/BatteryGlyph.qml').read_text()
     assert 'color: Appearance.m3colors.m3surface' in glyph
 
@@ -1100,11 +1091,11 @@ class SemanticSurfaceTests(unittest.TestCase):
     def test_content_section_cards_use_semantic_surface(self):
         test_content_section_cards_use_semantic_surface()
 
-    def test_popup_surfaces_use_semantic_tokens(self):
-        test_popup_surfaces_use_semantic_tokens()
+    def test_non_settings_popups_are_opaque(self):
+        test_non_settings_popups_are_opaque()
 
-    def test_overlay_surfaces_use_semantic_tokens(self):
-        test_overlay_surfaces_use_semantic_tokens()
+    def test_non_settings_overlays_are_opaque(self):
+        test_non_settings_overlays_are_opaque()
 
     def test_no_opaque_surface_fills(self):
         test_no_opaque_surface_fills()
@@ -1181,8 +1172,8 @@ ALL_TESTS = [
     test_content_sections_are_not_nested,
     test_content_section_icons_are_valid_and_visible,
     test_content_section_cards_use_semantic_surface,
-    test_popup_surfaces_use_semantic_tokens,
-    test_overlay_surfaces_use_semantic_tokens,
+    test_non_settings_popups_are_opaque,
+    test_non_settings_overlays_are_opaque,
     test_no_opaque_surface_fills,
     test_empty_states_reserve_a_minimum_height_and_message,
     test_grouped_list_rows_track_child_implicit_height,

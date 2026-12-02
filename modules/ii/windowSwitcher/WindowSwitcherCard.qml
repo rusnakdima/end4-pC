@@ -54,7 +54,7 @@ Item {
         id: surface
         anchors.fill: parent
         radius: Appearance.rounding.normal + 3 // 20 px, Mandara card radius
-        color: Appearance.colors.colSurfacePopup
+        color: Appearance.m3colors.m3surfaceContainerHigh
         border.width: root.selected ? 2 : 1
         border.color: root.selected
             ? Appearance.colors.colPrimary
@@ -89,7 +89,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            color: Appearance.colors.colSurfaceDialog
+            color: Appearance.m3colors.m3surfaceContainerHighest
         }
 
         // Fallback shown only while there is no capture to display.

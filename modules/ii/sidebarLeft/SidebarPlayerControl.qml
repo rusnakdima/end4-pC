@@ -572,7 +572,7 @@ Item {
                         }
 
                         background: Rectangle {
-                            color: Appearance.colors.colSurfaceCard
+                            color: Appearance.m3colors.m3surfaceContainer
                             radius: Appearance.rounding.verylarge
                             border.width: 2
                             border.color: Appearance.colors.colLayer0Border
