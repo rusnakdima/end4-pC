@@ -13,6 +13,7 @@ RowLayout {
     Layout.fillWidth: true
     Layout.topMargin: 4
     Layout.bottomMargin: 6
+    implicitWidth: root.tabIds().length * 72 + (root.tabIds().length - 1) * root.spacing
     spacing: 6
 
     function tabIds() {
@@ -55,16 +56,20 @@ RowLayout {
             required property string modelData
             readonly property bool selected: LauncherSearch.activeCategory === tab.modelData
 
-            Layout.fillWidth: true
+            Layout.fillWidth: false
+            Layout.preferredWidth: 72
+            Layout.alignment: Qt.AlignHCenter
             implicitHeight: 26
             radius: 13
-            color: tab.selected ? Appearance.colors.colPrimary : Appearance.colors.colSurfaceContainerHigh
+            color: tab.selected ? Appearance.colors.colTertiaryContainer : Appearance.colors.colSurfaceContainerHigh
 
             Text {
                 anchors.centerIn: parent
+                width: parent.width - 12
                 text: root.labelFor(tab.modelData)
-                color: tab.selected ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurfaceVariant
+                color: tab.selected ? Appearance.colors.colOnTertiaryContainer : Appearance.colors.colOnSurfaceVariant
                 font.pixelSize: Appearance.font.pixelSize.small
+                horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
             }
 
