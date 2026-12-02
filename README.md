@@ -370,8 +370,13 @@ hl.env("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1")
 ```
 
 GTK only removes the buttons; the headerbar itself is app UI and stays.
-Run the installer with `--keep-window-buttons` (or `DISABLE_WINDOW_BUTTONS=0`)
-to leave everything untouched.
+Hyprland also adds a 1px border, rounded corners and a shadow to every normal
+window. `install.sh` disables those too, so undecorated apps cannot leave a
+small border/corner strip at the top. Layer-shell / shell overlay windows are
+not affected. Run the installer with `--no-undecorated-windows` (or
+`UNDECORATED_WINDOWS=0`) to keep Hyprland's border, rounding and shadow.
+Run with `--keep-window-buttons` (or `DISABLE_WINDOW_BUTTONS=0`) to leave the
+native buttons untouched.
 
 ### Where are the shell's own window controls?
 

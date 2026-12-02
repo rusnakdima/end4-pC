@@ -59,6 +59,9 @@ Options:
   --no-app-theming-qt-env    Do not set QT_STYLE_OVERRIDE=kvantum.
   --no-app-theming-hook      Do not install matugen post-hooks.
   --no-theme-packages        Do not install compatible GTK/Qt theme packages.
+  --no-undecorated-windows   Keep Hyprland borders, rounding and shadow on
+                             normal windows (default: all normal windows are
+                             fully undecorated).
   --no-reload                Do not reload the running quickshell theme.
   --no-audio-restart         Deploy the WirePlumber fragment but do not restart
                              WirePlumber (takes effect at next login).
@@ -75,6 +78,7 @@ Environment (flags take precedence; binary variables must be 0 or 1):
   APP_THEMING_QT_ENV=0       Same as --no-app-theming-qt-env.
   APP_THEMING_MATUGEN_HOOK=0 Same as --no-app-theming-hook.
   APP_THEME_PACKAGES=0       Same as --no-theme-packages.
+  UNDECORATED_WINDOWS=0      Same as --no-undecorated-windows.
   RELOAD_SHELL=0             Same as --no-reload.
   AUDIO_RESTART=0            Same as --no-audio-restart.
   RELOAD_SDDM=1              Same as --reload-sddm.
@@ -112,6 +116,7 @@ APP_THEMING="${APP_THEMING:-1}"
 APP_THEMING_QT_ENV="${APP_THEMING_QT_ENV:-1}"
 APP_THEMING_MATUGEN_HOOK="${APP_THEMING_MATUGEN_HOOK:-1}"
 APP_THEME_PACKAGES="${APP_THEME_PACKAGES:-1}"
+UNDECORATED_WINDOWS="${UNDECORATED_WINDOWS:-1}"
 RELOAD_SHELL="${RELOAD_SHELL:-1}"
 AUDIO_RESTART="${AUDIO_RESTART:-1}"
 RELOAD_SDDM="${RELOAD_SDDM:-0}"
@@ -144,6 +149,7 @@ while (($#)); do
         --no-app-theming-qt-env) APP_THEMING_QT_ENV=0 ;;
         --no-app-theming-hook) APP_THEMING_MATUGEN_HOOK=0 ;;
         --no-theme-packages) APP_THEME_PACKAGES=0 ;;
+        --no-undecorated-windows) UNDECORATED_WINDOWS=0 ;;
         --no-reload) RELOAD_SHELL=0 ;;
         --no-audio-restart) AUDIO_RESTART=0 ;;
         --reload-sddm) RELOAD_SDDM=1 ;;
@@ -162,6 +168,7 @@ check_01 APP_THEMING "$APP_THEMING"
 check_01 APP_THEMING_QT_ENV "$APP_THEMING_QT_ENV"
 check_01 APP_THEMING_MATUGEN_HOOK "$APP_THEMING_MATUGEN_HOOK"
 check_01 APP_THEME_PACKAGES "$APP_THEME_PACKAGES"
+check_01 UNDECORATED_WINDOWS "$UNDECORATED_WINDOWS"
 check_01 RELOAD_SHELL "$RELOAD_SHELL"
 check_01 AUDIO_RESTART "$AUDIO_RESTART"
 check_01 RELOAD_SDDM "$RELOAD_SDDM"
@@ -594,6 +601,58 @@ patch_clipboard_watchers() {
     [[ -f "$execsfile" ]] || return 0
 
     python3 "$SCRIPT_DIR/scripts/hyprland/patch-clipboard-watchers.py" --file "$execsfile"
+}
+
+# ---------------------------------------------------------------------------
+# Undecorated normal windows
+# ---------------------------------------------------------------------------
+# Hyprland draws no titlebar, but it still adds a border, rounded corners and
+# a shadow to every normal window. An app that keeps its own top strip or
+# shadow then leaves a small border/corner artifact at the top. Make all
+# normal windows fully undecorated; layer-shell / shell overlay windows keep
+# their own layer rules and are unaffected by this block.
+BEGIN_UNDECORATED='-- >>> end4-pC undecorated windows (managed)'
+END_UNDECORATED='-- <<< end4-pC undecorated windows'
+patch_hyprland_undecorated_windows() {
+    [[ $UNDECORATED_WINDOWS -eq 1 ]] || {
+        echo "[install] Normal windows: keeping Hyprland border/rounding/shadow (UNDECORATED_WINDOWS=0)"
+        return 0
+    }
+
+    local conffile="$TARGET_HOME/.config/hypr/hyprland/general.lua"
+    [[ -f "$conffile" ]] || {
+        echo "[install] Normal windows: $conffile not found — skipping."
+        return 0
+    }
+    cp -p "$conffile" "$conffile.app-theming-backup" 2>/dev/null || true
+
+    local block="$BEGIN_UNDECORATED
+hl.config({
+    general = { border_size = 0 },
+    decoration = {
+        rounding = 0,
+        shadow = { enabled = false }
+    }
+})
+$END_UNDECORATED"
+
+    local existing
+    existing="$(cat "$conffile")"
+    local tmp
+    tmp=$(mktemp "${conffile}.XXXXXX")
+    if [[ "$existing" == *"$BEGIN_UNDECORATED"* && "$existing" == *"$END_UNDECORATED"* ]]; then
+        local prefix="${existing%%"$BEGIN_UNDECORATED"*}"
+        local suffix="${existing#*"$END_UNDECORATED"}"
+        printf '%s' "$prefix" > "$tmp"
+        printf '%s\n' "$block" >> "$tmp"
+        printf '%s' "$suffix" >> "$tmp"
+    else
+        printf '%s\n' "$existing" > "$tmp"
+        printf '\n%s\n' "$block" >> "$tmp"
+    fi
+    mv -f "$tmp" "$conffile"
+    chown "$TARGET_USER" "$conffile" 2>/dev/null || true
+    echo "[install] Normal windows: border/rounding/shadow disabled (log out and back in)."
 }
 
 # ---------------------------------------------------------------------------
@@ -1449,6 +1508,8 @@ main() {
     install_keybind_defaults
     step "Patching Hyprland environment"
     patch_hyprland_env
+    step "Making normal windows undecorated"
+    patch_hyprland_undecorated_windows
     step "Patching Hyprland Lua"
     patch_hyprland_lua
     step "Patching Hyprland autostart"
