@@ -8,6 +8,7 @@ import qs.modules.common
 import qs.modules.common.widgets
 import Quickshell
 import Quickshell.Hyprland
+import "../../common/functions/KeyboardLayoutCycle.js" as KeyboardLayoutCycle
 
 MouseArea {
     id: root
@@ -62,6 +63,18 @@ MouseArea {
     }
 
     onClicked: root.toggleMenu()
+
+    // Wheel cycles through the reported layouts in order, one step per event:
+    // down advances, up goes back, and both wrap around. The menu and the wheel
+    // share applyLayout so a selection always goes through the same switch.
+    onWheel: wheel => {
+        if (WM.compositor !== "hyprland") return;
+        const direction = wheel.angleDelta.y < 0 ? 1 : -1;
+        const next = KeyboardLayoutCycle.nextCode(root.layoutCodes, root.layoutCode, direction);
+        if (next.length === 0 || next.toLowerCase() === root.layoutCode.toLowerCase()) return;
+        root.applyLayout(next);
+        root.closeMenu();
+    }
 
     StyledText {
         id: layoutText

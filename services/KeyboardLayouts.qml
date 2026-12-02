@@ -20,6 +20,7 @@ Singleton {
     property string hyprlandCode: ""
     property string hyprlandName: ""
     property var hyprlandLayoutNames: []
+    property string mainDeviceName: ""
 
     readonly property string currentLayoutCode: root.isNiri
         ? (NiriXkb.currentLayoutCode ?? "")
@@ -48,6 +49,7 @@ Singleton {
                     // Prefer the "main" keyboard; fall back to the first one.
                     let active = keyboards.find(k => k.main);
                     if (!active) active = keyboards[0];
+                    root.mainDeviceName = active.name ?? "";
 
                     const codes = (active.layout ?? "").split(",").map(s => s.trim()).filter(s => s.length > 0);
                     const idx = Math.max(0, Math.min(active.active_layout_index ?? 0, Math.max(0, codes.length - 1)));

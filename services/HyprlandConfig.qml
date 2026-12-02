@@ -55,11 +55,10 @@ Singleton {
 
     // Switch the active XKB layout.
     //
-    // Hyprland keeps the active layout group by NAME: reordering kb_layout
-    // moves the codes around but never changes which one is active. The old
-    // active name is therefore dropped first - the group falls back to the
-    // only layout left - and the full list is restored right after with the
-    // target in front.
+    // Reordering kb_layout alone is not enough: Hyprland keeps the active
+    // group by NAME, so the old layout stays active at its new index. Persist
+    // the reordered list first, then force group 0 on the main keyboard. Both
+    // run in one shell so the switch cannot race the write.
     function setKeyboardLayout(target: string, codes: list<string>) {
         const wanted = target.trim();
         if (wanted.length === 0) return "";
@@ -69,16 +68,15 @@ Singleton {
             .filter(c => c.length > 0 && c.toLowerCase() !== wanted.toLowerCase());
         const applied = [wanted, ...others].join(",");
 
-        // Both steps in one eval so the compositor runs them back to back, in
-        // order: the single layout selects the target, the full list keeps
-        // the other layouts available.
+        const device = KeyboardLayouts.mainDeviceName ?? "";
+        const switchGroup = device.length > 0
+            ? ' && hyprctl switchxkblayout "$4" 0'
+            : "";
         Quickshell.execDetached([
-            "hyprctl", "eval",
-            `hl.config({ input = { kb_layout = "${wanted}" } }); hl.config({ input = { kb_layout = "${applied}" } })`
+            "bash", "-c",
+            'python3 "$1" --file "$2" --set input:kb_layout "$3"' + switchGroup,
+            "end4pc", root.configuratorScriptPath, root.shellOverridesPath, applied, device
         ]);
-
-        // Persist the final list; the configurator re-applies it live as well.
-        root.set("input:kb_layout", applied);
 
         // Keep both config leaves in step: the II bar and Settings read
         // input.kbLayout, the Waffle bar lists waffles.bar.keyboardLayouts.
