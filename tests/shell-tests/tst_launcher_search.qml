@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import qs.services
+import qs.modules.common
 
 TestCase {
     id: testCase
@@ -215,5 +216,81 @@ TestCase {
         compare(LauncherSearch.completions[0].start, 1);
         compare(LauncherSearch.acceptCompletion(), "$which");
         LauncherSearch.query = "";
+    }
+
+    property string lastPrefix: ""
+
+    Connections {
+        target: LauncherSearch
+        function onPrefixConsumed(text) {
+            testCase.lastPrefix = text;
+        }
+    }
+
+    function resetTabs() {
+        LauncherSearch.query = "";
+        LauncherSearch.tabbedSearchActive = false;
+        LauncherSearch.activeCategory = "all";
+        testCase.lastPrefix = "";
+    }
+
+    function test_prefix_is_consumed_and_emits() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.query = "apps:fire";
+        compare(LauncherSearch.activeCategory, "apps");
+        compare(LauncherSearch.query, "fire");
+        compare(testCase.lastPrefix, "fire");
+        resetTabs();
+    }
+
+    function test_prefix_ignored_when_tabbed_search_inactive() {
+        resetTabs();
+        LauncherSearch.query = "apps:fire";
+        compare(LauncherSearch.activeCategory, "all");
+        compare(LauncherSearch.query, "apps:fire");
+        resetTabs();
+    }
+
+    function test_prefix_ignored_for_disabled_category() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        const defaults = Array.from(Config.options.search.tabs.enabledCategories);
+        Config.options.search.tabs.enabledCategories = ["apps"];
+        LauncherSearch.query = "media:cat";
+        compare(LauncherSearch.query, "media:cat");
+        compare(LauncherSearch.activeCategory, "all");
+        Config.options.search.tabs.enabledCategories = defaults;
+        resetTabs();
+    }
+
+    function test_reset_category_returns_to_default() {
+        resetTabs();
+        LauncherSearch.activeCategory = "media";
+        LauncherSearch.resetCategory();
+        compare(LauncherSearch.activeCategory, Config.options.search.tabs.defaultCategory);
+        resetTabs();
+    }
+
+    function test_tab_results_are_category_filtered() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.query = "fire";
+        tryCompare(LauncherSearch, "resultQuery", "fire", 1000);
+        LauncherSearch.activeCategory = "apps";
+        verify(LauncherSearch.tabResults.length <= LauncherSearch.resultsLimit);
+        for (const entry of LauncherSearch.tabResults)
+            compare(entry.category, "apps");
+        resetTabs();
+    }
+
+    function test_results_list_stays_unfiltered() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.query = "fire";
+        tryCompare(LauncherSearch, "resultQuery", "fire", 1000);
+        verify(LauncherSearch.results.length > 0);
+        verify(LauncherSearch.tabResults.length <= LauncherSearch.results.length);
+        resetTabs();
     }
 }

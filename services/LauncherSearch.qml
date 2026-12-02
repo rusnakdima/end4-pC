@@ -10,6 +10,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "../modules/common/functions/LauncherCompletion.js" as LauncherCompletion
+import "../modules/common/functions/LauncherTabs.js" as LauncherTabs
 import "../modules/common/functions/DefaultAppsStore.js" as DefaultAppsStore
 import ".."
 
@@ -34,6 +35,49 @@ Singleton {
     property string completionBaseQuery: ""
     property int completionIndex: 0
     property bool internalCompletionUpdate: false
+    property bool internalPrefixUpdate: false
+
+    // Global-search tabs. Waffle never sets tabbedSearchActive, so its results
+    // and its input stay exactly as they are.
+    property string activeCategory: "all"
+    property bool tabbedSearchActive: false
+    property var mediaSearchResults: []
+    property string lastMediaQuery: ""
+    property var categoryCaps: ({
+        apps: 6, commands: 3, folders: 3, media: 3,
+        links: Config.options.search.tabs.linksInAll ? 2 : 0
+    })
+
+    signal prefixConsumed(string text)
+
+    function setActiveCategory(category) {
+        const id = String(category ?? "all");
+        if (!LauncherTabs.isValidCategory(id))
+            return false;
+        if (id !== "all" && !Config.options.search.tabs.enabledCategories.includes(id))
+            return false;
+        root.activeCategory = id;
+        return true;
+    }
+
+    function setTabbedSearchActive(active) {
+        root.tabbedSearchActive = !!active;
+        if (!root.tabbedSearchActive)
+            root.resetCategory();
+    }
+
+    function resetCategory() {
+        const def = String(Config.options.search.tabs.defaultCategory ?? "all");
+        root.activeCategory = (def === "all" || Config.options.search.tabs.enabledCategories.includes(def)) ? def : "all";
+    }
+
+    function tagCategory(items, category) {
+        for (const entry of (Array.isArray(items) ? items : [])) {
+            if (entry)
+                entry.category = category;
+        }
+        return items;
+    }
 
     // Clipboard path/command detection needs a real filesystem and PATH check.
     // It runs once per clipboard query in the helper and is cached by text.
@@ -112,6 +156,16 @@ Singleton {
 
     onQueryChanged: {
         resultQueryTimer.restart();
+        const parsed = (root.tabbedSearchActive && !root.internalCompletionUpdate && !root.internalPrefixUpdate)
+            ? LauncherTabs.parsePrefix(root.query) : null;
+        if (parsed?.matched && Config.options.search.tabs.enabledCategories.includes(parsed.category)) {
+            root.activeCategory = parsed.category;
+            root.internalPrefixUpdate = true;
+            root.query = parsed.query;
+            root.internalPrefixUpdate = false;
+            root.prefixConsumed(parsed.query);
+            return;
+        }
         if (!root.internalCompletionUpdate) {
             root.resetCompletion();
             completionTimer.stop();
@@ -119,6 +173,16 @@ Singleton {
                 completionTimer.restart();
             else
                 root.setCompletions([]);
+        }
+        const wantsMedia = root.tabbedSearchActive && root.query.length > 0
+            && (root.activeCategory === "media"
+                || (root.activeCategory === "all" && Config.options.search.tabs.enabledCategories.includes("media")));
+        if (wantsMedia)
+            mediaSearchTimer.restart();
+        else {
+            mediaSearchTimer.stop();
+            root.mediaSearchResults = [];
+            root.lastMediaQuery = "";
         }
     }
 
@@ -408,6 +472,13 @@ Singleton {
     property string lastSuggestionQuery: ""
 
     onResultQueryChanged: {
+        // Count once per debounced query. Both buildResults() and
+        // buildTabResults() call computeAllResults(), so counting there would
+        // double-count; a mathResult update never changes resultQuery.
+        if (root.resultStats.lastQuery !== root.resultQuery) {
+            root.resultStats.computations++;
+            root.resultStats.lastQuery = root.resultQuery;
+        }
         nonAppResultsTimer.restart();
         if (Config.options.search.omni.enableFileSearch && root.resultQuery.startsWith("/")) {
             fileSearchTimer.restart();
@@ -526,6 +597,45 @@ Singleton {
     }
 
     Timer {
+        id: mediaSearchTimer
+        interval: 40
+        repeat: false
+        onTriggered: {
+            const wantsMedia = root.tabbedSearchActive && root.query.length > 0
+                && (root.activeCategory === "media"
+                    || (root.activeCategory === "all" && Config.options.search.tabs.enabledCategories.includes("media")));
+            if (wantsMedia)
+                mediaSearchProc.search(root.query);
+        }
+    }
+
+    Process {
+        id: mediaSearchProc
+        property string targetQuery: ""
+        function search(q) {
+            mediaSearchProc.running = false;
+            mediaSearchProc.targetQuery = q;
+            mediaSearchProc.command = [
+                "python3", root.helperScriptPath, "media-search", q,
+                JSON.stringify(Config.options.search.tabs.media.folders), "12"
+            ];
+            mediaSearchProc.running = true;
+        }
+        stdout: SplitParser {
+            onRead: data => {
+                if (mediaSearchProc.targetQuery !== root.query)
+                    return;
+                try {
+                    root.mediaSearchResults = JSON.parse(data);
+                    root.lastMediaQuery = mediaSearchProc.targetQuery;
+                } catch (e) {
+                    root.mediaSearchResults = [];
+                }
+            }
+        }
+    }
+
+    Timer {
         id: spotifySearchTimer
         interval: 180
         onTriggered: {
@@ -603,13 +713,9 @@ Singleton {
         }
     }
 
-    function computeAllResults(): list<var> {
-        // Count only recomputes caused by a new query. A mathResult update also
-        // re-evaluates the binding, but that is not a new search.
-        if (root.resultStats.lastQuery !== root.resultQuery) {
-            root.resultStats.computations++;
-            root.resultStats.lastQuery = root.resultQuery;
-        }
+    function computeAllResults(options = null): list<var> {
+        // Recompute counting lives in onResultQueryChanged: this function is
+        // called by both result builders and must not double-count.
         // Search results are handled here
         ////////////////// Skip? //////////////////
         if (root.resultQuery == "")
@@ -686,11 +792,11 @@ Singleton {
                     }
                 })]
             }));
-            return [...lostPins, ...clipboardResults.filter(result => result.pinned), ...clipboardResults.filter(result => !result.pinned)];
+            return tagCategory([...lostPins, ...clipboardResults.filter(result => result.pinned), ...clipboardResults.filter(result => !result.pinned)], "commands");
         } else if (root.resultQuery.startsWith(Config.options.search.prefix.emojis)) {
             // Emojis
             const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.emojis);
-            return Emojis.fuzzyQuery(searchString).map(entry => {
+            return tagCategory(Emojis.fuzzyQuery(searchString).map(entry => {
                 const emoji = entry.match(/^\s*(\S+)/)?.[1] || "";
                 return () => resultComp.createObject(null, {
                     rawValue: entry,
@@ -703,7 +809,7 @@ Singleton {
                         Quickshell.clipboardText = entry.match(/^\s*(\S+)/)?.[1];
                     }
                 });
-            }).filter(Boolean);
+            }).filter(Boolean), "commands");
         } else if (root.resultQuery.startsWith(Config.options.search.prefix.keybinds ?? "<")) {
             // Keybinds
             const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.keybinds ?? "<");
@@ -715,7 +821,7 @@ Singleton {
                 return result;
             })(HyprlandKeybinds.keybinds);
 
-            return flatBinds.filter(bind => {
+            return tagCategory(flatBinds.filter(bind => {
                 if (!bind.comment) return false;
                 if (searchString.length === 0) return true;
                 return bind.comment.toLowerCase().includes(searchString.toLowerCase())
@@ -734,11 +840,11 @@ Singleton {
                         Quickshell.clipboardText = keyStr;
                     }
                 });
-            }).filter(Boolean);
+            }).filter(Boolean), "commands");
         } else if (root.resultQuery.startsWith(Config.options.search.prefix.symbols)) {
             // Material Symbols
             const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.symbols);
-            return MaterialSymbolsSearch.fuzzyQuery(searchString).map(entry => {
+            return tagCategory(MaterialSymbolsSearch.fuzzyQuery(searchString).map(entry => {
                 const tabIdx = entry.indexOf("\t");
                 const symName = tabIdx >= 0 ? entry.slice(0, tabIdx) : entry;
                 const symTags = tabIdx >= 0 ? entry.slice(tabIdx + 1) : "";
@@ -754,7 +860,7 @@ Singleton {
                         Quickshell.clipboardText = symName;
                     }
                 });
-            }).filter(Boolean);
+            }).filter(Boolean), "commands");
         } else if (Config.options.search.omni.enableAiShortcuts && /^(?:gpt|chatgpt|claude|ai)\b/i.test(root.query.trim())) {
             // Optional AI quick-launch prefixes: gpt, chatgpt, claude, ai
             const fullTrimmed = root.query.trim();
@@ -763,7 +869,7 @@ Singleton {
             const prompt = firstSpace !== -1 ? fullTrimmed.slice(firstSpace + 1).trim() : "";
 
             if (prefix === "claude") {
-                return [resultComp.createObject(null, {
+                return tagCategory([resultComp.createObject(null, {
                     name: prompt || "Claude",
                     comment: prompt ? Translation.tr("Ask in Claude") : Translation.tr("Open Claude"),
                     verb: Translation.tr("Open"),
@@ -775,9 +881,9 @@ Singleton {
                         if (prompt) Quickshell.clipboardText = prompt;
                         Quickshell.execDetached(["python3", root.helperScriptPath, "open-claude", prompt]);
                     }
-                })];
+                })], "commands");
             } else if (prefix === "gpt" || prefix === "chatgpt") {
-                return [resultComp.createObject(null, {
+                return tagCategory([resultComp.createObject(null, {
                     name: prompt || "ChatGPT",
                     comment: prompt ? Translation.tr("Ask in ChatGPT (prompt copied)") : Translation.tr("Open ChatGPT"),
                     verb: Translation.tr("Open"),
@@ -789,10 +895,10 @@ Singleton {
                         if (prompt) Quickshell.clipboardText = prompt;
                         Quickshell.execDetached(["python3", root.helperScriptPath, "open-chatgpt", prompt]);
                     }
-                })];
+                })], "commands");
             }
 
-            return [resultComp.createObject(null, {
+            return tagCategory([resultComp.createObject(null, {
                 name: prompt || Translation.tr("ai [your question]"),
                 comment: prompt ? Translation.tr("Send to sidebar AI chat") : Translation.tr("Open sidebar AI chat"),
                 verb: Translation.tr("Ask"),
@@ -807,7 +913,7 @@ Singleton {
                         });
                     }
                 }
-            })];
+            })], "commands");
         } else if (Config.options.search.omni.enableSpotify && /^[pqPQ](\s+.*)?$/.test(root.query)) {
             // Optional Spotify Play (p <song>) or Queue (q <song>)
             const isPlay = root.query[0].toLowerCase() === "p";
@@ -844,7 +950,7 @@ Singleton {
                     iconType: LauncherSearchResult.IconType.Material,
                     execute: () => {}
                 });
-                return historyItems.length > 0 ? historyItems.concat([promptItem]) : [promptItem];
+                return tagCategory(historyItems.length > 0 ? historyItems.concat([promptItem]) : [promptItem], "media");
             }
 
             const directItem = resultComp.createObject(null, {
@@ -883,10 +989,10 @@ Singleton {
                         ]
                     });
                 });
-                return historyItems.concat(trackItems).concat([directItem]);
+                return tagCategory(historyItems.concat(trackItems).concat([directItem]), "media");
             }
 
-            return historyItems.concat([directItem]);
+            return tagCategory(historyItems.concat([directItem]), "media");
         }
 
         ////////////////// Init ///////////////////
@@ -901,6 +1007,31 @@ Singleton {
                 Quickshell.clipboardText = root.mathResult;
             }
         });
+        mathFactory.category = "commands";
+
+        // Local media only exists on the tabbed path. buildResults() (Waffle)
+        // calls computeAllResults() without options and never sees these.
+        const mediaFactories = (options?.includeMedia && root.mediaSearchResults.length > 0)
+            ? root.mediaSearchResults.map(item => {
+                const type = item.kind === "image" ? Translation.tr("Image")
+                    : item.kind === "video" ? Translation.tr("Video")
+                    : Translation.tr("Audio");
+                const factory = () => resultComp.createObject(null, {
+                    name: item.name,
+                    comment: item.comment,
+                    verb: Translation.tr("Open"),
+                    type: type,
+                    iconName: item.kind === "image" ? "image" : item.kind === "video" ? "movie" : "audio_file",
+                    iconType: LauncherSearchResult.IconType.Material,
+                    execute: () => {
+                        Quickshell.execDetached(["xdg-open", item.path]);
+                    }
+                });
+                factory.category = "media";
+                return factory;
+            })
+            : [];
+
         const appResultFactories = AppSearch.fuzzyQuery(StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.app)).map(entry => {
             return () => resultComp.createObject(null, {
                 type: Translation.tr("App"),
@@ -937,6 +1068,7 @@ Singleton {
                 })
             });
         });
+        tagCategory(appResultFactories, "apps");
         ////////////////// Settings search //////////////////
         const settingsEntries = Config.options.settings.style === "dashboard" ? [] : SettingsSearchIndex.search(root.resultQuery, 8);
         const settingsFactories = settingsEntries.map(entry => {
@@ -956,6 +1088,7 @@ Singleton {
                 }
             });
         });
+        tagCategory(settingsFactories, "commands");
         const commandFactory = () => resultComp.createObject(null, {
             name: StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.shellCommand).replace("file://", ""),
             verb: Translation.tr("Run"),
@@ -973,6 +1106,7 @@ Singleton {
                 Quickshell.execDetached(["bash", "-c", `${Config.options.apps.terminal} fish -C '${escaped}'`]);
             }
         });
+        commandFactory.category = "commands";
         const webSearchFactory = () => resultComp.createObject(null, {
             name: StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.webSearch),
             verb: Translation.tr("Search"),
@@ -988,6 +1122,7 @@ Singleton {
                 Qt.openUrlExternally(url);
             }
         });
+        webSearchFactory.category = "links";
         const launcherActionObjects = root.allActions.map(action => {
             const actionString = `${Config.options.search.prefix.action}${action.action}`;
             if (actionString.startsWith(root.resultQuery) || root.resultQuery.startsWith(actionString)) {
@@ -1004,6 +1139,7 @@ Singleton {
             }
             return null;
         }).filter(Boolean);
+        tagCategory(launcherActionObjects, "commands");
 
         //////// File & Folder Search with "/" /////////
         if (Config.options.search.omni.enableFileSearch && root.resultQuery.startsWith("/")) {
@@ -1037,6 +1173,7 @@ Singleton {
                 })];
             }
 
+            tagCategory(fileItems, "folders");
             const exactActionMatch = root.allActions.some(a => {
                 const actStr = `${Config.options.search.prefix.action}${a.action}`;
                 return root.resultQuery === actStr || root.resultQuery.startsWith(actStr + " ");
@@ -1069,6 +1206,9 @@ Singleton {
             }
         }
 
+        if (domainResultObject)
+            domainResultObject.category = "links";
+
         //////// Prioritized by prefix /////////
         let result = [];
         if (domainResultObject)
@@ -1090,6 +1230,7 @@ Singleton {
                             Quickshell.execDetached(["python3", root.helperScriptPath, "open-url", s.text]);
                         }
                     }));
+                    result[result.length - 1].category = "links";
                 } else if (Config.options.search.omni.enableSpotify && s.type === "spotify_play") {
                     result.push(() => resultComp.createObject(null, {
                         name: `p ${s.text}`,
@@ -1106,6 +1247,7 @@ Singleton {
                             }
                         }
                     }));
+                    result[result.length - 1].category = "media";
                 } else if (Config.options.search.omni.enableSpotify && s.type === "spotify_queue") {
                     result.push(() => resultComp.createObject(null, {
                         name: `q ${s.text}`,
@@ -1122,6 +1264,7 @@ Singleton {
                             }
                         }
                     }));
+                    result[result.length - 1].category = "media";
                 } else if (s.type === "search") {
                     result.push(() => resultComp.createObject(null, {
                         name: s.text,
@@ -1134,6 +1277,7 @@ Singleton {
                             Quickshell.execDetached(["python3", root.helperScriptPath, "open-search", s.text, Config.options.search.engineBaseUrl]);
                         }
                     }));
+                    result[result.length - 1].category = "links";
                 } else if (s.type === "command") {
                     result.push(() => resultComp.createObject(null, {
                         name: s.text,
@@ -1147,6 +1291,7 @@ Singleton {
                             Quickshell.execDetached(["python3", root.helperScriptPath, "run-shell", s.text]);
                         }
                     }));
+                    result[result.length - 1].category = "commands";
                 }
             }
         }
@@ -1162,6 +1307,8 @@ Singleton {
             result.push(webSearchFactory);
         }
 
+        //////////////// Local media (tabbed path only) //////////////////
+        result = result.concat(mediaFactories);
         //////////////// Apps //////////////////
         result = result.concat(appResultFactories);
         ////////////// Settings ////////////////
@@ -1192,6 +1339,22 @@ Singleton {
     }
 
     property list<var> results: buildResults()
+
+    // The ii global search reads this filtered, capped list. Waffle keeps
+    // using `results` above, exactly as before.
+    function buildTabResults(): list<var> {
+        const factories = computeAllResults({ includeMedia: true });
+        const selected = LauncherTabs.selectTabResults(
+            factories,
+            root.activeCategory,
+            root.categoryCaps,
+            Config.options.search.tabs.enabledCategories,
+            root.resultsLimit
+        );
+        return selected.map(entry => (typeof entry === "function" ? entry() : entry));
+    }
+
+    property list<var> tabResults: buildTabResults()
 
     Component {
         id: resultComp
