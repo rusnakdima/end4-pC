@@ -104,6 +104,36 @@ Window {
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.bottomMargin: 4
+            visible: VoiceAssistant.state === "listening" && VoiceAssistant.liveTranscript.length > 0
+            radius: Appearance.rounding.small
+            color: Appearance.colors.colPrimaryContainer
+            implicitHeight: livePhraseRow.implicitHeight + 16
+
+            RowLayout {
+                id: livePhraseRow
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 8
+                MaterialSymbol {
+                    text: "graphic_eq"
+                    iconSize: Appearance.font.pixelSize.large
+                    color: Appearance.colors.colOnPrimaryContainer
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    text: VoiceAssistant.liveTranscript
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: Appearance.colors.colOnPrimaryContainer
+                }
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 8

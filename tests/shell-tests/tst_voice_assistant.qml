@@ -60,6 +60,16 @@ TestCase {
         compare(VoiceAssistant.pendingTranscript, "");
     }
 
+    function test_live_transcript_accumulates_and_clears() {
+        reset();
+        VoiceAssistant.appendTranscriptSegment("hello");
+        VoiceAssistant.appendTranscriptSegment("world");
+        compare(VoiceAssistant.liveTranscript, "hello world");
+        compare(VoiceAssistant.chatVisible, true);
+        VoiceAssistant.acceptTranscript("hello world");
+        compare(VoiceAssistant.liveTranscript, "");
+    }
+
     function test_close_chat_stops_active_dictation() {
         reset();
         VoiceAssistant.activate();

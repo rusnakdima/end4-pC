@@ -58,7 +58,8 @@ Singleton {
     // Live dictation only makes sense when the transcript is typed or sent to
     // the chat while speaking; clipboard-only mode stays one-shot.
     readonly property bool liveTyping: root.sttStreaming
-        && (root.deliveryMode === "type" || root.deliveryMode === "both" || root.deliveryMode === "chat")
+        && (root.deliveryMode === "type" || root.deliveryMode === "both"
+            || root.deliveryMode === "chat" || root.deliveryMode === "assistant")
 
     // Internals
     property string currentState: "idle"
@@ -441,6 +442,10 @@ Singleton {
                 if (root.deliveryMode === "clipboard" || root.deliveryMode === "both") {
                     Quickshell.clipboardText = root.transcriptValue;
                 }
+                // Streamed phrases are only a live preview in the floating
+                // chat; the finished text still has to reach the AI.
+                if (root.deliveryMode === "assistant")
+                    root.transcriptReady(root.transcriptValue);
             } else {
                 // AiChat reads deliveryMode synchronously in this signal, so
                 // the per-recording target is cleared only after delivery.

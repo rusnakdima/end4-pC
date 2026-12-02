@@ -227,6 +227,10 @@ ShellRoot {
             if (SpeechToText.deliveryMode === "assistant")
                 VoiceAssistant.acceptTranscript(text);
         }
+        function onTranscriptSegment(text): void {
+            if (SpeechToText.deliveryMode === "assistant")
+                VoiceAssistant.appendTranscriptSegment(text);
+        }
         function onRecordingChanged(): void {
             VoiceAssistant.syncRecorderState(SpeechToText.recording, SpeechToText.transcribing);
         }

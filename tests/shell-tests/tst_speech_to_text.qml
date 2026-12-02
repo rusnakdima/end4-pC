@@ -105,8 +105,17 @@ TestCase {
         const expected = Config.options.stt.streaming
             && (SpeechToText.deliveryMode === "type"
                 || SpeechToText.deliveryMode === "both"
-                || SpeechToText.deliveryMode === "chat");
+                || SpeechToText.deliveryMode === "chat"
+                || SpeechToText.deliveryMode === "assistant");
         compare(SpeechToText.liveTyping, expected);
+    }
+
+    function test_assistant_mode_streams_phrases() {
+        const savedTarget = SpeechToText.sessionTarget;
+        SpeechToText.sessionTarget = "assistant";
+        const streaming = SpeechToText.liveTyping;
+        SpeechToText.sessionTarget = savedTarget;
+        verify(streaming, "assistant mode must stream phrases into the chat");
     }
 
     function test_segments_and_result_are_parsed_from_backend_lines() {

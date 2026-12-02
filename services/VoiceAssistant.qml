@@ -20,6 +20,9 @@ Singleton {
     property string state: "idle"
     property bool chatVisible: false
     property string pendingTranscript: ""
+    // Phrases streamed while the user is still speaking. They are a live
+    // preview in the floating chat, not messages sent to the AI.
+    property string liveTranscript: ""
 
     // Remember the previous state so we can play a sound when listening
     // starts and when it finishes, without firing on every state write.
@@ -45,9 +48,19 @@ Singleton {
         // Show the chat surface immediately: the user must see the window as
         // soon as listening starts, before any transcript is available.
         root.pendingTranscript = "";
+        root.liveTranscript = "";
         root.chatVisible = true;
         root.state = "listening";
         root.dictationStartRequested();
+    }
+
+    function appendTranscriptSegment(text: string): void {
+        const phrase = String(text ?? "").trim();
+        if (phrase.length === 0) return;
+        root.liveTranscript = root.liveTranscript.length > 0
+            ? `${root.liveTranscript} ${phrase}`
+            : phrase;
+        root.chatVisible = true;
     }
 
     function toggle(): void {
@@ -63,6 +76,7 @@ Singleton {
         const trimmed = (text ?? "").trim();
         if (trimmed.length === 0) return;
         root.pendingTranscript = trimmed;
+        root.liveTranscript = "";
         root.chatVisible = true;
         root.state = "chat";
         root.assistantRequested(trimmed);
@@ -75,6 +89,7 @@ Singleton {
             root.dictationStopRequested();
         root.chatVisible = false;
         root.pendingTranscript = "";
+        root.liveTranscript = "";
         root.state = "idle";
     }
 

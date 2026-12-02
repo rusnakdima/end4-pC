@@ -52,6 +52,11 @@ class VoiceAssistantWiringTest(unittest.TestCase):
             block(SHELL, "function onDictationStartRequested"),
         )
 
+    def test_shell_shows_streamed_phrases_in_the_chat(self):
+        conn = block(SHELL, "target: SpeechToText", 1200)
+        self.assertIn("function onTranscriptSegment(text)", conn)
+        self.assertIn("VoiceAssistant.appendTranscriptSegment(text)", conn)
+
     def test_shell_clears_listening_when_start_is_refused(self):
         handler = block(SHELL, "function onDictationStartRequested", 650)
         self.assertIn("SpeechToText.recording", handler)
@@ -130,6 +135,10 @@ class VoiceAssistantWiringTest(unittest.TestCase):
             self.assertNotIn("headset", bind[field].lower())
         self.assertIn('hl.bind("SUPER + ALT + V"', bind["code"])
         self.assertNotIn("code:248", bind["code"])
+
+    def test_window_previews_streamed_phrase(self):
+        text = WINDOW.read_text()
+        self.assertIn("VoiceAssistant.liveTranscript", text)
 
     def test_window_header_shows_listening_state(self):
         text = WINDOW.read_text()
