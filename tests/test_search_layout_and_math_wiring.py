@@ -20,6 +20,11 @@ class SearchLayoutAndMathTests(unittest.TestCase):
         self.assertIn("implicitWidth: Math.max(searchBar.implicitWidth, categoryTabs.implicitWidth)", WIDGET)
         self.assertNotIn("anchors.margins: verticalPadding", WIDGET)
 
+    def test_input_fills_the_row(self):
+        bar = (REPO / "modules/ii/overview/SearchBar.qml").read_text(encoding="utf-8")
+        field = bar.split("ToolbarTextField {", 1)[1].split("IconToolbarButton {", 1)[0]
+        self.assertIn("Layout.fillWidth: true", field)
+
     def test_field_keeps_its_height(self):
         self.assertIn("implicitHeight: searchBar.implicitHeight + 8", WIDGET)
 
