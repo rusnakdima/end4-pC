@@ -61,7 +61,7 @@ BarWidgetSwitcherArea {
                 contentColorOverridden: root.contentColorOverridden
                 iconName: "swap_horiz"
                 label: "SWP"
-                shown: Config.options.bar.resources.alwaysShowSwap
+                shown: Config.options.bar.resources.alwaysShowSwap && ResourceUsage.hasSwap
                 percentage: ResourceUsage.swapUsedPercentage
                 Layout.leftMargin: shown ? 6 : 0
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
@@ -71,7 +71,7 @@ BarWidgetSwitcherArea {
                 contentColorOverridden: root.contentColorOverridden
                 iconName: "compress"
                 label: "ZRAM"
-                shown: Config.options.bar.resources.alwaysShowZram
+                shown: Config.options.bar.resources.alwaysShowZram && ResourceUsage.hasZram
                 percentage: ResourceUsage.zramUsedPercentage
                 Layout.leftMargin: shown ? 6 : 0
                 warningThreshold: Config.options.bar.resources.zramWarningThreshold
@@ -124,7 +124,7 @@ BarWidgetSwitcherArea {
                 contentColorOverridden: root.contentColorOverridden
                 iconName: "swap_horiz"
                 label: "SWP"
-                shown: Config.options.bar.resources.alwaysShowSwap
+                shown: Config.options.bar.resources.alwaysShowSwap && ResourceUsage.hasSwap
                 percentage: ResourceUsage.swapUsedPercentage
                 Layout.leftMargin: shown ? 6 : 0
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
@@ -134,7 +134,7 @@ BarWidgetSwitcherArea {
                 contentColorOverridden: root.contentColorOverridden
                 iconName: "compress"
                 label: "ZRAM"
-                shown: Config.options.bar.resources.alwaysShowZram
+                shown: Config.options.bar.resources.alwaysShowZram && ResourceUsage.hasZram
                 percentage: ResourceUsage.zramUsedPercentage
                 Layout.leftMargin: shown ? 6 : 0
                 warningThreshold: Config.options.bar.resources.zramWarningThreshold
@@ -194,7 +194,7 @@ BarWidgetSwitcherArea {
                 iconName: "swap_horiz"
                 label: "SWP"
                 vertical: true
-                visible: Config.options.bar.resources.alwaysShowSwap
+                visible: Config.options.bar.resources.alwaysShowSwap && ResourceUsage.hasSwap
                 percentage: ResourceUsage.swapUsedPercentage
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
@@ -205,7 +205,7 @@ BarWidgetSwitcherArea {
                 iconName: "compress"
                 label: "ZRAM"
                 vertical: true
-                visible: Config.options.bar.resources.alwaysShowZram
+                visible: Config.options.bar.resources.alwaysShowZram && ResourceUsage.hasZram
                 percentage: ResourceUsage.zramUsedPercentage
                 warningThreshold: Config.options.bar.resources.zramWarningThreshold
             }
@@ -264,7 +264,7 @@ BarWidgetSwitcherArea {
                 iconName: "swap_horiz"
                 label: "SWP"
                 vertical: true
-                visible: Config.options.bar.resources.alwaysShowSwap
+                visible: Config.options.bar.resources.alwaysShowSwap && ResourceUsage.hasSwap
                 percentage: ResourceUsage.swapUsedPercentage
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
@@ -275,7 +275,7 @@ BarWidgetSwitcherArea {
                 iconName: "compress"
                 label: "ZRAM"
                 vertical: true
-                visible: Config.options.bar.resources.alwaysShowZram
+                visible: Config.options.bar.resources.alwaysShowZram && ResourceUsage.hasZram
                 percentage: ResourceUsage.zramUsedPercentage
                 warningThreshold: Config.options.bar.resources.zramWarningThreshold
             }

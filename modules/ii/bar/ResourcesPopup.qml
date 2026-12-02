@@ -41,6 +41,7 @@ StyledPopup {
             spacing: 5
 
             ResourceCard {
+                visible: ResourceUsage.hasSwap
                 label: "Swap"
                 iconText: "swap_horiz"
                 iconShape: MaterialShape.Shape.Bun
@@ -49,6 +50,7 @@ StyledPopup {
             }
 
             ResourceCard {
+                visible: ResourceUsage.hasZram
                 label: "Zram"
                 iconText: "compress"
                 iconShape: MaterialShape.Shape.ClamShell

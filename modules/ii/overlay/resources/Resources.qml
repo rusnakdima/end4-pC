@@ -16,32 +16,39 @@ StyledOverlayWidget {
     id: root
     minimumWidth: 300
     minimumHeight: 200
-    property list<var> resources: [
-        {
-            "icon": "planner_review",
-            "name": Translation.tr("CPU"),
-            "history": ResourceUsage.cpuUsageHistory,
-            "maxAvailableString": ResourceUsage.maxAvailableCpuString
-        },
-        {
-            "icon": "memory",
-            "name": Translation.tr("RAM"),
-            "history": ResourceUsage.memoryUsageHistory,
-            "maxAvailableString": ResourceUsage.maxAvailableMemoryString
-        },
-        {
-            "icon": "swap_horiz",
-            "name": Translation.tr("Swap"),
-            "history": ResourceUsage.swapUsageHistory,
-            "maxAvailableString": ResourceUsage.maxAvailableSwapString
-        },
-        {
-            "icon": "compress",
-            "name": Translation.tr("Zram"),
-            "history": ResourceUsage.zramUsageHistory,
-            "maxAvailableString": ResourceUsage.maxAvailableZramString
-        },
-    ]
+    property list<var> resources: {
+        const items = [
+            {
+                "icon": "planner_review",
+                "name": Translation.tr("CPU"),
+                "history": ResourceUsage.cpuUsageHistory,
+                "maxAvailableString": ResourceUsage.maxAvailableCpuString
+            },
+            {
+                "icon": "memory",
+                "name": Translation.tr("RAM"),
+                "history": ResourceUsage.memoryUsageHistory,
+                "maxAvailableString": ResourceUsage.maxAvailableMemoryString
+            },
+        ]
+        if (ResourceUsage.hasSwap) {
+            items.push({
+                "icon": "swap_horiz",
+                "name": Translation.tr("Swap"),
+                "history": ResourceUsage.swapUsageHistory,
+                "maxAvailableString": ResourceUsage.maxAvailableSwapString
+            })
+        }
+        if (ResourceUsage.hasZram) {
+            items.push({
+                "icon": "compress",
+                "name": Translation.tr("Zram"),
+                "history": ResourceUsage.zramUsageHistory,
+                "maxAvailableString": ResourceUsage.maxAvailableZramString
+            })
+        }
+        return items
+    }
 
     contentItem: OverlayBackground {
         id: contentItem

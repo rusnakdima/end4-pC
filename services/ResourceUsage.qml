@@ -16,7 +16,7 @@ Singleton {
     property real memoryFree: 0
     property real memoryUsed: memoryTotal - memoryFree
     property real memoryUsedPercentage: memoryUsed / memoryTotal
-    property real swapTotal: 1
+    property real swapTotal: 0
     property real swapFree: 0
     property real swapUsed: swapTotal - swapFree
     property real swapUsedPercentage: swapTotal > 0 ? (swapUsed / swapTotal) : 0
@@ -24,6 +24,8 @@ Singleton {
     property real zramFree: 0
     property real zramUsed: zramTotal - zramFree
     property real zramUsedPercentage: zramTotal > 0 ? (zramUsed / zramTotal) : 0
+    readonly property bool hasSwap: swapTotal > 0
+    readonly property bool hasZram: zramTotal > 0
     property real cpuUsage: 0
     property var previousCpuStats
 
