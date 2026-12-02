@@ -34,6 +34,28 @@ TestCase {
     property var hostInstance: null
     property var rulesInstance: null
 
+    // Walk both visual and non-visual children: a ToolTip is a Popup, not
+    // an Item, so it lives in `data` rather than in `children`.
+    function findObjects(root, predicate, out) {
+        const seen = new Set();
+        const stack = [root];
+        while (stack.length > 0) {
+            const node = stack.pop();
+            if (!node || seen.has(node)) continue;
+            seen.add(node);
+            let extras = [];
+            try {
+                extras = typeof node.data === "function" ? node.data() : (node.data ?? []);
+            } catch (error) {
+                extras = [];
+            }
+            for (const child of (node.children ?? []).concat(extras)) {
+                if (predicate(child)) out.push(child);
+                stack.push(child);
+            }
+        }
+    }
+
     function init() {
         testCase.hostInstance = hostFactory.createObject(null);
         testCase.rulesInstance = rulesFactory.createObject(testCase.hostInstance);
@@ -130,6 +152,25 @@ TestCase {
             rules.removeEntry(index);
         }
         compare(JSON.stringify(rules.snapshot()), JSON.stringify(rules.configSnapshot()));
+    }
+
+    function test_the_pinned_header_tooltip_stays_hidden_until_hover() {
+        // A StyledToolTip on a parent without a `hovered` property treats
+        // the missing property as hovered and shows itself forever. The
+        // header icon has no hovered property, so its tooltip must instead
+        // be attached to the header button (or be given a hover source).
+        const rules = testCase.rulesInstance;
+        rules.addEntry();
+        const index = rules.snapshot().length - 1;
+        try {
+            rules.setField(index, "pin", true);
+            const tips = [];
+            findObjects(rules, obj => obj.text === "Pinned (Always on top)", tips);
+            verify(tips.length > 0);
+            for (const tip of tips) compare(tip.internalVisibleCondition, false);
+        } finally {
+            rules.removeEntry(index);
+        }
     }
 
     function test_the_running_window_list_offers_a_name_class_and_title() {

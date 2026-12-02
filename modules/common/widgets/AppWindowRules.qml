@@ -302,9 +302,6 @@ ColumnLayout {
                                     text: "keep"
                                     iconSize: Appearance.font.pixelSize.normal
                                     color: Appearance.colors.colPrimary
-                                    StyledToolTip {
-                                        text: Translation.tr("Pinned (Always on top)")
-                                    }
                                 }
 
                                 Rectangle {
@@ -325,6 +322,13 @@ ColumnLayout {
                                     }
                                 }
                             }
+                        }
+                        // The header button exposes `hovered`; the icon does
+                        // not, and a tooltip on a parent without it would
+                        // show itself permanently.
+                        StyledToolTip {
+                            extraVisibleCondition: entryItem.entryPin
+                            text: Translation.tr("Pinned (Always on top)")
                         }
                     }
 
