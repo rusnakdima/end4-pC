@@ -49,6 +49,7 @@ Item {
     property string keySignature: ""
     property var heightMap: ({})
     property string draggingKey: ""
+    readonly property bool dragActive: root.draggingKey !== ""
     readonly property bool animateMoves: root.draggingKey !== "" || settleTimer.running
 
     Timer {
@@ -234,6 +235,10 @@ Item {
                 anchors.fill: parent
                 enabled: root.editMode
                 visible: root.editMode
+                // Keep the mouse grab for the whole drag: without this the
+                // Flickable above can take over and scroll the panel while a
+                // section is being moved.
+                preventStealing: true
                 cursorShape: slot.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                 property real grabOffset: 0
 

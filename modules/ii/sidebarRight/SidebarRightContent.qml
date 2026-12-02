@@ -180,6 +180,12 @@ Item {
             contentWidth: width
             contentHeight: sectionColumn.implicitHeight
             clip: true
+            // While a section is held, the drag owns the pointer. Leaving the
+            // Flickable interactive lets the panel scroll under the dragged
+            // card (touchpad wheel events do the same), the opposite of the
+            // touch-style reorder this mode wants. Scrolling works again as
+            // soon as the section is dropped.
+            interactive: !sectionColumn.dragActive
 
             ReorderableColumn {
                 id: sectionColumn

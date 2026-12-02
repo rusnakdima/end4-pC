@@ -62,7 +62,6 @@ modules/common/widgets/MonitorRect.qml|the snap it computes uses the other monit
 modules/common/widgets/NotificationGroup.qml|it dismisses live D-Bus notifications and animates the group off screen
 modules/common/widgets/NotificationItem.qml|it slides one live notification out and asks the notification service to discard it
 modules/common/widgets/PopupToolTip.qml|it re-applies the anchor of the live popup window it loaded, so the tooltip follows the edge of the parent it is attached to
-modules/common/widgets/ReorderableColumn.qml|the layout it computes depends on the heights the delegates measured in the live item tree
 modules/common/widgets/ResourceCard.qml|it picks the theme colour for a usage fraction the live resource service reported, and the two thresholds are the same ones the popup next to it uses
 modules/common/widgets/RippleButton.qml|the ripple radius is derived from the button's own measured background rectangle
 modules/common/widgets/SqueezedAnnotationStyledText.qml|the font size it binary-searches is fitted to the live measured text size
