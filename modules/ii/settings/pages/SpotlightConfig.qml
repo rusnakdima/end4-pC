@@ -10,6 +10,14 @@ ContentPage {
     id: page
     forceWidth: true
 
+    function setCategoryEnabled(category, enabled) {
+        const next = Array.from(Config.options.search.tabs.enabledCategories);
+        const index = next.indexOf(category);
+        if (enabled && index < 0) next.push(category);
+        if (!enabled && index >= 0) next.splice(index, 1);
+        Config.options.search.tabs.enabledCategories = next;
+    }
+
     ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -49,6 +57,91 @@ ContentPage {
                     text: Translation.tr("Clipboard preview popup")
                     checked: Config.options.search.clipboardPreviewPopup
                     onCheckedChanged: Config.options.search.clipboardPreviewPopup = checked
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "tab"
+            shape: MaterialShape.Shape.Square
+            title: Translation.tr("Search content")
+            Layout.fillWidth: true
+            GroupedList {
+                Layout.fillWidth: true
+
+                ConfigSwitch {
+                    buttonIcon: "apps"
+                    text: Translation.tr("Apps")
+                    checked: Config.options.search.tabs.enabledCategories.includes("apps")
+                    onCheckedChanged: page.setCategoryEnabled("apps", checked)
+                }
+                ConfigSwitch {
+                    buttonIcon: "language"
+                    text: Translation.tr("Links")
+                    checked: Config.options.search.tabs.enabledCategories.includes("links")
+                    onCheckedChanged: page.setCategoryEnabled("links", checked)
+                }
+                ConfigSwitch {
+                    buttonIcon: "terminal"
+                    text: Translation.tr("Commands")
+                    checked: Config.options.search.tabs.enabledCategories.includes("commands")
+                    onCheckedChanged: page.setCategoryEnabled("commands", checked)
+                }
+                ConfigSwitch {
+                    buttonIcon: "folder"
+                    text: Translation.tr("Folders")
+                    checked: Config.options.search.tabs.enabledCategories.includes("folders")
+                    onCheckedChanged: page.setCategoryEnabled("folders", checked)
+                }
+                ConfigSwitch {
+                    buttonIcon: "image"
+                    text: Translation.tr("Media")
+                    checked: Config.options.search.tabs.enabledCategories.includes("media")
+                    onCheckedChanged: page.setCategoryEnabled("media", checked)
+                }
+                ConfigSwitch {
+                    buttonIcon: "visibility"
+                    text: Translation.tr("Include links in All")
+                    checked: Config.options.search.tabs.linksInAll
+                    onCheckedChanged: Config.options.search.tabs.linksInAll = checked
+                }
+                ConfigTextArea {
+                    Layout.fillWidth: true
+                    buttonIcon: "tab"
+                    text: Translation.tr("Default tab")
+                    value: Config.options.search.tabs.defaultCategory
+                    onValueChanged: Config.options.search.tabs.defaultCategory = value
+                }
+                ConfigTextArea {
+                    Layout.fillWidth: true
+                    buttonIcon: "folder"
+                    text: Translation.tr("Media folders")
+                    value: Config.options.search.tabs.media.folders.join(", ")
+                    onValueChanged: Config.options.search.tabs.media.folders = value.split(",").map(folder => folder.trim()).filter(folder => folder.length > 0)
+                }
+                ConfigSwitch {
+                    buttonIcon: "history"
+                    text: Translation.tr("Browser history")
+                    checked: Config.options.search.omni.enableBrowserHistory
+                    onCheckedChanged: Config.options.search.omni.enableBrowserHistory = checked
+                }
+                ConfigSwitch {
+                    buttonIcon: "language"
+                    text: Translation.tr("Direct links")
+                    checked: Config.options.search.omni.enableDirectUrl
+                    onCheckedChanged: Config.options.search.omni.enableDirectUrl = checked
+                }
+                ConfigSwitch {
+                    buttonIcon: "folder_open"
+                    text: Translation.tr("File search")
+                    checked: Config.options.search.omni.enableFileSearch
+                    onCheckedChanged: Config.options.search.omni.enableFileSearch = checked
+                }
+                ConfigSwitch {
+                    buttonIcon: "music_note"
+                    text: "Spotify"
+                    checked: Config.options.search.omni.enableSpotify
+                    onCheckedChanged: Config.options.search.omni.enableSpotify = checked
                 }
             }
         }

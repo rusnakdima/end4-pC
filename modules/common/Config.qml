@@ -1036,6 +1036,14 @@ Singleton {
                     property string imageSearchEngineBaseUrl: "https://lens.google.com/uploadbyurl?url="
                     property bool useCircleSelection: false
                 }
+                property JsonObject tabs: JsonObject {
+                    property string defaultCategory: "all"
+                    property list<string> enabledCategories: ["apps", "links", "commands", "folders", "media"]
+                    property bool linksInAll: false
+                    property JsonObject media: JsonObject {
+                        property list<string> folders: []
+                    }
+                }
                 property JsonObject omni: JsonObject {
                     property bool enableFileSearch: true
                     property bool enableBrowserHistory: true
