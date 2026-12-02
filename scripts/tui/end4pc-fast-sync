@@ -62,7 +62,7 @@ trap 'rm -f "$exclude_file"' EXIT
 # Same exclusions as sync.sh: live-only state, generated files, bytecode and
 # the sync layer itself.
 for pattern in '/dots/' '/.omp/' '/file:/' '/.git/' '/.sync/' '/state/' \
-               '/verification_complete.txt' '/.backup-*/' '/.cache/' \
+               '/verification_complete.txt' '/.backup-*/' '/.cache/' '/.cargo/' \
                '__pycache__/' '*.pyc'; do
     printf '%s\n' "$pattern" >> "$exclude_file"
 done

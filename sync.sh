@@ -256,6 +256,8 @@ qs_keep=(
     --exclude='/verification_complete.txt'
     --exclude='/.backup-*/'
     --exclude='/.sync/'
+    --exclude='/.cache/'
+    --exclude='/.cargo/'
     # state/generated-commands.json is written by generate_keybind_lua(); it is
     # runtime output, not part of the checkout, so --delete must not eat it.
     --exclude='/state/'
@@ -266,7 +268,7 @@ qs_keep=(
 # so the same exclusions are spelled out again for the verification pass.
 qs_diff_keep=(--exclude=dots --exclude=.omp --exclude='file:'
               --exclude=.git --exclude=verification_complete.txt --exclude='.backup-*'
-              --exclude=.sync --exclude=state --exclude=__pycache__)
+              --exclude=.sync --exclude=.cache --exclude=.cargo --exclude=state --exclude=__pycache__)
 hypr_diff_keep=(--exclude=custom --exclude=monitors.lua --exclude=profiles
                 --exclude=shellOverrides --exclude=colors.lua --exclude=colors.conf
                 --exclude=hypridle.conf --exclude=hyprland.lua --exclude=hyprland
@@ -347,7 +349,7 @@ collect_root_owned() {
         rel="${live#"$prefix"/}"
         out+=(--exclude="/$rel")
         root_owned_note+=("$prefix/$rel")
-    done < <(find "$dest" -type f -not -user "$(id -u)" 2>/dev/null)
+    done < <(find "$dest" -type f -not -path '*/.cache/*' -not -path '*/.cargo/*' -not -user "$(id -u)" 2>/dev/null)
 }
 qs_root_owned=()
 hypr_root_owned=()
@@ -511,7 +513,7 @@ bulk_hash() {
         hash="${line:0:64}"
         path="${line:66}"
         _SHA_CACHE["$path"]="$hash"
-    done < <(find "$root" -type f -print0 2>/dev/null \
+    done < <(find "$root" -type f -not -path '*/.cache/*' -not -path '*/.cargo/*' -print0 2>/dev/null \
              | xargs -0 -r sha256sum -z 2>/dev/null)
 }
 build_hash_cache() {
@@ -585,7 +587,7 @@ write_manifest() {
         live_sha "quickshell" "$rel" "$live"
         lv="$RESULT_SHA"
         printf 'quickshell/%s\t%s\t%s\n' "$rel" "$lv" "$pv" >> "$tmp"
-    done < <(find "$qs_dest" -type f -not -path "$qs_dest/.sync/*" -print0 2>/dev/null)
+    done < <(find "$qs_dest" -type f -not -path "$qs_dest/.sync/*" -not -path "$qs_dest/.cache/*" -not -path "$qs_dest/.cargo/*" -print0 2>/dev/null)
     if [[ -d "$src/dots/.config/hypr" ]]; then
         while IFS= read -r -d '' live; do
             rel="${live#"$hypr_dest"/}"
@@ -676,7 +678,7 @@ snapshot_user_edits() {
         cp -p "$live" "$backups_dir/$stamp/quickshell/$rel"
         echo "$key" >> "$sync_state/last-user-edits.txt"
         saved_count=$((saved_count + 1))
-    done < <(find "$qs_dest" -type f -not -path "$qs_dest/.sync/*" -print0 2>/dev/null)
+    done < <(find "$qs_dest" -type f -not -path "$qs_dest/.sync/*" -not -path "$qs_dest/.cache/*" -not -path "$qs_dest/.cargo/*" -print0 2>/dev/null)
 
     # New edits in the hypr tree (only where the project ships a baseline).
     if [[ -d "$src/dots/.config/hypr" ]]; then

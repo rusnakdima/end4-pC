@@ -308,8 +308,8 @@ install_qs_config() {
     # Never copy the checkout's .git directory or Python bytecode into the
     # deployed config.
     rsync -av --delete --exclude '/dots/' --exclude '/.omp/' --exclude '/file:/' \
-        --exclude '/.git/' --exclude '/.cache/' --exclude '__pycache__/' \
-        --exclude '*.pyc' "$SOURCE_DIR/" "$dest/"
+        --exclude '/.git/' --exclude '/.cache/' --exclude '/.cargo/' \
+        --exclude '__pycache__/' --exclude '*.pyc' "$SOURCE_DIR/" "$dest/"
 
     # The keep-awake idle lock is held by a fixed-name user unit so a shell
     # reload cannot orphan it (and leave idle timeouts permanently disabled).
@@ -1390,13 +1390,18 @@ check_config_compiles() {
         return 0
     fi
 
-    local errors
+    local errors modules_dir
+    modules_dir=$(mktemp -d)
+    "$SOURCE_DIR/tests/gen-qs-modules.sh" "$modules_dir" > /dev/null
     # Show [qml-check] stage lines on the terminal while capturing only the
-    # diagnostics for comparison.
-    errors=$(cd "$SOURCE_DIR" && ./tests/qml-compile-check.sh "$src" 2>&1 \
+    # diagnostics for comparison. The generated module stubs are reused by the
+    # second pass below instead of being rebuilt from scratch.
+    errors=$(cd "$SOURCE_DIR" && ./tests/qml-compile-check.sh \
+        --modules-dir "$modules_dir" "$src" 2>&1 \
         | gawk '/^\[qml-check\]/ { print > "/dev/stderr"; next } !/^PASS:/')
     if [[ -z "$errors" ]]; then
         echo "[install] Config compile check: ok"
+        rm -rf "$modules_dir"
         return 0
     fi
 
@@ -1422,7 +1427,8 @@ check_config_compiles() {
     if ((${#deployed_targets[@]})); then
         mapfile -t deployed_targets < <(printf '%s\n' "${deployed_targets[@]}" | sort -u)
         local deployed_errors
-        deployed_errors=$(cd "$SOURCE_DIR" && ./tests/qml-compile-check.sh "${deployed_targets[@]}" 2>&1 \
+        deployed_errors=$(cd "$SOURCE_DIR" && ./tests/qml-compile-check.sh \
+            --modules-dir "$modules_dir" --quick "${deployed_targets[@]}" 2>&1 \
             | gawk '/^\[qml-check\]/ { print > "/dev/stderr"; next } !/^PASS:/')
         while IFS= read -r error; do
             [[ -z "$error" ]] && continue
@@ -1445,6 +1451,7 @@ check_config_compiles() {
     if [[ -z "$introduced" ]]; then
         echo "[install] Config compile check: only problems that are already deployed"
         printf '%s\n' "$errors" | sed 's/^/  /'
+        rm -rf "$modules_dir"
         return 0
     fi
 
@@ -1452,6 +1459,7 @@ check_config_compiles() {
     printf '%s' "$introduced" | sed 's/^/  /' >&2
     echo "[install] The shell would not start with this. Fix the errors, or" >&2
     echo "[install] deploy with --skip-checks if they are known." >&2
+    rm -rf "$modules_dir"
     return 1
 }
 

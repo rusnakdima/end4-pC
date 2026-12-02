@@ -35,20 +35,46 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 QMLLINT=/usr/lib/qt6/bin/qmllint
 QML_IMPORTS=/usr/lib/qt6/qml
 
+MODULES_DIR=""
+QUICK=0
+while (($#)); do
+    case "$1" in
+        --modules-dir) MODULES_DIR="${2:-}"; shift 2 ;;
+        --modules-dir=*) MODULES_DIR="${1#*=}"; shift ;;
+        --quick) QUICK=1; shift ;;
+        --) shift; break ;;
+        *) break ;;
+    esac
+done
+
 targets=("$@")
 if [[ ${#targets[@]} -eq 0 ]]; then
     targets=(.)
 fi
 
 status=0
-modules=$(mktemp -d)
+batches=""
+if [[ -n "$MODULES_DIR" ]]; then
+    modules="$MODULES_DIR"; mkdir -p "$modules"; OWN_MODULES=0
+else
+    modules=$(mktemp -d); OWN_MODULES=1
+fi
 quickshell_types=$(mktemp)
 files=$(mktemp)
 out_file=$(mktemp)
-trap 'rm -rf "$modules" "$files" "$out_file" "$quickshell_types"' EXIT
+cleanup() {
+    rm -rf "$files" "$out_file" "$quickshell_types" "$batches"
+    [[ $OWN_MODULES -eq 1 ]] && rm -rf "$modules"
+    return 0
+}
+trap cleanup EXIT
 
-progress "1/5 generating qs module stubs"
-./tests/gen-qs-modules.sh "$modules" > /dev/null
+if [[ $OWN_MODULES -eq 1 ]]; then
+    progress "1/5 generating qs module stubs"
+    ./tests/gen-qs-modules.sh "$modules" > /dev/null
+else
+    progress "1/5 reusing generated qs module stubs"
+fi
 
 # Files that do not compile. The remaining qmllint warnings are about
 # properties that only exist at runtime, for example the dynamic members of
@@ -77,7 +103,6 @@ done
 # The files are checked in batches: qmllint takes many files at once, and
 # starting it once per file is what made this slow.
 batches=$(mktemp -d)
-trap 'rm -rf "$modules" "$files" "$out_file" "$quickshell_types" "$batches"' EXIT
 split -l 40 "$files" "$batches/batch_"
 progress "2/5 linting $(wc -l < "$files") QML files in $(find "$batches" -type f | wc -l) parallel batches"
 
@@ -116,31 +141,32 @@ if [[ -s "$out_file" ]]; then
     ' "$quickshell_types" "$out_file" || status=1
 fi
 
-# Duplicate change signals: the engine rejects these, qmllint does not
-# report them for singleton files.
-progress "4/5 checking duplicate change signals"
-dup=$(python3 ./tests/check-duplicate-signals.py "${targets[@]}" 2>&1)
-if [[ -n "$dup" ]]; then
-    status=1
-    # "file:line: message" -> "file: message"
-    printf '%s\n' "$dup" | sed -E 's/^([^:]+):[0-9]+: /\1: /'
-fi
+if [[ $QUICK -eq 1 ]]; then
+    progress "4/5 quick mode: skipping duplicate/config/icon audits"
+else
+    # Duplicate change signals: the engine rejects these, qmllint does not
+    # report them for singleton files.
+    progress "4/5 checking duplicate change signals"
+    dup=$(python3 ./tests/check-duplicate-signals.py "${targets[@]}" 2>&1)
+    if [[ -n "$dup" ]]; then
+        status=1
+        # "file:line: message" -> "file: message"
+        printf '%s\n' "$dup" | sed -E 's/^([^:]+):[0-9]+: /\1: /'
+    fi
 
-# Duplicated config parameters must keep their two-way link to the config:
-# a control that overwrites its own checked/value property needs a
-# ConfigBinding next to it, or it stops following the other surface.
-progress "5/5 config sync and icon audit"
-if ! sync=$(python3 ./tests/check-config-sync.py 2>&1); then
-    status=1
-    printf '%s\n' "$sync"
-fi
+    # Duplicated config parameters must keep their two-way link to the config.
+    progress "5/5 config sync and icon audit"
+    if ! sync=$(python3 ./tests/check-config-sync.py 2>&1); then
+        status=1
+        printf '%s\n' "$sync"
+    fi
 
-# A Material Symbols name that is not in the Google pack renders as the
-# literal text instead of an icon, so the names are checked against the
-# pinned pack list.
-if ! icons=$(python3 ./tests/icon-audit.py 2>&1); then
-    status=1
-    printf '%s\n' "$icons"
+    # A Material Symbols name that is not in the Google pack renders as the
+    # literal text instead of an icon.
+    if ! icons=$(python3 ./tests/icon-audit.py 2>&1); then
+        status=1
+        printf '%s\n' "$icons"
+    fi
 fi
 
 if [[ $status -eq 0 ]]; then
