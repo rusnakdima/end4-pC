@@ -21,7 +21,6 @@ Item { // Wrapper
 
     property string searchingText: LauncherSearch.query
     property bool showResults: searchingText != ""
-    property string activeZone: "field"
     implicitWidth: searchWidgetContent.implicitWidth + Appearance.sizes.elevationMargin * 2
     implicitHeight: searchWidgetContent.implicitHeight + searchBar.verticalPadding * 2 + Appearance.sizes.elevationMargin * 2
 
@@ -79,7 +78,6 @@ Item { // Wrapper
         function onOverviewOpenChanged() {
             if (GlobalStates.overviewOpen) {
                 LauncherSearch.setTabbedSearchActive(true)
-                root.activeZone = "field"
             } else {
                 LauncherSearch.setTabbedSearchActive(false)
                 root.resetPreview()
@@ -106,38 +104,18 @@ Item { // Wrapper
     }
 
     function focusFirstItem() {
-        root.focusResults();
+        root.focusField();
     }
 
-    Connections {
-        target: searchBar.searchInput
-        function onActiveFocusChanged() {
-            if (searchBar.searchInput.activeFocus) root.activeZone = "field"
-        }
-    }
-
-    Connections {
-        target: categoryTabs
-        function onActiveFocusChanged() {
-            if (categoryTabs.activeFocus) root.activeZone = "tabs"
-        }
-    }
-
-    Connections {
-        target: appResults
-        function onActiveFocusChanged() {
-            if (appResults.activeFocus) root.activeZone = "results"
-        }
-    }
-
-    // Down from the input advances from the already-selected first row, so one
-    // keypress moves to the next option instead of re-selecting the first one.
+    // The keyboard cursor moves through the result list; focus stays in the
+    // input so typing continues and Tab can keep applying highlighted rows.
     function focusNextItem() {
+        if (appResults.count === 0)
+            return;
         if (appResults.currentIndex < 0)
             appResults.currentIndex = 0;
         else
             appResults.incrementCurrentIndex();
-        appResults.forceActiveFocus();
     }
 
     function focusSearchInput() {
@@ -145,20 +123,7 @@ Item { // Wrapper
     }
 
     function focusField() {
-        activeZone = "field";
         searchBar.forceFocus();
-    }
-
-    function focusTabs() {
-        activeZone = "tabs";
-        categoryTabs.forceFocus();
-    }
-
-    function focusResults() {
-        activeZone = "results";
-        if (appResults.currentIndex < 0)
-            appResults.currentIndex = 0;
-        appResults.forceActiveFocus();
     }
 
     function disableExpandAnimation() {
@@ -202,17 +167,22 @@ Item { // Wrapper
     }
 
     function handleTab(shift, control) {
-        if (control) {
-            // Old Tab completion now lives on Ctrl+Tab.
-            root.acceptHighlightedResult();
-        } else if (shift) {
-            if (root.activeZone === "field") root.focusResults();
-            else if (root.activeZone === "tabs") root.focusField();
-            else root.focusTabs();
-        } else {
-            if (root.activeZone === "field") root.focusTabs();
-            else if (root.activeZone === "tabs") root.focusResults();
-            else root.focusField();
+        // Tab (and Shift+Tab / Ctrl+Tab) applies the highlighted option into
+        // the search field; it never cycles keyboard focus.
+        root.acceptHighlightedResult();
+    }
+
+    function handleArrowKey(key) {
+        if (key === Qt.Key_Left || key === Qt.Key_Right) {
+            categoryTabs.moveSelection(key === Qt.Key_Left ? -1 : 1);
+            return;
+        }
+        if (appResults.count === 0)
+            return;
+        if (key === Qt.Key_Down) {
+            root.focusNextItem();
+        } else if (key === Qt.Key_Up && appResults.currentIndex > 0) {
+            appResults.decrementCurrentIndex();
         }
     }
 
@@ -224,24 +194,10 @@ Item { // Wrapper
             return;
         }
 
-        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
-            if (root.activeZone === "tabs") {
-                categoryTabs.moveSelection(event.key === Qt.Key_Left ? -1 : 1);
-                event.accepted = true;
-            }
-            return;
-        }
-
-        if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
-            if (root.activeZone === "results" && appResults.count > 0) {
-                if (event.key === Qt.Key_Down) {
-                    root.focusNextItem();
-                } else if (appResults.currentIndex > 0) {
-                    appResults.decrementCurrentIndex();
-                }
-                appResults.forceActiveFocus();
-                event.accepted = true;
-            }
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right
+            || event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+            root.handleArrowKey(event.key);
+            event.accepted = true;
             return;
         }
 
@@ -362,18 +318,10 @@ Item { // Wrapper
                     property real verticalPadding: 4
                     anchors.fill: parent
                     onTabKey: (shift, control) => root.handleTab(shift, control)
+                    onArrowKey: key => root.handleArrowKey(key)
                     Synchronizer on searchingText {
                         property alias source: root.searchingText
                     }
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    visible: root.activeZone === "field"
-                    color: "transparent"
-                    border.color: ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)
-                    border.width: 1
-                    radius: searchBarWrapper.height / 2
                 }
             }
 
@@ -390,15 +338,6 @@ Item { // Wrapper
                     id: categoryTabs
                     anchors.fill: parent
                     onActivated: root.focusSearchInput()
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    visible: root.activeZone === "tabs"
-                    color: "transparent"
-                    border.color: ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)
-                    border.width: 1
-                    radius: Appearance.rounding.normal
                 }
             }
 
@@ -486,14 +425,6 @@ Item { // Wrapper
                     query: StringUtils.cleanOnePrefix(root.searchingText, [Config.options.search.prefix.action, Config.options.search.prefix.app, Config.options.search.prefix.clipboard, Config.options.search.prefix.emojis, Config.options.search.prefix.symbols, Config.options.search.prefix.math, Config.options.search.prefix.shellCommand, Config.options.search.prefix.webSearch])
 
                 }
-            }
-            Rectangle {
-                anchors.fill: parent
-                visible: root.activeZone === "results"
-                color: "transparent"
-                border.color: ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)
-                border.width: 1
-                radius: Appearance.rounding.normal
             }
             }
         }

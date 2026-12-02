@@ -58,7 +58,12 @@ Window {
                 }
                 StyledText {
                     Layout.fillWidth: true
-                    text: Translation.tr("Assistant")
+                    // Mirror the service state so the surface clearly says it
+                    // is listening before a transcript arrives. The "Listening..."
+                    // key already exists in every shipped locale.
+                    text: VoiceAssistant.state === "listening"
+                        ? Translation.tr("Listening...")
+                        : Translation.tr("Assistant")
                     font.pixelSize: Appearance.font.pixelSize.large
                     color: Appearance.m3colors.m3onSurface
                 }

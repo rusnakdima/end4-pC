@@ -42,6 +42,10 @@ Singleton {
 
     function activate(): void {
         if (!root.enabled || root.state === "listening") return;
+        // Show the chat surface immediately: the user must see the window as
+        // soon as listening starts, before any transcript is available.
+        root.pendingTranscript = "";
+        root.chatVisible = true;
         root.state = "listening";
         root.dictationStartRequested();
     }

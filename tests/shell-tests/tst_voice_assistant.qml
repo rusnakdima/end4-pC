@@ -51,6 +51,25 @@ TestCase {
         compare(startSpy.count, 1);
     }
 
+    function test_activate_opens_chat_while_listening() {
+        reset();
+        VoiceAssistant.activate();
+        compare(VoiceAssistant.state, "listening");
+        // The chat surface must appear as soon as listening starts.
+        compare(VoiceAssistant.chatVisible, true);
+        compare(VoiceAssistant.pendingTranscript, "");
+    }
+
+    function test_cancel_listening_keeps_chat_open() {
+        reset();
+        VoiceAssistant.activate();
+        VoiceAssistant.toggle();
+        compare(VoiceAssistant.state, "idle");
+        compare(stopSpy.count, 1);
+        // Cancelling dictation must not close the chat window; only closeChat() does.
+        compare(VoiceAssistant.chatVisible, true);
+    }
+
     function test_toggle_stops_when_listening() {
         reset();
         VoiceAssistant.activate();
@@ -97,7 +116,7 @@ TestCase {
         VoiceAssistant.activate();
         const status = VoiceAssistant.status();
         compare(status.state, "listening");
-        compare(status.chatVisible, false);
+        compare(status.chatVisible, true);
         compare(status.enabled, Config.options.voiceAssistant.enabled);
     }
 }

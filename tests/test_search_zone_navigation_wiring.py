@@ -1,64 +1,87 @@
 #!/usr/bin/env python3
-"""Static wiring checks for global search focus zones."""
+"""Static wiring checks for global search keyboard navigation.
 
+Tab applies the highlighted option. Left/Right move tabs, Up/Down move the
+result list, and none of them moves keyboard focus. No zone borders are drawn;
+the selected tab pill carries the only tertiary highlight.
+"""
+
+import re
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 WIDGET = (REPO / "modules/ii/overview/SearchWidget.qml").read_text(encoding="utf-8")
 TABS = (REPO / "modules/ii/overview/CategoryTabs.qml").read_text(encoding="utf-8")
+BAR = (REPO / "modules/ii/overview/SearchBar.qml").read_text(encoding="utf-8")
 
 
-class ZoneNavigationTests(unittest.TestCase):
-    def test_tab_cycle(self):
-        for needle in ("Qt.Key_Tab", "Qt.ShiftModifier", "focusField()", "focusTabs()", "focusResults()"):
-            self.assertIn(needle, WIDGET)
+def function_body(text, name):
+    match = re.search(rf"function {name}\([^)]*\) \[?\{{(?P<body>.*?)\n\s*\}}", text, re.S)
+    return match.group("body") if match else ""
 
-    def test_arrows_are_zone_local(self):
-        self.assertIn('activeZone === "tabs"', WIDGET)
-        self.assertIn('activeZone === "results"', WIDGET)
-        self.assertIn("moveSelection(delta)", TABS)
 
-    def test_zone_borders(self):
-        self.assertEqual(WIDGET.count("border.color: ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)"), 3)
+class SearchNavigationTests(unittest.TestCase):
+    def test_tab_applies_highlighted_result_without_cycling_focus(self):
+        body = function_body(WIDGET, "handleTab")
+        self.assertIn("root.acceptHighlightedResult()", body)
+        for old in ("focusTabs()", "focusField()", "focusResults()", "activeZone",
+                    "if (control)", "else if"):
+            self.assertNotIn(old, body)
 
-    def test_completion_moved_to_ctrl_tab(self):
-        self.assertIn("Qt.ControlModifier", WIDGET)
-        self.assertIn("acceptHighlightedResult()", WIDGET)
+    def test_left_right_change_tabs(self):
+        self.assertIn("Qt.Key_Left", WIDGET)
+        self.assertIn("Qt.Key_Right", WIDGET)
+        self.assertIn("categoryTabs.moveSelection(", WIDGET)
+        self.assertNotIn('activeZone === "tabs"', WIDGET)
 
-    def test_no_input_list_arrow_jump(self):
-        self.assertNotIn("Qt.Key_Down && searchBar.searchInput.activeFocus", WIDGET)
-        self.assertNotIn("KeyNavigation.up: searchBar", WIDGET)
+    def test_up_down_change_result_list_without_moving_focus(self):
+        self.assertIn("Qt.Key_Up", WIDGET)
+        self.assertIn("Qt.Key_Down", WIDGET)
+        self.assertIn("appResults.incrementCurrentIndex()", WIDGET)
+        self.assertIn("appResults.decrementCurrentIndex()", WIDGET)
+        self.assertNotIn('activeZone === "results"', WIDGET)
 
-    def test_zone_syncs_with_actual_focus(self):
-        self.assertEqual(WIDGET.count("onActiveFocusChanged"), 3)
-        self.assertIn('root.activeZone = "field"', WIDGET)
-        self.assertIn('root.focusResults()', WIDGET)
+    def test_arrow_handlers_do_not_steal_focus(self):
+        # Focus stays in the input so typing continues after navigating.
+        handler = re.search(
+            r"if \(event\.key === Qt\.Key_Left.*?\n\s*return;\n\s*\}",
+            WIDGET,
+            re.S,
+        )
+        self.assertIsNotNone(handler)
+        for old in ("forceActiveFocus", "focusField", "focusResults"):
+            self.assertNotIn(old, handler.group(0))
 
-    def test_no_completion_strip_between_tabs_and_results(self):
-        self.assertNotIn("CompletionStrip", WIDGET)
+    def test_no_zone_borders(self):
+        self.assertEqual(WIDGET.count("border.color: ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)"), 0)
+        self.assertEqual(WIDGET.count("border.width: 1"), 0)
+
+    def test_selected_tab_keeps_tertiary_highlight(self):
+        self.assertIn("Appearance.colors.colTertiaryContainer", TABS)
+        self.assertIn("Appearance.colors.colOnTertiaryContainer", TABS)
 
     def test_field_forwards_tab(self):
-        bar = (REPO / "modules/ii/overview/SearchBar.qml").read_text(encoding="utf-8")
-        self.assertIn("signal tabKey(bool shift, bool control)", bar)
-        self.assertIn("Qt.Key_Tab", bar)
-        self.assertIn("Qt.Key_Backtab", bar)
-        self.assertIn("Qt.Key_Backtab", WIDGET)
+        self.assertIn("signal tabKey(bool shift, bool control)", BAR)
+        self.assertIn("Qt.Key_Tab", BAR)
+        self.assertIn("Qt.Key_Backtab", BAR)
         self.assertIn("onTabKey", WIDGET)
+
+    def test_field_forwards_arrows_while_it_has_focus(self):
+        # The TextField consumes arrow keys itself; without forwarding, Left
+        # would only move the caret and never change the selected tab.
+        self.assertIn("signal arrowKey(int key)", BAR)
+        for key in ("Qt.Key_Left", "Qt.Key_Right", "Qt.Key_Up", "Qt.Key_Down"):
+            self.assertIn(key, BAR)
+        self.assertIn("onArrowKey", WIDGET)
 
     def test_wrappers_keep_search_width(self):
         self.assertIn("implicitWidth: Math.max(searchBar.implicitWidth, categoryTabs.implicitWidth)", WIDGET)
         self.assertIn("implicitWidth: categoryTabs.implicitWidth", WIDGET)
         self.assertIn("implicitWidth: appResults.implicitWidth", WIDGET)
 
-    def test_border_is_subtle(self):
-        self.assertEqual(WIDGET.count("border.width: 1"), 3)
-        self.assertIn("ColorUtils.transparentize(Appearance.colors.colTertiary, 0.45)", WIDGET)
-
-    def test_borders_are_not_layout_children(self):
-        self.assertNotIn("anchors.fill: searchBar", WIDGET)
-        self.assertNotIn("anchors.fill: categoryTabs", WIDGET)
-        self.assertNotIn("anchors.fill: appResults", WIDGET)
+    def test_no_completion_strip_between_tabs_and_results(self):
+        self.assertNotIn("CompletionStrip", WIDGET)
 
 
 if __name__ == "__main__":

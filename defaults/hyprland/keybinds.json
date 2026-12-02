@@ -313,7 +313,28 @@
   "        end4pcSuperCombo = true",
   "    end",
   "end)",
-  "-- <<< end4-pC tap-super launcher keybinds"
+  "-- <<< end4-pC tap-super launcher keybinds",
+  "",
+  "-- >>> end4-pC billing window visibility (managed by end4-pC)",
+  "-- Java Swing asks X11 to center the window, but Hyprland's Xwayland offset",
+  "-- re-applies a bad position after map. Re-center on window.open and bring the",
+  "-- window to the active workspace (the launcher's workspace is often hidden).",
+  "hl.window_rule({ match = { class = \"^kz-asdc-corba-clients-base-MainGUIApp$\" }, float = true, center = true })",
+  "",
+  "function end4pc_billing_on_open(w)",
+  "    if w == nil or w.class ~= \"kz-asdc-corba-clients-base-MainGUIApp\" then return end",
+  "    hl.dispatch(hl.dsp.window.move({ workspace = hl.get_active_workspace(), follow = false, window = w }))",
+  "    hl.dispatch(hl.dsp.window.center({ window = w }))",
+  "    -- X11 re-applies its own geometry just after map; center again shortly after.",
+  "    local recenter = function()",
+  "        if w ~= nil then hl.dispatch(hl.dsp.window.center({ window = w })) end",
+  "    end",
+  "    hl.timer(recenter, { timeout = 300, type = \"oneshot\" })",
+  "    hl.timer(recenter, { timeout = 1500, type = \"oneshot\" })",
+  "end",
+  "",
+  "hl.on(\"window.open\", end4pc_billing_on_open)",
+  "-- <<< end4-pC billing window visibility"
  ],
  "binds": [
   {
@@ -4495,9 +4516,9 @@
      "line": 92,
      "category": "Utilities",
      "group": "",
-     "combo": "code:248",
-     "description": "Shell: Voice assistant (headset button)",
-     "label": "Shell: Voice assistant (headset button)",
+     "combo": "SUPER + ALT + V",
+     "description": "Shell: Voice assistant",
+     "label": "Shell: Voice assistant",
      "options": {},
      "dispatch": {
       "kind": "global",
@@ -4506,7 +4527,23 @@
        "value": "quickshell:voiceAssistantToggle"
       }
      },
-     "code": "hl.bind(\"code:248\", hl.dsp.global(\"quickshell:voiceAssistantToggle\"), { description = \"Shell: Voice assistant (headset button)\" })"
+     "code": "hl.bind(\"SUPER + ALT + V\", hl.dsp.global(\"quickshell:voiceAssistantToggle\"), { description = \"Shell: Voice assistant\" })"
+    },
+    {
+     "id": "billing-to-current",
+     "source": "custom",
+     "line": 0,
+     "category": "Window",
+     "group": "",
+     "combo": "SUPER + ALT + B",
+     "description": "Window: Bring Billing to active workspace",
+     "label": "Window: Bring Billing to active workspace",
+     "options": {},
+     "dispatch": {
+      "kind": "raw",
+      "code": "hl.bind(\"SUPER + ALT + B\", function()\n    local target = \"class:kz-asdc-corba-clients-base-MainGUIApp\"\n    hl.dispatch(hl.dsp.window.move({ workspace = hl.get_active_workspace(), follow = false, window = target }))\n    hl.dispatch(hl.dsp.focus({ window = target }))\n    hl.dispatch(hl.dsp.window.center())\nend, { description = \"Window: Bring Billing to active workspace\" })"
+     },
+     "code": "hl.bind(\"SUPER + ALT + B\", function()\n    local target = \"class:kz-asdc-corba-clients-base-MainGUIApp\"\n    hl.dispatch(hl.dsp.window.move({ workspace = hl.get_active_workspace(), follow = false, window = target }))\n    hl.dispatch(hl.dsp.focus({ window = target }))\n    hl.dispatch(hl.dsp.window.center())\nend, { description = \"Window: Bring Billing to active workspace\" })"
     }
    ]
 }

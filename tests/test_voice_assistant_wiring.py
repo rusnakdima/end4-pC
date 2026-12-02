@@ -114,14 +114,28 @@ class VoiceAssistantWiringTest(unittest.TestCase):
     def test_bar_keeps_existing_dictation_button(self):
         self.assertGreaterEqual(BAR.read_text().count("SpeechToText.toggleDictation()"), 2)
 
-    def test_catalog_binds_headset_hook_to_assistant(self):
+    def test_catalog_binds_keyboard_shortcut_to_assistant(self):
         binds = json.loads(CATALOG.read_text())["binds"]
         matches = [
             b for b in binds
             if b.get("dispatch", {}).get("arg", {}).get("value") == "quickshell:voiceAssistantToggle"
         ]
         self.assertEqual(len(matches), 1)
-        self.assertEqual(matches[0]["combo"], "code:248")
+        bind = matches[0]
+        self.assertEqual(bind["id"], "bind-33")
+        self.assertEqual(bind["combo"], "SUPER + ALT + V")
+        # Description/label and the generated code must describe the new
+        # keyboard shortcut, not the old Fn+F7 / headset-button binding.
+        for field in ("description", "label"):
+            self.assertNotIn("headset", bind[field].lower())
+        self.assertIn('hl.bind("SUPER + ALT + V"', bind["code"])
+        self.assertNotIn("code:248", bind["code"])
+
+    def test_window_header_shows_listening_state(self):
+        text = WINDOW.read_text()
+        self.assertIn('VoiceAssistant.state === "listening"', text)
+        self.assertIn('Translation.tr("Listening...")', text)
+        self.assertIn('Translation.tr("Assistant")', text)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ RowLayout {
     property string searchingText
 
     signal tabKey(bool shift, bool control)
+    signal arrowKey(int key)
 
     function hasPrefix(text, prefix) {
         const value = String(prefix ?? "");
@@ -110,13 +111,18 @@ RowLayout {
         }
 
         onTextChanged: LauncherSearch.query = text
-        // The TextField consumes Tab before it can bubble to SearchWidget's
-        // root handler, so forward it explicitly for the focus-zone cycle.
+        // The TextField consumes Tab and arrows before they can bubble to the
+        // widget's handler, so forward them explicitly: Tab applies the
+        // highlighted option, Left/Right change tabs, Up/Down move results.
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
                 // Qt delivers Shift+Tab as Key_Backtab, not Key_Tab + modifier.
                 root.tabKey(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier),
                             event.modifiers & Qt.ControlModifier);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right
+                       || event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                root.arrowKey(event.key);
                 event.accepted = true;
             }
         }
