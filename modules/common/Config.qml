@@ -789,6 +789,9 @@ Singleton {
             }
 
             property JsonObject interactions: JsonObject {
+                // Percent per wheel notch shared by brightness, keyboard
+                // backlight and volume value scrolling.
+                property real valueScrollStep: 5
                 property JsonObject scrolling: JsonObject {
                     property bool fasterTouchpadScroll: true // Apply shared touchpad sensitivity to scrollable views
 

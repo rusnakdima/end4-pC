@@ -42,6 +42,13 @@ TestCase {
         compare(typeof Config.options.appearance.extraBackgroundTint, "boolean");
     }
 
+    function test_value_scroll_step_default() {
+        enterSandbox();
+        compare(typeof Config.options.interactions.valueScrollStep, "number");
+        compare(Config.options.interactions.valueScrollStep, 5);
+        leaveSandbox();
+    }
+
     function test_set_nested_value_writes_an_existing_leaf() {
         enterSandbox();
         const original = Config.options.appearance.palette.accentColor;
