@@ -15,6 +15,8 @@ RowLayout {
     property alias searchInput: searchInput
     property string searchingText
 
+    signal tabKey(bool shift, bool control)
+
     function forceFocus() {
         searchInput.forceActiveFocus();
     }
@@ -102,8 +104,15 @@ RowLayout {
         }
 
         onTextChanged: LauncherSearch.query = text
-        // Tab and Enter are handled by SearchWidget, which owns the highlighted
-        // result row. Keeping them here would bypass that selection.
+        // The TextField consumes Tab before it can bubble to SearchWidget's
+        // root handler, so forward it explicitly for the focus-zone cycle.
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Tab) {
+                root.tabKey(event.modifiers & Qt.ShiftModifier, event.modifiers & Qt.ControlModifier);
+                event.accepted = true;
+            }
+        }
+        // Enter is handled by SearchWidget, which owns the highlighted row.
     }
 
     IconToolbarButton {

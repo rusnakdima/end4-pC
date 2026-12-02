@@ -19,9 +19,10 @@ class IiOverviewWiringTests(unittest.TestCase):
         self.assertNotIn("LauncherSearch.acceptCompletion()", text)
         self.assertNotIn("results[0].name", text)
 
-    def test_ii_searchbar_defers_tab_and_enter_to_widget(self):
+    def test_ii_searchbar_forwards_tab_and_defers_enter(self):
         text = source("modules/ii/overview/SearchBar.qml")
-        self.assertNotIn("Qt.Key_Tab", text)
+        self.assertIn("signal tabKey(bool shift, bool control)", text)
+        self.assertIn("Keys.onPressed", text)
         self.assertNotIn("itemAtIndex(0)", text)
 
     def test_ii_selection_follows_current_index(self):
@@ -35,11 +36,11 @@ class IiOverviewWiringTests(unittest.TestCase):
         self.assertIn("appResults.incrementCurrentIndex()", text)
         self.assertIn("root.focusNextItem()", text)
 
-    def test_ii_strip_present(self):
+    def test_ii_strip_absent(self):
+        # The global search shows tabs followed directly by results; the
+        # completion strip is no longer part of this surface.
         widget = source("modules/ii/overview/SearchWidget.qml")
-        strip = source("modules/ii/overview/CompletionStrip.qml")
-        self.assertIn("CompletionStrip", widget)
-        self.assertIn("LauncherSearch.acceptCompletion(", strip)
+        self.assertNotIn("CompletionStrip", widget)
 
 
 class CommandExecutionTests(unittest.TestCase):

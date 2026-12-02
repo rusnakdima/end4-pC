@@ -35,6 +35,15 @@ class ZoneNavigationTests(unittest.TestCase):
         self.assertIn('root.activeZone = "field"', WIDGET)
         self.assertIn('root.focusResults()', WIDGET)
 
+    def test_no_completion_strip_between_tabs_and_results(self):
+        self.assertNotIn("CompletionStrip", WIDGET)
+
+    def test_field_forwards_tab(self):
+        bar = (REPO / "modules/ii/overview/SearchBar.qml").read_text(encoding="utf-8")
+        self.assertIn("signal tabKey(bool shift, bool control)", bar)
+        self.assertIn("Qt.Key_Tab", bar)
+        self.assertIn("onTabKey", WIDGET)
+
     def test_wrappers_keep_search_width(self):
         self.assertIn("implicitWidth: searchBar.implicitWidth", WIDGET)
         self.assertIn("implicitWidth: categoryTabs.implicitWidth", WIDGET)

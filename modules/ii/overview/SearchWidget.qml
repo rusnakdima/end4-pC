@@ -190,30 +190,36 @@ Item { // Wrapper
     }
 
     // Enter activates the highlighted row rather than always the first one.
+    // The accepted() signal belongs to the TextField, not to the RowLayout
+    // wrapper -- connecting to the wrapper emitted the QML warning and the
+    // handler never ran.
     Connections {
-        target: searchBar
+        target: searchBar.searchInput
         function onAccepted() {
             if (root.showResults && appResults.currentItem && appResults.currentItem.clicked)
                 appResults.currentItem.clicked();
         }
     }
 
+    function handleTab(shift, control) {
+        if (control) {
+            // Old Tab completion now lives on Ctrl+Tab.
+            root.acceptHighlightedResult();
+        } else if (shift) {
+            if (root.activeZone === "field") root.focusResults();
+            else if (root.activeZone === "tabs") root.focusField();
+            else root.focusTabs();
+        } else {
+            if (root.activeZone === "field") root.focusTabs();
+            else if (root.activeZone === "tabs") root.focusResults();
+            else root.focusField();
+        }
+    }
+
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Tab) {
-            if (event.modifiers & Qt.ControlModifier) {
-                // Old Tab completion now lives on Ctrl+Tab.
-                event.accepted = root.acceptHighlightedResult();
-            } else if (event.modifiers & Qt.ShiftModifier) {
-                if (root.activeZone === "field") root.focusResults();
-                else if (root.activeZone === "tabs") root.focusField();
-                else root.focusTabs();
-                event.accepted = true;
-            } else {
-                if (root.activeZone === "field") root.focusTabs();
-                else if (root.activeZone === "tabs") root.focusResults();
-                else root.focusField();
-                event.accepted = true;
-            }
+            root.handleTab(event.modifiers & Qt.ShiftModifier, event.modifiers & Qt.ControlModifier);
+            event.accepted = true;
             return;
         }
 
@@ -357,6 +363,7 @@ Item { // Wrapper
                     property real verticalPadding: 4
                     anchors.fill: parent
                     anchors.margins: verticalPadding
+                    onTabKey: (shift, control) => root.handleTab(shift, control)
                     Synchronizer on searchingText {
                         property alias source: root.searchingText
                     }
@@ -395,11 +402,6 @@ Item { // Wrapper
                     border.width: 2
                     radius: Appearance.rounding.normal
                 }
-            }
-
-            CompletionStrip {
-                id: completionStrip
-                visible: root.showResults && LauncherSearch.completions.length > 0
             }
 
             Rectangle {
