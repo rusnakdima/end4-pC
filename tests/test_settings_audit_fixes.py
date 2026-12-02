@@ -1049,6 +1049,23 @@ def test_overlay_surfaces_use_semantic_tokens():
     assert 'color: Appearance.m3colors.m3surface' in glyph
 
 
+def test_no_opaque_surface_fills():
+    # A surface role must never choose a raw opaque token: it opts the UI out
+    # of the configured transparency. Glyph fills (exact m3surface) are not
+    # surfaces and stay opaque, so only the m3surfaceContainer* family is
+    # banned here.
+    pattern = re.compile(
+        r'^\s*(?:color|colBackground|colBackgroundHover|cardBgColor|bgcolor):\s*'
+        r'Appearance\.(?:colors\.colLayer\d+Base|m3colors\.m3surfaceContainer\w*)\b'
+    )
+    hits = []
+    for path in sorted((ROOT / 'modules').rglob('*.qml')):
+        for lineno, line in enumerate(path.read_text().splitlines(), 1):
+            if pattern.search(line):
+                hits.append(str(path.relative_to(ROOT)) + ':' + str(lineno) + ': ' + line.strip())
+    assert not hits, 'opaque surface fills remain:\n' + '\n'.join(hits)
+
+
 def test_empty_states_reserve_a_minimum_height_and_message():
     wifi = (PAGES / 'WifiConfig.qml').read_text()
     assert 'Layout.minimumHeight' in wifi, 'Wi-Fi empty state needs a minimum height'
@@ -1133,6 +1150,7 @@ ALL_TESTS = [
     test_content_section_cards_use_semantic_surface,
     test_popup_surfaces_use_semantic_tokens,
     test_overlay_surfaces_use_semantic_tokens,
+    test_no_opaque_surface_fills,
     test_empty_states_reserve_a_minimum_height_and_message,
     test_grouped_list_rows_track_child_implicit_height,
 ]

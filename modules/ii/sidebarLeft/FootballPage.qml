@@ -1105,7 +1105,7 @@ Item {
     Rectangle {
         id: detailPage
         anchors.fill: parent
-        color: Appearance.colors.colLayer1Base
+        color: Appearance.colors.colSurfacePane
         opacity: root.detailMatch !== null ? 1 : 0
         visible: opacity > 0.01
 
