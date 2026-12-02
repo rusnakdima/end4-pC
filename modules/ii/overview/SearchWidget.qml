@@ -26,6 +26,9 @@ Item { // Wrapper
 
     property Item previewItem: null
     property alias clipboardPopover: clipboardPopover
+    property alias searchBar: searchBar
+    property alias resultsView: appResults
+    property alias tabs: categoryTabs
     property real previewAnchorY: 0
     property real previewMinY: 8
     property real previewMaxBottom: 100000
