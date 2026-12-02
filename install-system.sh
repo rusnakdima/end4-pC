@@ -13,6 +13,15 @@ CLI_NO_AUR=0
 APP_THEME_PACKAGES="${APP_THEME_PACKAGES:-1}"
 EXTRA_PKGS=()
 
+# Print a short stage line before each long-running package step. Scanning 30+
+# packages with pacman -Qi and then installing them used to be completely
+# silent, which made the installer look stuck.
+PKG_STAGE_NO=0
+pkg_stage() {
+    PKG_STAGE_NO=$((PKG_STAGE_NO + 1))
+    printf '[install-system] (stage %d) %s\n' "$PKG_STAGE_NO" "$*"
+}
+
 # ---------------------------------------------------------------------------
 # Standalone CLI (this file is normally sourced by install.sh)
 # ---------------------------------------------------------------------------
@@ -170,11 +179,18 @@ install_packages() {
     local all_pkgs=("${pkgs[@]}" "${aur_pkgs[@]}")
 
     local to_install=()
+    local pkg_total=${#all_pkgs[@]}
+    local pkg_i=0
+    pkg_stage "Checking $pkg_total packages"
     for pkg in "${all_pkgs[@]}"; do
+        pkg_i=$((pkg_i + 1))
         # pacman -Qi reads the unified local database, so it detects AUR packages
         # too, and unlike yay -Qi it emits no root warning.
         if ! pacman -Qi "$pkg" &>/dev/null; then
             to_install+=("$pkg")
+            printf '[install-system]   %d/%d %s: missing\n' "$pkg_i" "$pkg_total" "$pkg"
+        else
+            printf '[install-system]   %d/%d %s: ok\n' "$pkg_i" "$pkg_total" "$pkg"
         fi
     done
 
@@ -188,12 +204,24 @@ install_packages() {
         return 0
     fi
 
+    pkg_stage "Installing ${#to_install[@]} missing package(s)"
     echo "[install-system] Installing ${#to_install[@]} package(s): ${to_install[*]}"
     if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
         pacman -S --noconfirm --needed "${to_install[@]}"
     else
         yay -S --noconfirm "${to_install[@]}"
     fi
+
+    pkg_stage "Verifying installed packages"
+    local still_missing=()
+    for pkg in "${to_install[@]}"; do
+        pacman -Qi "$pkg" &>/dev/null || still_missing+=("$pkg")
+    done
+    if ((${#still_missing[@]})); then
+        echo "[install-system] ERROR: still missing after install: ${still_missing[*]}" >&2
+        return 1
+    fi
+    echo "[install-system] All requested packages are present."
 }
 
 # Direct execution: CLI flags were parsed at the top; sourcing stops here so

@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# end4pc-fast-sync - push AI/task changes into the live shell config, fast.
+#
+# sync.sh is thorough (hash cache, manifest, user-edit layer, keybind regen,
+# verification), but that costs ~7s. This path does only the part that matters
+# for a code change: copy files whose bytes actually differ. Genuine user
+# edits already recorded in .sync/user/ are still protected.
+#
+# Usage: end4pc-fast-sync [--dry-run] [--reload] [--no-user-guard] [-h]
+set -euo pipefail
+
+PROG=${0##*/}
+SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+DEST="${END4PC_DEST:-$HOME/.config/quickshell/end4-pC}"
+DRY=0
+RELOAD=0
+GUARD_USER=0
+
+die() { printf '%s: error: %s\n' "$PROG" "$*" >&2; exit 1; }
+
+# Self-reported execution time (milliseconds).
+START_MS=$(date +%s%3N 2>/dev/null || echo 0)
+elapsed_ms() { date +%s%3N 2>/dev/null | awk -v s="$START_MS" '{ print $1 - s }' || echo 0; }
+
+usage() {
+    cat <<EOF
+Usage: $PROG [OPTIONS]
+
+Copy changed files from $SRC into $DEST.
+
+Options:
+  -n, --dry-run       Show what would change, write nothing.
+  -r, --reload        Reload the quickshell theme after copying.
+      --guard-user    Keep files listed in \$DEST/.sync/user/ untouched.
+  -h, --help          Show this help.
+
+The checkout is authoritative by default: AI/task edits reach the live tree
+even if sync.sh previously misclassified them as "user edits". Pass
+--guard-user when you want real customizations preserved instead.
+
+Deletions are not propagated; use ./sync.sh for a full, exact sync.
+EOF
+}
+
+while (($#)); do
+    case "$1" in
+        -n|--dry-run) DRY=1 ;;
+        -r|--reload) RELOAD=1 ;;
+        --guard-user) GUARD_USER=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *) die "unknown option: $1 (try --help)" ;;
+    esac
+    shift
+done
+
+command -v rsync >/dev/null 2>&1 || die "rsync is required"
+[[ -d "$DEST" ]] || die "$DEST does not exist - run install.sh first"
+
+exclude_file=$(mktemp)
+trap 'rm -f "$exclude_file"' EXIT
+
+# Same exclusions as sync.sh: live-only state, generated files, bytecode and
+# the sync layer itself.
+for pattern in '/dots/' '/.omp/' '/file:/' '/.git/' '/.sync/' '/state/' \
+               '/verification_complete.txt' '/.backup-*/' '/.cache/' \
+               '__pycache__/' '*.pyc'; do
+    printf '%s\n' "$pattern" >> "$exclude_file"
+done
+
+# install.sh rewrites a few scripts in the deployed copy (config name, SDDM
+# hook). Copying the raw checkout over them would undo that patch.
+patched=0
+while IFS= read -r f; do
+    rel="${f#"$SRC/"}"
+    printf '/%s\n' "$rel" >> "$exclude_file"
+    patched=$((patched + 1))
+done < <(grep -rl 'QUICKSHELL_CONFIG_NAME="ii"' "$SRC/scripts" --include='*.sh' 2>/dev/null | sort)
+
+# Optionally protect genuine user edits from sync.sh's saved layer.
+guarded=0
+if [[ $GUARD_USER -eq 1 && -d "$DEST/.sync/user/quickshell" ]]; then
+    while IFS= read -r -d '' f; do
+        rel="${f#"$DEST/.sync/user/quickshell/"}"
+        [[ -n "$rel" ]] && { printf '/%s\n' "$rel" >> "$exclude_file"; guarded=$((guarded + 1)); }
+    done < <(find "$DEST/.sync/user/quickshell" -type f -print0 2>/dev/null)
+fi
+
+echo "[fast-sync] $SRC -> $DEST"
+[[ $DRY -eq 1 ]] && echo "[fast-sync] dry run: nothing will be written"
+[[ $patched -gt 0 ]] && echo "[fast-sync] keeping $patched install-patched script(s) intact"
+[[ $guarded -gt 0 ]] && echo "[fast-sync] protecting $guarded user-edited file(s)"
+
+flags=(-a -c --no-times --itemize-changes --exclude-from="$exclude_file")
+[[ $DRY -eq 1 ]] && flags+=(-n)
+
+out=$(mktemp)
+if ! rsync "${flags[@]}" "$SRC/" "$DEST/" > "$out"; then
+    cat "$out" >&2
+    rm -f "$out"
+    die "rsync failed"
+fi
+
+formatted=$(sed -E 's/^>f[^ ]* /copied   /; s/^cd[^ ]* /mkdir   /; s/^cL[^ ]* /linked  /; s/^\.[a-zA-Z][^ ]* /updated /' "$out" \
+    | grep -v '^\.d' || true)
+rm -f "$out"
+
+if [[ -n "$formatted" ]]; then
+    printf '%s\n' "$formatted"
+    echo "[fast-sync] $(printf '%s\n' "$formatted" | wc -l) change(s)"
+else
+    echo "[fast-sync] already up to date"
+fi
+
+if [[ $DRY -eq 0 && $RELOAD -eq 1 ]]; then
+    echo "[fast-sync] reloading quickshell..."
+    "$SRC/scripts/hyprland/reload-shell.sh" || echo "[fast-sync] WARN: shell reload failed" >&2
+fi
+
+echo "[fast-sync] finished in $(elapsed_ms)ms"

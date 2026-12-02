@@ -298,8 +298,11 @@ install_qs_config() {
     echo "[install] Deploying Quickshell config..."
     local dest="$TARGET_HOME/.config/quickshell/end4-pC"
     mkdir -p "$(dirname "$dest")"
-    # Never copy the checkout's .git directory into the deployed config.
-    rsync -av --delete --exclude '/dots/' --exclude '/.omp/' --exclude '/file:/' --exclude '/.git/' "$SOURCE_DIR/" "$dest/"
+    # Never copy the checkout's .git directory or Python bytecode into the
+    # deployed config.
+    rsync -av --delete --exclude '/dots/' --exclude '/.omp/' --exclude '/file:/' \
+        --exclude '/.git/' --exclude '/.cache/' --exclude '__pycache__/' \
+        --exclude '*.pyc' "$SOURCE_DIR/" "$dest/"
 
     # The keep-awake idle lock is held by a fixed-name user unit so a shell
     # reload cannot orphan it (and leave idle timeouts permanently disabled).
@@ -780,6 +783,22 @@ install_fish_config() {
 }
 
 # ---------------------------------------------------------------------------
+# end4-pC control TUI (VNC / Wi-Fi / Bluetooth / AP)
+# ---------------------------------------------------------------------------
+install_control_tui() {
+    echo "[install] Deploying end4-pC control TUI..."
+    local src="$SOURCE_DIR/scripts/tui/end4pc-ctl"
+    [[ -f "$src" ]] || { echo "[install] WARN: control TUI not found at $src"; return; }
+    chmod +x "$src"
+    chmod +x "$SOURCE_DIR/scripts/tui/end4pc-fast-sync"
+    mkdir -p "$TARGET_HOME/.local/bin"
+    ln -sfn "$src" "$TARGET_HOME/.local/bin/end4pc-ctl"
+    ln -sfn "$SOURCE_DIR/scripts/tui/end4pc-fast-sync" "$TARGET_HOME/.local/bin/end4pc-fast-sync"
+    # Short fish commands (vnc, wifi, bt, ap, end4pc-sync, ...) come from
+    # dots/.config/fish/conf.d/end4pc-tui.fish via install_fish_config above.
+}
+
+# ---------------------------------------------------------------------------
 # Kitty
 # ---------------------------------------------------------------------------
 install_kitty_config() {
@@ -930,6 +949,7 @@ install_python_venv() {
     if [[ ${OFFLINE:-0} -eq 1 ]]; then
         # Never touch the network: no pip upgrade, no plain pip install.
         if [[ -n "${OFFLINE_WHEELHOUSE:-}" && -d "$OFFLINE_WHEELHOUSE" ]]; then
+            echo "[install] Python stage: installing deps from wheelhouse (offline)..."
             echo "[install] Offline mode: installing Python deps from wheelhouse: $OFFLINE_WHEELHOUSE"
             if ! "$venv/bin/pip" install --no-index --find-links="$OFFLINE_WHEELHOUSE" \
                 pillow materialyoucolor loguru tqdm numpy opencv-python faster-whisper; then
@@ -954,11 +974,14 @@ install_python_venv() {
             fi
         fi
     else
+        echo "[install] Python stage: upgrading pip..."
         "$venv/bin/pip" install --upgrade pip
+        echo "[install] Python stage: installing Python packages..."
         "$venv/bin/pip" install pillow materialyoucolor loguru tqdm numpy opencv-python faster-whisper
     fi
     # Fail loudly when the speech to text backend cannot run, instead of only
     # finding out at the first recording.
+    echo "[install] Python stage: verifying imports..."
     if ! "$venv/bin/python" -c "import faster_whisper" >/dev/null 2>&1; then
         echo "[install] WARNING: faster-whisper is not importable in $venv - speech to text will not work." >&2
     fi
@@ -1309,7 +1332,10 @@ check_config_compiles() {
     fi
 
     local errors
-    errors=$(cd "$SOURCE_DIR" && ./tests/qml-compile-check.sh "$src" 2>/dev/null | grep -v "^PASS:")
+    # Show [qml-check] stage lines on the terminal while capturing only the
+    # diagnostics for comparison.
+    errors=$(cd "$SOURCE_DIR" && ./tests/qml-compile-check.sh "$src" 2>&1 \
+        | gawk '/^\[qml-check\]/ { print > "/dev/stderr"; next } !/^PASS:/')
     if [[ -z "$errors" ]]; then
         echo "[install] Config compile check: ok"
         return 0
@@ -1318,24 +1344,44 @@ check_config_compiles() {
     # For every file that fails, the deployed copy is checked as well. A
     # problem that is already deployed is not new, so it does not block the
     # install; only a problem that the shell would not survive does.
-    local introduced="" file message source_messages deployed_messages
+    #
+    # All deployed copies are checked in ONE batched call: starting the whole
+    # qml-compile-check.sh (module generation included) once per file made
+    # this stage take minutes whenever the deployed copy was out of date.
+    local introduced="" file message rel deployed_messages
+    local -a deployed_targets=()
+    # One pass over the source errors, one pass over the deployed errors:
+    # re-grepping the whole error list once per file made this loop quadratic.
+    declare -A source_by_file=() deployed_by_file=()
     while IFS= read -r error; do
+        [[ -z "$error" ]] && continue
         file="${error%%:*}"
-        file="${file#"$src"/}"
-        source_messages=$(printf '%s\n' "$errors" | grep -F ": " | grep "^$src/$file: " \
-            | sed -E "s|^[^:]+: ||" | sort -u)
-        deployed_messages=""
-        if [[ -f "$dest/$file" ]]; then
-            deployed_messages=$(cd "$SOURCE_DIR" && ./tests/qml-compile-check.sh "$dest/$file" 2>/dev/null \
-                | grep -v "^PASS:" | sed -E "s|^[^:]+: ||" | sort -u)
-        fi
+        source_by_file["$file"]+="${error#*: }"$'\n'
+        rel="${file#"$src"/}"
+        [[ -f "$dest/$rel" ]] && deployed_targets+=("$dest/$rel")
+    done <<< "$errors"
+    if ((${#deployed_targets[@]})); then
+        mapfile -t deployed_targets < <(printf '%s\n' "${deployed_targets[@]}" | sort -u)
+        local deployed_errors
+        deployed_errors=$(cd "$SOURCE_DIR" && ./tests/qml-compile-check.sh "${deployed_targets[@]}" 2>&1 \
+            | gawk '/^\[qml-check\]/ { print > "/dev/stderr"; next } !/^PASS:/')
+        while IFS= read -r error; do
+            [[ -z "$error" ]] && continue
+            file="${error%%:*}"
+            deployed_by_file["$file"]+="${error#*: }"$'\n'
+        done <<< "$deployed_errors"
+    fi
+
+    for file in "${!source_by_file[@]}"; do
+        rel="${file#"$src"/}"
+        deployed_messages="${deployed_by_file["$dest/$rel"]:-}"
         while IFS= read -r message; do
             [[ -z "$message" ]] && continue
-            if ! printf '%s\n' "$deployed_messages" | grep -qxF "$message"; then
-                introduced+="$file: $message"$'\n'
+            if ! printf '%s\n' "$deployed_messages" | grep -qxF -- "$message"; then
+                introduced+="$rel: $message"$'\n'
             fi
-        done <<< "$source_messages"
-    done <<< "$errors"
+        done <<< "${source_by_file["$file"]}"
+    done
 
     if [[ -z "$introduced" ]]; then
         echo "[install] Config compile check: only problems that are already deployed"
@@ -1353,6 +1399,19 @@ check_config_compiles() {
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+# Numbered, one-line stages keep the installer visibly moving even while a
+# package install or pip upgrade is quiet for a while.
+STEP_NO=0
+STEP_START=$SECONDS
+SCRIPT_START=$SECONDS
+step() {
+    STEP_NO=$((STEP_NO + 1))
+    local now=$SECONDS
+    printf '[install] (%d) %s  [+%ss / total %ss]\n' \
+        "$STEP_NO" "$*" "$((now - STEP_START))" "$((now - SCRIPT_START))"
+    STEP_START=$now
+}
+
 main() {
     resolve_target_home
     banner
@@ -1369,43 +1428,75 @@ main() {
 
     # Before anything is changed: a config that does not compile takes the
     # shell down, so it is checked first.
+    step "Checking QML config"
     check_config_compiles "$SOURCE_DIR" "$TARGET_HOME/.config/quickshell/end4-pC" || exit 1
 
+    step "Installing system packages"
     install_packages
+    step "Deploying Quickshell config"
     install_qs_config
+    step "Installing lock guard"
     install_lock_guard
+    step "Deploying Hyprland config"
     install_hyprland_config
+    step "Deploying WirePlumber config"
     install_wireplumber_config
     if [[ $AUDIO_RESTART -eq 1 ]]; then
+        step "Restarting WirePlumber"
         restart_wireplumber
     fi
+    step "Installing keybind defaults"
     install_keybind_defaults
+    step "Patching Hyprland environment"
     patch_hyprland_env
+    step "Patching Hyprland Lua"
     patch_hyprland_lua
+    step "Patching Hyprland autostart"
     patch_hyprland_autostart
+    step "Patching clipboard watchers"
     patch_clipboard_watchers
+    step "Configuring window decorations"
     configure_window_decorations
+    step "Installing fish config"
     install_fish_config
+    step "Installing control TUI commands"
+    install_control_tui
+    step "Installing Kitty config"
     install_kitty_config
+    step "Installing oh-my-posh config"
     install_omp_config
+    step "Bootstrapping Neovim"
     install_nvim_bootstrap
+    step "Installing image preview configs"
     install_image_preview_configs
+    step "Installing Peek configs"
     install_peek_configs
+    step "Installing Python packages"
     install_python_venv
+    step "Seeding illogical-impulse config"
     install_ii_config
+    step "Applying app theming"
     apply_app_theming
+    step "Applying Qt style environment"
     apply_qt_style_env
+    step "Installing matugen hooks"
     install_matugen_app_hooks
+    step "Installing SDDM theme"
     install_sddm_theme
+    step "Installing SDDM user watch"
     install_sddm_user_watch
+    step "Installing avatar helper"
     install_avatar_apply
+    step "Installing wallpaper sync"
     install_wallpaper_sync
+    step "Installing fonts"
     install_fonts
 
     # Optional Waydroid setup — only with an explicit --with-waydroid flag.
     # Standalone script; never runs on a plain install. A failure is loud but
     # does not abort the desktop install (it is an add-on, not a dependency).
     if [[ ${WITH_WAYDROID:-0} -eq 1 ]]; then
+        step "Optional: Waydroid setup"
         echo "[install] Optional component: Waydroid (--with-waydroid)"
         if ! "$SOURCE_DIR/optional/waydroid/install-waydroid.sh"; then
             echo "[install] WARN: Waydroid setup failed — see [waydroid] messages above." >&2
@@ -1416,6 +1507,7 @@ main() {
     # Optional VNC/remote-desktop setup — only with --with-vnc.
     # This is an add-on and does not block the desktop install on failure.
     if [[ ${WITH_VNC:-0} -eq 1 ]]; then
+        step "Optional: VNC setup"
         echo "[install] Optional component: VNC remote desktop (--with-vnc)"
         if ! env VNC_MODE="$VNC_MODE" VNC_AUDIO="$VNC_AUDIO" VNC_AUTOLOGIN="$VNC_AUTOLOGIN" \
             "$SOURCE_DIR/optional/vnc/install-vnc.sh"; then
@@ -1427,6 +1519,7 @@ main() {
     # Files are in place: ask the running shell to reload through IPC. Never
     # kill it -- that would take the lock surface down. --no-reload skips this.
     if [[ $RELOAD_SHELL -eq 1 ]]; then
+        step "Reloading quickshell theme"
         echo "[install] Reloading quickshell theme..."
         env END4PC_TARGET_HOME="$TARGET_HOME" \
             END4PC_TARGET_USER="$TARGET_USER" \
@@ -1446,11 +1539,13 @@ main() {
     echo "  3. Press Super+/ to see keybindings"
     echo ""
 
+    step "Running smoke checks"
     if verify; then
         echo "[install] All smoke checks passed."
     else
         echo "[install] Some smoke checks failed — review above."
     fi
+    echo "[install] Total execution time: ${SECONDS}s"
 }
 
 main "$@"

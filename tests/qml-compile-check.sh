@@ -26,6 +26,10 @@
 #
 set -uo pipefail
 
+# Stage lines go to stderr so callers can still capture the diagnostics on
+# stdout. install.sh forwards them, prefixed with [qml-check], to the terminal.
+progress() { printf '[qml-check] %s\n' "$*" >&2; }
+
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 QMLLINT=/usr/lib/qt6/bin/qmllint
@@ -43,6 +47,7 @@ files=$(mktemp)
 out_file=$(mktemp)
 trap 'rm -rf "$modules" "$files" "$out_file" "$quickshell_types"' EXIT
 
+progress "1/5 generating qs module stubs"
 ./tests/gen-qs-modules.sh "$modules" > /dev/null
 
 # Files that do not compile. The remaining qmllint warnings are about
@@ -74,29 +79,46 @@ done
 batches=$(mktemp -d)
 trap 'rm -rf "$modules" "$files" "$out_file" "$quickshell_types" "$batches"' EXIT
 split -l 40 "$files" "$batches/batch_"
+progress "2/5 linting $(wc -l < "$files") QML files in $(find "$batches" -type f | wc -l) parallel batches"
 
 ls "$batches" | xargs -P "$(nproc)" -I '{}' sh -c '
     out=$('"$QMLLINT"' -I . -I '"$modules"' -I '"$QML_IMPORTS"' $(cat "'"$batches"'/{}") 2>&1 \
         | grep -E "'"$hard_errors"'")
     [ -n "$out" ] && echo "$out"
+    # qmllint can exit 255 on a bad batch; a 255 makes xargs abort and skip
+    # every remaining batch, so always finish a batch successfully.
+    true
 ' > "$out_file"
 
+progress "3/5 filtering $(wc -l < "$out_file") diagnostics"
 if [[ -s "$out_file" ]]; then
-    while IFS= read -r line; do
-        # Drop the warnings about types that Quickshell itself exports.
-        name=$(printf '%s' "$line" | sed -nE 's/.*: ([A-Za-z0-9_]+) was not found.*/\1/p')
-        if [[ -n "$name" ]] && grep -qx "$name" "$quickshell_types"; then
-            continue
-        fi
-        status=1
-        # "Warning: file:line:column: message" -> "file: message"
-        printf '%s\n' "$line" \
-            | sed -E 's/^(Warning|Error): ([^:]+):[0-9]+(:[0-9]+)?: (.*)$/\2: \4/'
-    done < "$out_file"
+    # One awk pass instead of a sed+grep subprocess per line: with thousands
+    # of diagnostics the old loop took ~44s of the ~52s total runtime.
+    gawk -v types="$quickshell_types" '
+        FILENAME == types { known[$0] = 1; next }
+        {
+            line = $0
+            if (line ~ /: [A-Za-z0-9_]+ was not found/) {
+                name = line
+                sub(/^.*: /, "", name)
+                sub(/ was not found.*/, "", name)
+                if (name in known) next
+            }
+            status = 1
+            # "Warning: file:line:column: message" -> "file: message"
+            if (line ~ /^(Warning|Error): [^:]+:[0-9]+(:[0-9]+)?: /) {
+                sub(/^(Warning|Error): /, "", line)
+                sub(/:[0-9]+(:[0-9]+)?: /, ": ", line)
+            }
+            print line
+        }
+        END { exit status }
+    ' "$quickshell_types" "$out_file" || status=1
 fi
 
 # Duplicate change signals: the engine rejects these, qmllint does not
 # report them for singleton files.
+progress "4/5 checking duplicate change signals"
 dup=$(python3 ./tests/check-duplicate-signals.py "${targets[@]}" 2>&1)
 if [[ -n "$dup" ]]; then
     status=1
@@ -107,6 +129,7 @@ fi
 # Duplicated config parameters must keep their two-way link to the config:
 # a control that overwrites its own checked/value property needs a
 # ConfigBinding next to it, or it stops following the other surface.
+progress "5/5 config sync and icon audit"
 if ! sync=$(python3 ./tests/check-config-sync.py 2>&1); then
     status=1
     printf '%s\n' "$sync"

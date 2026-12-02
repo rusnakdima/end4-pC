@@ -1,0 +1,826 @@
+#!/usr/bin/env python3
+"""end4pc-ctl - interactive control center for the end4-pC theme.
+
+One TUI for the services the theme owns: VNC, Wi-Fi, Bluetooth and the
+AIC hotspot (AP). Plain stdin/stdout only, so it works over `ssh -t` and
+needs no Python packages beyond the standard library.
+
+Subcommands:
+    end4pc-ctl            main menu
+    end4pc-ctl vnc        VNC service/config menu
+    end4pc-ctl wifi       Wi-Fi menu
+    end4pc-ctl bt         Bluetooth menu
+    end4pc-ctl ap         hotspot (AP) menu
+    end4pc-ctl sys        shell/system quick actions
+    end4pc-ctl status     one-line status of everything
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT = SCRIPT_DIR.parent.parent
+HOME = Path(os.environ.get("HOME") or Path.home())
+
+INSTALL_BIN = HOME / ".local/bin"
+VNC_TOOL = INSTALL_BIN / "end4pc-vnc"
+if not VNC_TOOL.exists():
+    VNC_TOOL = PROJECT / "optional/vnc/bin/end4pc-vnc"
+HOTSPOT_TOOL = PROJECT / "scripts/hotspot/aic-hotspot"
+BT_STATE_TOOL = PROJECT / "scripts/bluetooth/bluez-state.py"
+RELOAD_TOOL = PROJECT / "scripts/hyprland/reload-shell.sh"
+FAST_SYNC_TOOL = PROJECT / "scripts/tui/end4pc-fast-sync"
+XDG_CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
+# Same file the QML Config singleton reads/writes (modules/common/Directories.qml).
+AP_CONFIG_FILE = XDG_CONFIG_HOME / "illogical-impulse" / "config.json"
+AP_DEFAULTS = {"ssid": "archpc-ap", "passphrase": "aic8800ap", "channel": 0}
+
+
+# ---------------------------------------------------------------------------
+# process helpers
+# ---------------------------------------------------------------------------
+def run(argv: list[str], timeout: int = 25, capture: bool = True) -> tuple[int, str]:
+    """Run a command; return (exit code, combined output). Never raises."""
+    try:
+        result = subprocess.run(
+            [str(part) for part in argv],
+            capture_output=capture,
+            text=True,
+            timeout=timeout,
+        )
+        out = (result.stdout or "") + (result.stderr or "")
+        return result.returncode, out.strip()
+    except subprocess.TimeoutExpired:
+        return 1, f"timed out after {timeout}s: {' '.join(map(str, argv))}"
+    except OSError as exc:
+        return 1, str(exc)
+
+
+def run_interactive(argv: list[str]) -> int:
+    """Hand the terminal over to a child (used for the full VNC TUI)."""
+    try:
+        return subprocess.call([str(part) for part in argv])
+    except OSError as exc:
+        print(f"Cannot run {argv[0]}: {exc}")
+        return 1
+
+
+def sudo(argv: list[str], timeout: int = 40) -> tuple[int, str]:
+    if os.geteuid() == 0:
+        return run(argv, timeout=timeout)
+    return run(["sudo", *argv], timeout=timeout)
+
+
+def has(cmd: str) -> bool:
+    return shutil.which(cmd) is not None
+
+
+# ---------------------------------------------------------------------------
+# tiny text UI
+# ---------------------------------------------------------------------------
+def clear() -> None:
+    if sys.stdout.isatty():
+        print("\033[H\033[J", end="")
+
+
+def pause() -> None:
+    if sys.stdin.isatty():
+        try:
+            input("\nPress Enter to continue...")
+        except (EOFError, KeyboardInterrupt):
+            print()
+
+
+def ask(prompt: str, default: str = "") -> str:
+    suffix = f" [{default}]" if default else ""
+    try:
+        value = input(f"{prompt}{suffix}: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        return ""
+    return value or default
+
+
+def confirm(prompt: str, default: bool = False) -> bool:
+    hint = "Y/n" if default else "y/N"
+    try:
+        value = input(f"{prompt} ({hint}): ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        return False
+    return default if not value else value.startswith("y")
+
+
+def show(title: str, lines: list[str], options: list[tuple[str, str]]) -> str:
+    """Print a titled menu and return the chosen key (or '0')."""
+    clear()
+    print("=" * 60)
+    print(f"  {title}")
+    print("=" * 60)
+    for line in lines:
+        print(line)
+    if lines:
+        print()
+    for key, label in options:
+        print(f"  {key}) {label}")
+    print("  0) Back" if title != "end4-pC control" else "  0) Exit")
+    print()
+    try:
+        return input("Select: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        return "0"
+
+
+def output(label: str, text: str) -> None:
+    print(f"\n--- {label} ---")
+    print(text if text else "(no output)")
+    pause()
+
+
+def note(text: str, before_pause: bool = True) -> None:
+    print(f"\n{text}")
+    if before_pause:
+        pause()
+
+
+def choose(items: list[str], label: str = "Number") -> str | None:
+    for i, item in enumerate(items, 1):
+        print(f"  {i}) {item}")
+    raw = ask(label, "1")
+    try:
+        index = int(raw) - 1
+        return items[index] if 0 <= index < len(items) else None
+    except ValueError:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# VNC
+# ---------------------------------------------------------------------------
+def vnc_summary() -> list[str]:
+    code, text = run([VNC_TOOL, "status"], timeout=12)
+    if code != 0:
+        return [f"VNC: unavailable ({text.splitlines()[0] if text else 'error'})"]
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return [f"VNC: {text.splitlines()[0] if text else 'unknown'}"]
+    clients = data.get("clients", [])
+    cfg = data.get("config", {})
+    return [
+        f"VNC service : active={data.get('serviceActive', '?')} enabled={data.get('serviceEnabled', '?')} "
+        f"state={data.get('serviceState', '?')} autostart={cfg.get('autostart', '?')}",
+        f"Clients     : {len(clients) if isinstance(clients, list) else clients}",
+        f"Capture     : {cfg.get('capture', {}).get('mode', '?')}",
+        f"Port        : {cfg.get('network', {}).get('port', '?')}  (TLS: {data.get('tlsReady', '?')})",
+        f"Address     : {', '.join(data.get('addresses', [])) or '?'}",
+    ]
+
+
+def vnc_menu() -> None:
+    options = [
+        ("1", "Status, address and active clients"),
+        ("2", "Service: start / stop / restart"),
+        ("3", "Autostart on / off"),
+        ("4", "Disconnect a client / all clients"),
+        ("5", "Doctor (health checks)"),
+        ("6", "Service log"),
+        ("7", "Full interactive configurator"),
+    ]
+    while True:
+        choice = show("VNC control", vnc_summary(), options)
+        if choice == "0":
+            return
+        if choice == "1":
+            output("VNC status", run([VNC_TOOL, "status"], timeout=15)[1])
+        elif choice == "2":
+            action = choose(["start", "stop", "restart"], "Action")
+            if action:
+                code, text = run([VNC_TOOL, "service", action], timeout=60)
+                note(f"service {action}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+        elif choice == "3":
+            action = choose(["autostart-on", "autostart-off"], "Action")
+            if action:
+                code, text = run([VNC_TOOL, "service", action], timeout=30)
+                note(f"{action}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+        elif choice == "4":
+            code, text = run([VNC_TOOL, "clients"], timeout=15)
+            print(text)
+            if confirm("Disconnect all clients?"):
+                code, text = run([VNC_TOOL, "disconnect-all"], timeout=20)
+                note(f"Disconnect all: {'OK' if code == 0 else 'FAILED'}\n{text}")
+            else:
+                client_id = ask("Client id (empty to cancel)", "")
+                if client_id:
+                    code, text = run([VNC_TOOL, "disconnect", client_id], timeout=20)
+                    note(f"Disconnect {client_id}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+        elif choice == "5":
+            output("VNC doctor", run([VNC_TOOL, "doctor"], timeout=60)[1])
+        elif choice == "6":
+            output("VNC service log", run([VNC_TOOL, "log"], timeout=20)[1])
+        elif choice == "7":
+            run_interactive([VNC_TOOL, "menu"])
+
+
+# ---------------------------------------------------------------------------
+# Wi-Fi (nmcli, with iwctl fallback)
+# ---------------------------------------------------------------------------
+def wifi_backend() -> str:
+    if has("nmcli"):
+        return "nmcli"
+    if has("iwctl"):
+        return "iwctl"
+    return ""
+
+
+def wifi_summary() -> list[str]:
+    backend = wifi_backend()
+    if not backend:
+        return ["Wi-Fi: no nmcli or iwctl found"]
+    if backend == "nmcli":
+        code, text = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"], timeout=10)
+        lines = [f"Wi-Fi ({backend}):"]
+        for line in text.splitlines():
+            parts = line.split(":")
+            if len(parts) > 1 and parts[1] in ("wifi", "wireless"):
+                lines.append("  " + line.replace(":", "  "))
+        return lines if len(lines) > 1 else ["Wi-Fi: no wireless device found"]
+    code, text = run(["iwctl", "station", "wlan0", "show"], timeout=10)
+    return [f"Wi-Fi (iwctl): {text.splitlines()[0] if text else 'unknown'}"]
+
+
+def wifi_menu() -> None:
+    backend = wifi_backend()
+    if not backend:
+        note("Install networkmanager (nmcli) or iwd (iwctl) first.")
+        return
+    options = [
+        ("1", "Device status / current connection"),
+        ("2", "Scan and list networks"),
+        ("3", "Connect to a network"),
+        ("4", "Disconnect current network"),
+        ("5", "Saved networks / forget a network"),
+    ]
+    while True:
+        choice = show("Wi-Fi control", wifi_summary(), options)
+        if choice == "0":
+            return
+        if choice == "1":
+            if backend == "nmcli":
+                output("Wi-Fi devices", run(["nmcli", "device", "status"], timeout=10)[1])
+            else:
+                output("Wi-Fi station", run(["iwctl", "station", "wlan0", "show"], timeout=10)[1])
+        elif choice == "2":
+            print("\nScanning...")
+            if backend == "nmcli":
+                run(["nmcli", "device", "wifi", "rescan"], timeout=20)
+                code, text = run(
+                    ["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list"],
+                    timeout=20,
+                )
+                print("\n  IN-USE  SSID                            SIGNAL  SECURITY")
+                for line in text.splitlines():
+                    parts = line.split(":", 3)
+                    if len(parts) == 4:
+                        print(f"  {parts[0]:<7} {parts[1]:<32} {parts[2]:<6}  {parts[3]}")
+                    else:
+                        print("  " + line)
+            else:
+                code, text = run(["iwctl", "station", "wlan0", "get-networks"], timeout=20)
+                print(text)
+            pause()
+        elif choice == "3":
+            ssid = ask("SSID", "")
+            if not ssid:
+                continue
+            password = ask("Password (empty for open network)", "")
+            if backend == "nmcli":
+                cmd = ["nmcli", "device", "wifi", "connect", ssid]
+                if password:
+                    cmd += ["password", password]
+            else:
+                # iwctl takes credentials as global options, before the command.
+                cmd = ["iwctl"]
+                if password:
+                    cmd += ["--passphrase", password]
+                cmd += ["station", "wlan0", "connect", ssid]
+            code, text = run(cmd, timeout=45)
+            note(f"Connect to {ssid}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+        elif choice == "4":
+            dev = ask("Device", "wlan0")
+            if backend == "nmcli":
+                code, text = run(["nmcli", "device", "disconnect", dev], timeout=20)
+            else:
+                code, text = run(["iwctl", "station", dev, "disconnect"], timeout=20)
+            note(f"Disconnect {dev}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+        elif choice == "5":
+            if backend == "nmcli":
+                code, text = run(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"], timeout=15)
+                names = [line.split(":", 1)[0] for line in text.splitlines() if ":802-11-wireless" in line]
+                if not names:
+                    note("No saved Wi-Fi connections.")
+                    continue
+                name = choose(names, "Forget which")
+                if name and confirm(f"Forget '{name}'?"):
+                    code, text = run(["nmcli", "connection", "delete", name], timeout=20)
+                    note(f"Forget {name}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+            else:
+                output("Saved networks", run(["iwctl", "known-networks", "list"], timeout=15)[1])
+
+
+# ---------------------------------------------------------------------------
+# Bluetooth
+# ---------------------------------------------------------------------------
+def bt_state() -> dict:
+    if not BT_STATE_TOOL.exists():
+        return {}
+    code, text = run([sys.executable, BT_STATE_TOOL], timeout=15)
+    if code != 0:
+        return {}
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+
+
+def bt_pick(paired_only: bool = False) -> str:
+    """Pick a Bluetooth device by its visible name, not by a raw MAC."""
+    state = bt_state()
+    labels: dict[str, str] = {}
+    for device in state.get("devices", []):
+        address = device.get("address", "")
+        if not address or (paired_only and not device.get("paired")):
+            continue
+        name = device.get("name") or "Unknown device"
+        flags = []
+        if device.get("connected"):
+            flags.append("connected")
+        if device.get("paired"):
+            flags.append("paired")
+        label = f"{name}  [{address}]" + (f"  ({', '.join(flags)})" if flags else "")
+        labels[label] = address
+    if not labels:
+        return ask("Device MAC (no named devices found)", "")
+    print("\nDevices:")
+    for index, label in enumerate(labels, 1):
+        print(f"  {index}) {label}")
+    raw = ask("Number", "1")
+    try:
+        index = int(raw) - 1
+    except ValueError:
+        return ""
+    items = list(labels)
+    return labels.get(items[index], "") if 0 <= index < len(items) else ""
+
+
+def bt_summary() -> list[str]:
+    state = bt_state()
+    if not state:
+        return [f"Bluetooth: helper not available ({BT_STATE_TOOL})"]
+    devices = state.get("devices", [])
+    connected = [d.get("name") or d.get("address") for d in devices if d.get("connected")]
+    return [
+        f"Bluetooth available : {state.get('available', '?')}",
+        f"Powered             : {state.get('enabled', '?')}",
+        f"Discovering         : {state.get('discovering', '?')}",
+        f"Paired devices      : {len(devices)} (connected: {', '.join(connected) or 'none'})",
+    ]
+
+
+def bt_menu() -> None:
+    if not has("bluetoothctl"):
+        note("bluetoothctl is not installed.")
+        return
+    options = [
+        ("1", "Status and paired devices"),
+        ("2", "Power on / off"),
+        ("3", "Scan for devices (12s)"),
+        ("4", "Pair a device"),
+        ("5", "Connect / disconnect a device"),
+        ("6", "Trust / remove a device"),
+    ]
+    while True:
+        choice = show("Bluetooth control", bt_summary(), options)
+        if choice == "0":
+            return
+        if choice == "1":
+            output("Bluetooth state", json.dumps(bt_state(), indent=2, ensure_ascii=False))
+        elif choice == "2":
+            action = choose(["on", "off"], "Power")
+            if action:
+                code, text = run(["bluetoothctl", "power", action], timeout=15)
+                note(f"Power {action}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+        elif choice == "3":
+            print("\nScanning for 12 seconds...")
+            run(["bluetoothctl", "--timeout", "12", "scan", "on"], timeout=20)
+            state = bt_state()
+            devices = state.get("devices", [])
+            if devices:
+                for d in devices:
+                    print(f"  {d.get('address')}  {d.get('name', '?')}  paired={d.get('paired')} connected={d.get('connected')}")
+            else:
+                print("  No devices found.")
+            pause()
+        elif choice == "4":
+            mac = bt_pick()
+            if not mac:
+                continue
+            run(["bluetoothctl", "agent", "on"], timeout=10)
+            run(["bluetoothctl", "default-agent"], timeout=10)
+            code, text = run(["bluetoothctl", "--timeout", "30", "pair", mac], timeout=40)
+            note(f"Pair {mac}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+        elif choice == "5":
+            mac = bt_pick(paired_only=True)
+            action = choose(["connect", "disconnect"], "Action")
+            if mac and action:
+                code, text = run(["bluetoothctl", "--timeout", "20", action, mac], timeout=30)
+                note(f"{action} {mac}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+        elif choice == "6":
+            mac = bt_pick()
+            action = choose(["trust", "remove"], "Action")
+            if mac and action:
+                code, text = run(["bluetoothctl", action, mac], timeout=20)
+                note(f"{action} {mac}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+
+
+# ---------------------------------------------------------------------------
+# Access point (AIC hotspot)
+# ---------------------------------------------------------------------------
+def ap_load_config() -> dict:
+    """Read the theme's saved hotspot settings; never modify them here."""
+    cfg = dict(AP_DEFAULTS)
+    try:
+        data = json.loads(AP_CONFIG_FILE.read_text(encoding="utf-8"))
+        saved = data.get("hotspot", {})
+        for key in AP_DEFAULTS:
+            if key in saved:
+                cfg[key] = saved[key]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return cfg
+
+
+def ap_save_config(cfg: dict) -> tuple[bool, str]:
+    """Write only the hotspot block back, atomically, preserving other keys."""
+    try:
+        data = json.loads(AP_CONFIG_FILE.read_text(encoding="utf-8")) if AP_CONFIG_FILE.exists() else {}
+    except ValueError:
+        return False, f"cannot parse {AP_CONFIG_FILE}"
+    data["hotspot"] = {
+        "ssid": str(cfg["ssid"]),
+        "passphrase": str(cfg["passphrase"]),
+        "channel": int(cfg["channel"]),
+        "notifyClientChanges": data.get("hotspot", {}).get("notifyClientChanges", True),
+    }
+    try:
+        AP_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = AP_CONFIG_FILE.with_name(AP_CONFIG_FILE.name + ".tui.tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(tmp, AP_CONFIG_FILE)
+    except OSError as exc:
+        return False, str(exc)
+    return True, f"Saved AP settings in {AP_CONFIG_FILE}"
+
+
+def ap_start() -> None:
+    """Start the hotspot using the saved config, with no prompts."""
+    cfg = ap_load_config()
+    password = str(cfg["passphrase"])
+    if len(password) < 8:
+        note(f"Saved passphrase is too short ({len(password)} chars). Use ap-edit first.")
+        return
+    print(f"Starting AP '{cfg['ssid']}' (channel {cfg['channel']}) from saved settings...")
+    code, text = sudo([HOTSPOT_TOOL, "start", str(cfg["ssid"]), password, str(cfg["channel"])], timeout=90)
+    note(f"Start hotspot: {'OK' if code == 0 else 'FAILED'}\n{text}")
+
+
+def ap_stop() -> None:
+    if confirm("Stop the hotspot?"):
+        code, text = sudo([HOTSPOT_TOOL, "stop"], timeout=60)
+        note(f"Stop hotspot: {'OK' if code == 0 else 'FAILED'}\n{text}")
+
+
+def ap_edit() -> None:
+    """Edit only the saved AP settings; does not start or stop the hotspot."""
+    cfg = ap_load_config()
+    print(f"Current saved AP config ({AP_CONFIG_FILE}):")
+    print(f"  SSID      : {cfg['ssid']}")
+    print(f"  Channel   : {cfg['channel']} (0 = follow Wi-Fi channel)")
+    print("  Passphrase: (hidden)\n")
+    cfg["ssid"] = ask("SSID", str(cfg["ssid"]))
+    password = ask("New passphrase (empty = keep current)", "")
+    if password and len(password) < 8:
+        note("Passphrase must be at least 8 characters. Nothing was changed.")
+        return
+    if password:
+        cfg["passphrase"] = password
+    channel_raw = ask("Channel (0 = follow Wi-Fi channel)", str(cfg["channel"]))
+    try:
+        channel = int(channel_raw)
+        if not (0 <= channel <= 165):
+            raise ValueError
+        cfg["channel"] = channel
+    except ValueError:
+        note("Invalid channel. Nothing was changed.")
+        return
+    ok, message = ap_save_config(cfg)
+    note(f"{'OK' if ok else 'FAILED'}: {message}")
+
+
+def ap_status() -> str:
+    if not HOTSPOT_TOOL.exists():
+        return "AP: helper not found"
+    code, text = run([HOTSPOT_TOOL, "status"], timeout=20)
+    if code != 0:
+        code, text = sudo([HOTSPOT_TOOL, "status"], timeout=20)
+    if code != 0:
+        return f"AP: {text.splitlines()[0] if text else 'error'}"
+    try:
+        data = json.loads(text)
+        return (
+            f"AP active    : {data.get('active', '?')}\n"
+            f"SSID         : {data.get('ssid', '-')}\n"
+            f"Channel      : {data.get('channel', '-')}\n"
+            f"Clients      : {len(data.get('clients', [])) if isinstance(data.get('clients'), list) else data.get('clients', '-')}"
+        )
+    except json.JSONDecodeError:
+        return text
+
+
+def ap_menu() -> None:
+    if not HOTSPOT_TOOL.exists():
+        note(f"Hotspot helper not found at {HOTSPOT_TOOL}")
+        return
+    def summary() -> list[str]:
+        cfg = ap_load_config()
+        return [
+            ap_status(),
+            f"Saved config : ssid={cfg['ssid']} channel={cfg['channel']} passphrase={'set' if cfg['passphrase'] else 'not set'}",
+            "Start reuses the saved config; use 'Edit config' to change it.",
+        ]
+
+    options = [
+        ("1", "Status"),
+        ("2", "Start using saved config (no prompts)"),
+        ("3", "Stop hotspot"),
+        ("4", "Edit saved AP config (SSID / passphrase / channel)"),
+        ("5", "Show DHCP leases / connected clients"),
+    ]
+    while True:
+        choice = show("Access point (hotspot)", summary(), options)
+        if choice == "0":
+            return
+        if choice == "1":
+            note(ap_status())
+        elif choice == "2":
+            ap_start()
+        elif choice == "3":
+            ap_stop()
+        elif choice == "4":
+            ap_edit()
+        elif choice == "5":
+            code, text = run(["cat", "/var/lib/misc/dnsmasq-aic.leases"], timeout=15)
+            if code != 0:
+                code, text = sudo(["cat", "/var/lib/misc/dnsmasq-aic.leases"], timeout=15)
+            output("Hotspot leases", text)
+
+
+# ---------------------------------------------------------------------------
+# Fast sync (AI/task changes)
+# ---------------------------------------------------------------------------
+def fast_sync(dry: bool = False, reload: bool = False) -> None:
+    """Push changed files into the live config; ~0.3s instead of ~7s."""
+    if not FAST_SYNC_TOOL.exists():
+        note(f"Fast sync helper not found at {FAST_SYNC_TOOL}")
+        return
+    argv = [FAST_SYNC_TOOL]
+    if dry:
+        argv.append("--dry-run")
+    if reload:
+        argv.append("--reload")
+    print(f"\nRunning {argv[0].name}{' (dry run)' if dry else ''}...", flush=True)
+    code, _ = run(argv, timeout=90, capture=False)
+    note(f"\nFast sync {'OK' if code == 0 else 'FAILED'} (exit {code})", before_pause=False)
+
+
+# ---------------------------------------------------------------------------
+# Self-verification of script speed
+# ---------------------------------------------------------------------------
+def speed_check() -> None:
+    """Time the sync paths so regressions are visible without guesswork."""
+    import time
+
+    print("Measuring script execution speed (dry runs, no writes):")
+    tests = [
+        ("fast-sync", [FAST_SYNC_TOOL, "--dry-run"]),
+        ("sync.sh", [PROJECT / "sync.sh", "--dry-run", "--no-reload", "--no-audio-restart"]),
+        ("end4pc-ctl status", [Path(__file__).resolve(), "status"]),
+    ]
+    for label, argv in tests:
+        started = time.monotonic()
+        code, _ = run(argv, timeout=90)
+        print(f"  {label:<20} {time.monotonic() - started:6.2f}s  (exit {code})")
+    print("\nNormal: fast-sync ~0.1-0.5s, sync.sh dry ~1-5s, full sync ~7s,")
+    print("QML check ~22s. Much slower means something regressed (e.g. a stray")
+    print("large directory in the live config).")
+
+
+# ---------------------------------------------------------------------------
+# System quick actions
+# ---------------------------------------------------------------------------
+def sys_menu() -> None:
+    options = [
+        ("1", "Network addresses"),
+        ("2", "Reload the quickshell theme"),
+        ("3", "end4-pC git status"),
+        ("4", "Quick status of VNC / Wi-Fi / Bluetooth / AP"),
+        ("5", "Fast sync AI/task changes (~0.3s)"),
+        ("6", "Fast sync dry run (show changed files)"),
+        ("7", "Fast sync + reload the shell"),
+        ("8", "Run the installer (updates the theme)"),
+        ("9", "Self-check: measure script speed"),
+    ]
+    while True:
+        choice = show("end4-pC system", [], options)
+        if choice == "0":
+            return
+        if choice == "1":
+            output("Addresses", run(["ip", "-br", "addr"], timeout=10)[1])
+        elif choice == "2":
+            tool = RELOAD_TOOL if RELOAD_TOOL.exists() else PROJECT / "optional" / "vnc" / "bin" / "end4pc-vnc"
+            if RELOAD_TOOL.exists():
+                code, text = run([RELOAD_TOOL], timeout=30)
+                note(f"Shell reload: {'OK' if code == 0 else 'FAILED'}\n{text}")
+            else:
+                note("Reload helper not found.")
+        elif choice == "3":
+            output("Git status", run(["git", "-C", str(PROJECT), "status", "--short", "--branch"], timeout=10)[1])
+        elif choice == "4":
+            lines = [*vnc_summary(), *wifi_summary(), *bt_summary(), ap_status()]
+            note("\n".join(lines))
+        elif choice == "5":
+            fast_sync()
+            pause()
+        elif choice == "6":
+            fast_sync(dry=True)
+            pause()
+        elif choice == "7":
+            fast_sync(reload=True)
+            pause()
+        elif choice == "9":
+            speed_check()
+            pause()
+        elif choice == "8":
+            installer = PROJECT / "install.sh"
+            if not installer.exists():
+                note("install.sh not found.")
+                continue
+            if confirm("Run the full installer? It changes live config.", False):
+                run_interactive([str(installer)])
+
+
+# ---------------------------------------------------------------------------
+# entry point
+# ---------------------------------------------------------------------------
+def status_line() -> None:
+    print("end4-pC quick status")
+    print("=" * 60)
+    print("\n".join([*vnc_summary(), *wifi_summary(), *bt_summary(), ap_status()]))
+
+
+HELP_TEXT = """end4pc-ctl - end4-pC control center
+
+Usage:
+  end4pc-ctl [COMMAND]        open a menu (default: main menu)
+  end4pc-ctl help             show this list
+
+Commands:
+  help          show this list of commands
+  menu          main menu (VNC / Wi-Fi / Bluetooth / AP / system)
+  vnc           VNC service, clients, doctor, log, full configurator
+  wifi          Wi-Fi status, scan, connect, disconnect, forget
+  bt            Bluetooth power, scan, pair, connect, trust, remove
+  ap            AP menu: status, start, stop, edit config, leases
+  ap-start      start the AP using saved settings, no questions
+  ap-stop       stop the AP
+  ap-status     print AP status only
+  ap-edit       edit saved AP SSID / passphrase / channel (does not start)
+  sys           addresses, shell reload, git status, fast sync, installer
+  sync          fast-sync AI/task changes into the live config (~0.3s)
+  sync-check    show what fast sync would change (no writes)
+  sync-reload   fast sync, then reload the shell
+  speed         measure the sync scripts' execution time (self-check)
+  status        one-line status of VNC / Wi-Fi / Bluetooth / AP
+
+Fish shortcuts:
+  end4pc  vnc  wifi  bt  ap  ap-start  ap-stop  ap-status  ap-edit
+  end4pc-sync  end4pc-sync-check  end4pc-sync-reload
+  end4pc-sys  end4pc-status  end4pc-help  end4pc-speed
+
+Inside a menu: type the number and Enter; 0 goes back/exits; Enter accepts
+the value shown in [brackets]. AP settings are read from:
+  ~/.config/illogical-impulse/config.json  ->  "hotspot"
+"""
+
+
+def print_help() -> None:
+    print(HELP_TEXT)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="end4pc-ctl",
+        description=__doc__,
+        epilog="Run 'end4pc-ctl help' for the full command list.",
+    )
+    parser.add_argument(
+        "section",
+        nargs="?",
+        choices=[
+            "help", "menu", "vnc", "wifi", "bt", "ap", "ap-start", "ap-stop",
+            "ap-status", "ap-edit", "sys", "sync", "sync-check", "sync-reload",
+            "speed", "status",
+        ],
+        default="menu",
+        help="which command to run (default: main menu)",
+    )
+    args = parser.parse_args()
+
+    sections = {
+        "vnc": vnc_menu,
+        "wifi": wifi_menu,
+        "bt": bt_menu,
+        "ap": ap_menu,
+        "sys": sys_menu,
+    }
+    try:
+        if args.section == "help":
+            print_help()
+            return 0
+        if args.section == "ap-start":
+            ap_start()
+            return 0
+        if args.section == "ap-stop":
+            ap_stop()
+            return 0
+        if args.section == "ap-status":
+            print(ap_status())
+            return 0
+        if args.section == "ap-edit":
+            ap_edit()
+            return 0
+        if args.section == "sync":
+            fast_sync()
+            return 0
+        if args.section == "sync-check":
+            fast_sync(dry=True)
+            return 0
+        if args.section == "sync-reload":
+            fast_sync(reload=True)
+            return 0
+        if args.section == "speed":
+            speed_check()
+            return 0
+        if args.section == "status":
+            status_line()
+            return 0
+        if args.section in sections:
+            sections[args.section]()
+            return 0
+        while True:
+            choice = show(
+                "end4-pC control",
+                ["Manage the services that belong to the end4-pC theme."],
+                [
+                    ("1", "VNC - service, clients, configurator"),
+                    ("2", "Wi-Fi - scan, connect, forget"),
+                    ("3", "Bluetooth - power, scan, pair, connect"),
+                    ("4", "AP - hotspot start/stop"),
+                    ("5", "System - addresses, shell reload, installer"),
+                    ("6", "Quick status of everything"),
+                    ("7", "Help - list every command"),
+                ],
+            )
+            if choice == "0":
+                return 0
+            if choice in {"h", "help", "7"}:
+                print_help()
+                pause()
+            elif choice == "6":
+                status_line()
+                pause()
+            elif choice in {"1", "2", "3", "4", "5"}:
+                sections[{"1": "vnc", "2": "wifi", "3": "bt", "4": "ap", "5": "sys"}[choice]]()
+    except KeyboardInterrupt:
+        print("\nBye.")
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
