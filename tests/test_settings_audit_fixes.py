@@ -1001,6 +1001,32 @@ def test_content_section_cards_use_semantic_surface():
             name + ' still paints a translucent card')
 
 
+def test_popup_surfaces_use_semantic_tokens():
+    # A popup or dialog that keeps a raw M3 surface or an opaque layer fill
+    # ignores the configured transparency. Each assignment below must resolve
+    # through one of the semantic surface tokens; legacy colUiPopupBackground
+    # callers are covered because that token is now a translucent alias.
+    expected = {
+        'modules/ii/bar/AvatarPopup.qml': 'color: Appearance.colors.colSurfacePopup',
+        'modules/common/widgets/WindowDialog.qml': 'color: Appearance.colors.colSurfaceDialog',
+        'modules/common/widgets/StyledComboBox.qml': 'color: Appearance.colors.colSurfacePopup',
+        'modules/common/widgets/SelectionDialog.qml': 'color: Appearance.colors.colSurfaceDialog',
+        'modules/common/widgets/PresetPopup.qml': 'color: Appearance.colors.colSurfacePopup',
+        'modules/common/widgets/StreamDeviceSelector.qml': 'color: Appearance.colors.colSurfacePopup',
+        'modules/ii/sidebarRight/todo/TodoWidget.qml': 'color: Appearance.colors.colSurfaceDialog',
+        'modules/ii/bar/BluetoothPopup.qml': 'color: Appearance.colors.colSurfacePopup',
+        'modules/ii/settings/pages/DefaultAppsConfig.qml': 'color: Appearance.colors.colSurfaceDialog',
+        'modules/ii/settings/DashboardHomePage.qml': 'color: Appearance.colors.colSurfaceDialog',
+    }
+    for rel, assignment in expected.items():
+        text = (ROOT / rel).read_text()
+        assert assignment in text, rel + ' must use ' + assignment
+        for line in text.splitlines():
+            if line.strip() == assignment:
+                assert 'Base' not in line, rel + ' must not force an opaque base colour'
+                assert 'm3surfaceContainer' not in line, rel + ' must not use a raw M3 surface'
+
+
 def test_empty_states_reserve_a_minimum_height_and_message():
     wifi = (PAGES / 'WifiConfig.qml').read_text()
     assert 'Layout.minimumHeight' in wifi, 'Wi-Fi empty state needs a minimum height'
@@ -1083,6 +1109,7 @@ ALL_TESTS = [
     test_content_sections_are_not_nested,
     test_content_section_icons_are_valid_and_visible,
     test_content_section_cards_use_semantic_surface,
+    test_popup_surfaces_use_semantic_tokens,
     test_empty_states_reserve_a_minimum_height_and_message,
     test_grouped_list_rows_track_child_implicit_height,
 ]

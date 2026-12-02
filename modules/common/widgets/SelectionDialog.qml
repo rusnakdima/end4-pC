@@ -32,7 +32,7 @@ Item {
 
     Rectangle { // The dialog
         id: dialog
-        color: Appearance.m3colors.m3surfaceContainerHigh
+        color: Appearance.colors.colSurfaceDialog
         radius: Appearance.rounding.normal
         anchors.fill: parent
         anchors.margins: dialogMargin

@@ -21,7 +21,7 @@ Popup {
             id: popupBg
             anchors.fill: parent
             radius: Appearance.rounding.small
-            color: Appearance.m3colors.m3surfaceContainerHigh
+            color: Appearance.colors.colSurfacePopup
             border.width: 1
             border.color: Appearance.colors.colLayer0Border
         }
