@@ -1014,8 +1014,6 @@ def test_non_settings_popups_are_opaque():
         'modules/common/widgets/StreamDeviceSelector.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
         'modules/ii/sidebarRight/todo/TodoWidget.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
         'modules/ii/bar/BluetoothPopup.qml': 'color: Appearance.colors.colLayer1Base',
-        'modules/ii/settings/pages/DefaultAppsConfig.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
-        'modules/ii/settings/DashboardHomePage.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
     }
     for rel, assignment in expected.items():
         text = (ROOT / rel).read_text()
@@ -1028,7 +1026,6 @@ def test_non_settings_overlays_are_opaque():
         'modules/ii/overlay/OverlayTaskbar.qml': 'color: Appearance.m3colors.m3surfaceContainer',
         'modules/ii/sidebarLeft/SidebarPlayerControl.qml': 'color: Appearance.m3colors.m3surfaceContainer',
         'modules/ii/sidebarLeft/anime/BooruImage.qml': 'color: Appearance.m3colors.m3surfaceContainer',
-        'modules/ii/settings/DashboardGroupRail.qml': 'color: Appearance.m3colors.m3surfaceContainerHighest',
         'modules/ii/windowSwitcher/WindowSwitcherCard.qml': 'color: Appearance.m3colors.m3surfaceContainerHigh',
         'modules/ii/utilities/ScreenRuler.qml': 'color: Appearance.colors.colLayer2Base',
         'modules/ii/sidebarLeft/FootballPage.qml': 'color: Appearance.colors.colLayer1Base',
@@ -1042,21 +1039,25 @@ def test_non_settings_overlays_are_opaque():
 
 
 def test_no_opaque_surface_fills():
-    # A surface role must never choose a raw opaque token: it opts the UI out
-    # of the configured transparency. Glyph fills (exact m3surface) are not
-    # surfaces and stay opaque, so only the m3surfaceContainer* family is
-    # banned here.
+    # Settings surfaces must keep following the translucent semantic tokens.
+    # Non-Settings surfaces are intentionally opaque and pinned by the
+    # per-file tests above, so this guard is scoped to the Settings side only.
     pattern = re.compile(
         r'^\s*(?:(?:readonly\s+)?property\s+color\s+)?'
         r'(?:color|colBackground|colBackgroundHover|cardBgColor|bgcolor):\s*'
         r'Appearance\.(?:colors\.colLayer\d+Base|m3colors\.m3surfaceContainer\w*)\b'
     )
+    files = sorted((ROOT / 'modules/ii/settings').rglob('*.qml')) + [
+        ROOT / 'modules/common/widgets/ContentSection.qml',
+        ROOT / 'modules/common/widgets/AboutCard.qml',
+        ROOT / 'modules/common/widgets/GroupedList.qml',
+    ]
     hits = []
-    for path in sorted((ROOT / 'modules').rglob('*.qml')):
+    for path in files:
         for lineno, line in enumerate(path.read_text().splitlines(), 1):
             if pattern.search(line):
                 hits.append(str(path.relative_to(ROOT)) + ':' + str(lineno) + ': ' + line.strip())
-    assert not hits, 'opaque surface fills remain:\n' + '\n'.join(hits)
+    assert not hits, 'Settings surfaces must stay translucent:\n' + '\n'.join(hits)
 
 
 def test_empty_states_reserve_a_minimum_height_and_message():
@@ -1099,6 +1100,13 @@ class SemanticSurfaceTests(unittest.TestCase):
 
     def test_no_opaque_surface_fills(self):
         test_no_opaque_surface_fills()
+
+    def test_settings_pages_keep_semantic_surfaces(self):
+        for rel in ('modules/ii/settings/pages/DefaultAppsConfig.qml',
+                    'modules/ii/settings/DashboardHomePage.qml',
+                    'modules/ii/settings/DashboardGroupRail.qml'):
+            text = (ROOT / rel).read_text()
+            assert 'color: Appearance.colors.colSurfaceDialog' in text, rel + ' must stay translucent'
 
     def test_shared_surfaces_are_scoped_per_caller(self):
         toolbar = (ROOT / 'modules/common/widgets/Toolbar.qml').read_text()

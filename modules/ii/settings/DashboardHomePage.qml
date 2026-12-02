@@ -1365,7 +1365,7 @@ Item {
                             implicitHeight: addColumn.implicitHeight
                             height: implicitHeight
                             radius: Appearance.rounding.normal
-                            color: Appearance.m3colors.m3surfaceContainerHigh
+                            color: Appearance.colors.colSurfaceDialog
 
                             ColumnLayout {
                                 id: addColumn

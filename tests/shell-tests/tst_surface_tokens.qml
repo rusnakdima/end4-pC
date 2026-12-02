@@ -28,7 +28,10 @@ TestCase {
         fuzzyCompare(Appearance.colors.colSurfaceCard.a, 1 - Appearance.contentTransparency, 0.001);
     }
 
-    function test_legacy_popup_background_is_now_translucent() {
-        compare(String(Appearance.colors.colUiPopupBackground), String(Appearance.colors.colSurfacePopup));
+    function test_legacy_popup_background_is_opaque_again() {
+        compare(Appearance.colors.colUiPopupBackground.a, 1,
+            "legacy popup callers outside Settings must stay opaque");
+        verify(String(Appearance.colors.colUiPopupBackground) !== String(Appearance.colors.colSurfacePopup),
+            "the legacy token must not alias the translucent Settings popup surface");
     }
 }
