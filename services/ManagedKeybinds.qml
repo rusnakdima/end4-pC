@@ -147,6 +147,7 @@ Singleton {
             + "; python3 " + shq(root.generatorPath)
             + " --catalog " + shq(root.catalogPath)
             + " --overlay " + shq(root.keybindsPath)
+            + " --user-config " + shq(FileUtils.trimFileProtocol(Directories.userOverridePath))
             + " --main-out " + shq(root.mainOutPath)
             + " --custom-out " + shq(root.customOutPath)
             + " --commands-out " + shq(root.commandsOutPath);
@@ -176,8 +177,21 @@ Singleton {
         const parsed = KeybindStore.parseOverlay(overlayFile.text() ?? "");
         root.overlay = parsed;
         root.entries = (parsed.adds ?? []).map(add => KeybindStore.addToEntry(add));
+        root.adoptOverlay(parsed);
         console.log("[kbd] overlay reload gen=" + root.loadGeneration
             + " adds=" + root.entries.length);
+    }
+
+    function adoptOverlay(parsed) {
+        const fields = ["overrides", "adds", "disabled", "seriesOverrides"];
+        for (const field of fields) {
+            const incoming = parsed?.[field];
+            const current = Config.options.keybinds?.[field];
+            const empty = Array.isArray(current) ? current.length === 0
+                : Object.keys(current ?? {}).length === 0;
+            if (!empty || incoming === undefined) continue;
+            Config.setNestedValue(`keybinds.${field}`, incoming);
+        }
     }
 
     function runGenerator() {
@@ -195,6 +209,8 @@ Singleton {
     }
 
     function writeFile() {
+        for (const field of ["overrides", "adds", "disabled", "seriesOverrides"])
+            Config.setNestedValue(`keybinds.${field}`, root.overlay?.[field] ?? (field === "adds" || field === "disabled" ? [] : {}));
         root.wrote = true;
         root.lastSaveError = "";
         const text = KeybindStore.renderOverlay(root.overlay);

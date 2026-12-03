@@ -228,6 +228,14 @@ Singleton {
 
             property string panelFamily: "ii" // "ii", "waffle"
 
+            // Whole keybind overlay, migrated from the legacy JSON file.
+            property JsonObject keybinds: JsonObject {
+                property var overrides: ({})
+                property var adds: []
+                property var disabled: []
+                property var seriesOverrides: ({})
+            }
+
             property JsonObject hotspot: JsonObject {
                 property string ssid: "archpc-ap"
                 property string passphrase: "aic8800ap" // 9 chars, satisfies hostapd's 8..63

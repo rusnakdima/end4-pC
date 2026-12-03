@@ -472,6 +472,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--catalog', required=True)
     ap.add_argument('--overlay')
+    ap.add_argument('--user-config', help='user config JSON containing keybinds overlay')
     ap.add_argument('--main-out', required=True)
     ap.add_argument('--custom-out', required=True)
     ap.add_argument('--commands-out')
@@ -483,6 +484,10 @@ def main():
         print('error: catalog has no "binds" list', file=sys.stderr)
         return 2
     overlay = load_json(args.overlay)
+    if args.user_config:
+        user = load_json(args.user_config)
+        if isinstance(user, dict) and isinstance(user.get('keybinds'), dict):
+            overlay = user['keybinds']
     errors = validate_overlay(catalog, overlay)
     if errors:
         print(f'error: {len(errors)} overlay validation error(s):', file=sys.stderr)

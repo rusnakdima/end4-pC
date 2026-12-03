@@ -1,4 +1,7 @@
 {
+  "keybinds": {
+    "overrides": {}
+  },
   "hotspot": {
     "ssid": "archpc-ap",
     "passphrase": "aic8800ap",
@@ -1092,6 +1095,9 @@
     }
   },
   "panelFamily": "ii",
+  "adds": [],
+  "disabled": [],
+  "seriesOverrides": {},
   "tool": "functions",
   "ollamaNumCtx": 32768,
   "vllmEndpoint": "http://localhost:8000",
