@@ -30,7 +30,7 @@ RippleButton {
             return "main"
     }
     readonly property var control: entry?.control ?? null
-    readonly property bool hasControl: control !== null && (control.type !== "select" || control.options.length < 5)
+    readonly property bool hasControl: controlLoader.hasControl
     property var contextMenu: null
     property string appId: entry?.id ?? ""
     property string itemClickActionName: entry?.verb ?? "Open"
@@ -288,83 +288,10 @@ RippleButton {
             text: root.itemClickActionName
         }
 
-        Loader {
+        SettingInlineControl {
             id: controlLoader
-            active: root.hasControl
-            visible: active
+            control: root.control
             Layout.fillWidth: false
-            Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: root.control?.type === "slider" ? 180 : implicitWidth
-            sourceComponent: switch (root.control?.type) {
-                case "switch": return switchControl
-                case "spin": return spinControl
-                case "select": return selectControl
-                case "slider": return sliderControl
-                default: return null
-            }
-        }
-
-        Component {
-            id: switchControl
-            StyledSwitch {
-                id: toggleSwitch
-                onClicked: root.control.set(checked)
-
-                Binding {
-                    target: toggleSwitch
-                    property: "checked"
-                    value: root.control.get()
-                }
-            }
-        }
-
-        Component {
-            id: spinControl
-            StyledSpinBox {
-                id: spinBox
-                from: root.control.from
-                to: root.control.to
-                stepSize: root.control.stepSize
-                onValueChanged: {
-                    if (value !== root.control.get()) root.control.set(value)
-                }
-
-                Binding {
-                    target: spinBox
-                    property: "value"
-                    value: root.control.get()
-                }
-            }
-        }
-
-        Component {
-            id: sliderControl
-            ConfigSlider {
-                id: sliderWidget
-                showLabel: false
-                from: root.control.from
-                to: root.control.to
-                stopIndicatorValues: root.control.stopIndicatorValues
-                usePercentTooltip: root.control.usePercentTooltip
-                onMoved: root.control.set(value)
-
-                Binding {
-                    target: sliderWidget
-                    property: "value"
-                    value: root.control.get()
-                }
-            }
-        }
-
-        Component {
-            id: selectControl
-            ConfigSelectionArray {
-                id: selectionArray
-                options: root.control.options
-                textOnlyWhenActive: root.control.options.every(option => option.icon) && (root.control.options.length > 2 || root.control.options.reduce((total, option) => total + option.displayName.length, 0) > 16)
-                currentValue: root.control.get()
-                onSelected: newValue => root.control.set(newValue)
-            }
         }
 
         // Action buttons are an affordance for the active row. Keeping them

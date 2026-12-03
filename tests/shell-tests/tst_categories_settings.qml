@@ -168,6 +168,23 @@ TestCase {
         pane.destroy();
     }
 
+    function test_search_result_carries_a_live_control() {
+        const component = Qt.createComponent("modules/ii/settings/SettingsSearchPane.qml");
+        compare(component.status, Component.Ready, "SettingsSearchPane failed to load: " + component.errorString());
+        const pane = component.createObject(null);
+        pane.query = "windowSwitcher.cardWidth";
+        pane.runSearch();
+        const result = pane.results.find(r => r.path === "windowSwitcher.cardWidth");
+        verify(result !== undefined, "path search must find the advanced option");
+        verify(result.control !== null, "the result must carry a live control");
+
+        const inline = Qt.createComponent("modules/common/widgets/SettingInlineControl.qml")
+            .createObject(testCase, { control: result.control });
+        verify(inline !== null && inline.hasControl, "the shared inline control must render it");
+        inline.destroy();
+        pane.destroy();
+    }
+
     function luminance(value) {
         const match = String(value).match(/^#([0-9a-f]{6}|[0-9a-f]{8})$/i);
         if (match === null) return -1;

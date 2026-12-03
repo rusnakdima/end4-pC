@@ -151,6 +151,16 @@ Rectangle {
                     color: row.keyboardSelected ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colSubtext
                 }
             }
+
+            // Same live control the launcher shows for a settings hit. Its
+            // own mouse handling consumes clicks, so toggling a value does not
+            // also accept the row and navigate away from search.
+            SettingInlineControl {
+                id: rowControl
+                control: row.result?.control ?? null
+                Layout.maximumWidth: 180
+                Layout.fillWidth: false
+            }
         }
     }
 
