@@ -31,6 +31,45 @@ Item {
     readonly property bool mediaVisible: currentPage === mediaPage && mediaState.displayedArtFilePath !== ""
     readonly property var mediaColors: mediaVisible ? mediaState.blendedColors : Appearance.colors
 
+    // A settings deep link from search lands on the dashboard's Settings page
+    // and selects the group/section that owns the hit.
+    property var pendingSettingsTarget: null
+
+    Connections {
+        target: GlobalStates
+        function onSettingsTargetChanged() {
+            const target = GlobalStates.settingsTarget;
+            if (!target) return;
+            root.pendingSettingsTarget = target;
+            if (root.currentPage !== root.settingsPage)
+                root.goToPage(root.settingsPage);
+            root.applyPendingTarget();
+        }
+    }
+
+    function applyPendingTarget() {
+        const target = root.pendingSettingsTarget;
+        if (!target) return;
+        const item = settingsLoader.item;
+        if (!item) {
+            const once = () => {
+                settingsLoader.loaded.disconnect(once);
+                root.applyPendingTarget();
+            };
+            settingsLoader.loaded.connect(once);
+            return;
+        }
+        root.pendingSettingsTarget = null;
+        const pageId = String(target.page ?? "");
+        const names = SettingsOptionCatalog.dashboardPageIds;
+        let group = "General";
+        for (const name of Object.keys(names)) {
+            if (names[name] === pageId) { group = name; break; }
+        }
+        item.openSection(group, String(target.section ?? ""));
+        GlobalStates.settingsTarget = null;
+    }
+
     QtObject {
         id: ui
 
@@ -274,6 +313,8 @@ Item {
             GlobalStates.dashboardPage = root.currentPage;
             root.selectedIndex = 0;
             root.pageBoxes = root.buildPage(root.currentPage);
+            if (root.pendingSettingsTarget)
+                Qt.callLater(root.applyPendingTarget);
         }
     }
 

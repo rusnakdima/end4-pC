@@ -49,6 +49,19 @@ TestCase {
         compare(control.type, "spin");
     }
 
+    function test_dashboard_section_target_can_be_opened() {
+        const component = Qt.createComponent("modules/ii/settings/DashboardSettingsPage.qml");
+        compare(component.status, Component.Ready, component.errorString());
+        const pager = Qt.createQmlObject("import QtQuick 2.0; Item { property string searchQuery: \"\" }", testCase);
+        const page = component.createObject(testCase, { pager: pager });
+        verify(page !== null, "dashboard settings page must load");
+        page.openSection("Bar", "Bar layout");
+        compare(GlobalStates.dashboardGroup, "Bar");
+        compare(page.pendingSection, "Bar layout");
+        page.destroy();
+        pager.destroy();
+    }
+
     function test_dashboard_card_resolves_a_control() {
         const entry = SettingsOptionCatalog.entries.find(e => e.controlKey === "bar:Show Frame");
         verify(entry !== undefined, "dashboard card must be catalogued");
