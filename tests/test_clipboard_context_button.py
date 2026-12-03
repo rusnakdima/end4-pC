@@ -28,7 +28,7 @@ class ClipboardContextButtonTests(unittest.TestCase):
     def test_context_action_uses_default_apps(self):
         text = source("services/LauncherSearch.qml")
         self.assertIn('defaultAppCommand("terminal", "apps")', text)
-        self.assertIn('defaultAppCommand("filemanager", "apps-4")', text)
+        self.assertIn('DefaultApps.commandFor("apps-4")', text)
         self.assertIn("DefaultApps.commandFor(bindId)", text)
 
     def test_context_action_injected(self):

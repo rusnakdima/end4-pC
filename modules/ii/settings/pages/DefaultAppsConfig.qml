@@ -112,7 +112,7 @@ ContentPage {
     }
 
     function startCapture(role) {
-        if (role === null) return;
+        if (role === null || (role.bindIds ?? []).length === 0) return;
         page.captureError = "";
         page.captureIds = role.bindIds.map(id => String(id));
         page.capturingRole = role.id;
@@ -371,6 +371,8 @@ ContentPage {
 
                                 RippleButton {
                                     id: comboButton
+                                    // File/media roles have no shortcut to capture.
+                                    visible: (row.modelData.bindIds ?? []).length > 0
                                     Layout.preferredWidth: Math.max(86, comboText.implicitWidth + 22)
                                     Layout.preferredHeight: 34
                                     buttonRadius: Appearance.rounding.small

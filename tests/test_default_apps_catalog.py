@@ -16,6 +16,11 @@ EXPECTED = {
     "texteditor": ["apps-8"],
     "volumemixer": ["apps-9"],
     "taskmanager": ["apps-11"],
+    "folders": [],
+    "files": [],
+    "images": [],
+    "video": [],
+    "audio": [],
 }
 
 

@@ -15,10 +15,10 @@ TestCase {
     when: true
 
     function test_all_eight_roles_are_exposed() {
-        compare(DefaultApps.roles.length, 8);
+        compare(DefaultApps.roles.length, 13);
         const ids = DefaultApps.roles.map(role => role.id);
         compare(ids.join(","),
-            "terminal,filemanager,browser,codeeditor,office,texteditor,volumemixer,taskmanager");
+            "terminal,filemanager,browser,codeeditor,office,texteditor,volumemixer,taskmanager,folders,files,images,video,audio");
     }
 
     function test_a_role_carries_its_binds_without_an_override() {

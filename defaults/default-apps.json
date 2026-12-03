@@ -63,6 +63,51 @@
       "bindIds": ["apps-11"],
       "categories": ["Monitor", "System"],
       "hints": ["gnome-system-monitor", "plasma-systemmonitor", "btop"]
+    },
+    {
+      "id": "folders",
+      "label": "Folders",
+      "icon": "folder_open",
+      "bindIds": [],
+      "configKey": "folders",
+      "categories": ["FileManager", "System"],
+      "hints": ["thunar", "dolphin", "nautilus", "nemo", "pcmanfm"]
+    },
+    {
+      "id": "files",
+      "label": "Files",
+      "icon": "description",
+      "bindIds": [],
+      "configKey": "files",
+      "categories": ["Utility", "Viewer"],
+      "hints": ["xdg-open", "kate", "gedit"]
+    },
+    {
+      "id": "images",
+      "label": "Images",
+      "icon": "image",
+      "bindIds": [],
+      "configKey": "images",
+      "categories": ["Viewer", "Graphics"],
+      "hints": ["eog", "gwenview", "ristretto", "feh", "imv"]
+    },
+    {
+      "id": "video",
+      "label": "Video",
+      "icon": "movie",
+      "bindIds": [],
+      "configKey": "video",
+      "categories": ["Player", "AudioVideo"],
+      "hints": ["mpv", "vlc", "totem", "celluloid"]
+    },
+    {
+      "id": "audio",
+      "label": "Audio",
+      "icon": "audio_file",
+      "bindIds": [],
+      "configKey": "audio",
+      "categories": ["Player", "AudioVideo"],
+      "hints": ["mpv", "vlc", "rhythmbox", "audacious"]
     }
   ]
 }

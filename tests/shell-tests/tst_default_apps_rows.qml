@@ -224,9 +224,9 @@ TestCase {
 
     function test_builtin_roles_are_all_present_once() {
         const builtins = DefaultApps.appRows.filter(row => row.custom === false);
-        compare(builtins.length, 8);
+        compare(builtins.length, 13);
         const ids = builtins.map(row => row.id).join(",");
-        compare(ids, "terminal,filemanager,browser,codeeditor,office,texteditor,volumemixer,taskmanager");
+        compare(ids, "terminal,filemanager,browser,codeeditor,office,texteditor,volumemixer,taskmanager,folders,files,images,video,audio");
     }
 
     function test_an_overlay_add_appears_as_a_custom_app_row() {

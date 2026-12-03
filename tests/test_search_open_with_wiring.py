@@ -41,6 +41,7 @@ class SearchOpenWithTests(unittest.TestCase):
         self.assertIn("function openSearchPath", self.engine)
         self.assertIn("root.openSearchPath(item.path, item.kind)", self.engine)
         self.assertIn('root.openSearchPath(item.path, item.is_dir ? "folders" : "files")', self.engine)
+        self.assertIn('DefaultApps.commandFor("apps-4")', self.engine)
 
 
 if __name__ == "__main__":
