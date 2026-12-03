@@ -128,6 +128,7 @@ Singleton {
             root.applyValues(merged, "");
             root.blockWrites = false;
             mergedView.setText(JSON.stringify(merged));
+            legacyOutView.setText(JSON.stringify(merged));
             mergedReloadTimer.restart();
         }
     }
@@ -202,6 +203,14 @@ Singleton {
             root.userTree = {};
             root.applyLayers();
         }
+    }
+
+    // Compatibility mirror: scripts and tools that still read the legacy
+    // config.json path see the fully merged config.
+    FileView {
+        id: legacyOutView
+        path: Directories.legacyConfigPath
+        blockWrites: true
     }
 
     FileView {
