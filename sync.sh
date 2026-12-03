@@ -641,6 +641,9 @@ snapshot_user_edits() {
         while IFS= read -r -d '' f; do
             rel="${f#"$user_layer/$ns"/}"
             [[ "$rel" == .git/* ]] && { rm -f "$f"; continue; }
+            # System defaults belong to the checkout; a locally modified copy
+            # must never be restored over a newer project version.
+            [[ "$rel" == defaults/* ]] && { rm -f "$f"; continue; }
             if [[ "$ns" == "quickshell" ]]; then live="$qs_dest/$rel"; else live="$hypr_dest/$rel"; fi
             if [[ ! -f "$live" ]]; then rm -f "$f"; continue; fi
             if [[ "$ns" == "quickshell" ]]; then
@@ -715,6 +718,7 @@ restore_user_edits() {
         [[ -d "$user_layer/$ns" ]] || continue
         while IFS= read -r -d '' f; do
             rel="${f#"$user_layer/$ns"/}"
+            [[ "$rel" == defaults/* ]] && continue
             if [[ "$ns" == "quickshell" ]]; then live="$qs_dest/$rel"; else live="$hypr_dest/$rel"; fi
             mkdir -p "$(dirname "$live")"
             cp -p "$f" "$live"
@@ -1090,7 +1094,8 @@ echo "kept on the live side (by design):"
 echo "  hyprland/colors.lua, hyprlock/colors.conf  -- regenerated from the wallpaper"
 echo "  hyprland/shellOverrides/                   -- local gaps/blur tuning"
 echo "  hypridle.conf                              -- generated from config.json by the shell"
-echo "  custom/, monitors.lua, profiles/           -- live-only, never in the repo"
+echo "  custom/, monitors.lua, profiles/           -- live-only, never in the repo
+  illogical-impulse/user-overrides.json      -- user choices, never in the repo"
 echo "  ${#qs_rsync_skip[@]} scripts unchanged since install.sh patched them"
 
 if [[ ${#root_owned_note[@]} -gt 0 ]]; then

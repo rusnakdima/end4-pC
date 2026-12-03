@@ -1346,6 +1346,8 @@ verify() {
         test -f "$TARGET_HOME/.config/oh-my-posh/themes/atomic.omp.json"
     check "~/.config/illogical-impulse/config.json exists" \
         test -f "$TARGET_HOME/.config/illogical-impulse/config.json"
+    check "~/.config/illogical-impulse/user-overrides.json exists" \
+        test -f "$TARGET_HOME/.config/illogical-impulse/user-overrides.json"
     check "WirePlumber Bluetooth software-volume fragment exists" \
         test -f "$TARGET_HOME/.config/wireplumber/wireplumber.conf.d/80-end4pc-bt-software-volume.conf"
     check "~/.local/state/quickshell/.venv exists" \
