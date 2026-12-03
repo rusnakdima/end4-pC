@@ -31,6 +31,8 @@ RippleButton {
     }
     readonly property var control: entry?.control ?? null
     readonly property bool hasControl: control !== null && (control.type !== "select" || control.options.length < 5)
+    property var contextMenu: null
+    property string appId: entry?.id ?? ""
     property string itemClickActionName: entry?.verb ?? "Open"
     property string bigText: entry?.iconType === LauncherSearchResult.IconType.Text ? entry?.iconName ?? "" : ""
     property string materialSymbol: entry.iconType === LauncherSearchResult.IconType.Material ? entry?.iconName ?? "" : ""
@@ -106,6 +108,13 @@ RippleButton {
     }
     
     PointingHandInteraction {}
+
+    // Same right-click hook the dock buttons use. Only app results carry an
+    // id that DesktopEntries can look up, so other result types do nothing.
+    altAction: () => {
+        if (root.contextMenu && root.appId !== "")
+            root.contextMenu.open(root, root.appId);
+    }
 
     background {
         anchors.fill: root

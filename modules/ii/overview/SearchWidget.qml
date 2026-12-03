@@ -256,6 +256,12 @@ Item { // Wrapper
         target: searchWidgetContent
     }
 
+    DockContextMenu {
+        id: appContextMenu
+        anchorBelow: true
+        popupVertical: true
+    }
+
     ClipboardPopover {
         id: clipboardPopover
         z: 50
@@ -422,6 +428,7 @@ Item { // Wrapper
                     anchors.left: parent?.left
                     anchors.right: parent?.right
                     entry: modelData
+                    contextMenu: appContextMenu
                     onSelectedChanged: root.setPreviewItem(searchItem, selected)
                     onHoveredChanged: root.setPreviewItem(searchItem, searchItem.hovered)
                     Component.onDestruction: root.setPreviewItem(searchItem, false)
