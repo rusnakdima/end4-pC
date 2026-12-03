@@ -229,8 +229,11 @@ class LockGuardTests(unittest.TestCase):
         self.h.start()
         self.assertTrue(self.h.wait_for(
             lambda: "clear_crashed_lockscreen" in self.text(self.h.hyprctl_log)))
-        self.assertIn(f"qs -n -p {self.h.config_home}/quickshell/end4-pC",
-                      self.text(self.h.shell_log))
+        # The stale lock has to be cleared before the replacement can acquire
+        # it; a dead shell still needs to be restarted.
+        self.assertTrue(self.h.wait_for(
+            lambda: f"qs -n -p {self.h.config_home}/quickshell/end4-pC"
+                    in self.text(self.h.shell_log)))
 
     def test_failed_restart_never_falls_back_to_hyprlock(self):
         """No second lock client may be started, even when recovery fails."""
@@ -360,6 +363,36 @@ class LockGuardTests(unittest.TestCase):
         self.assertEqual(
             (self.h.rt / "end4-pC-locked").read_text().strip(), SIGNATURE)
         self.assertIn(f"--instance {SIGNATURE}", self.text(self.h.hyprctl_log))
+
+    def test_stale_lock_is_cleared_before_waiting_for_secure(self):
+        """A dead client holding the lock must be cleared before waiting.
+
+        A reload while locked leaves the old engine's lock client alive for a
+        moment. Hyprland then refuses the new client, so `lock.status` stays
+        locked-insecure and no lock surface (password field, toolbars) is
+        created. The guard used to call clear_crashed_lockscreen() only after
+        wait_for_secure() succeeded -- a deadlock: the stale lock is what
+        prevents secure in the first place. Clearing first releases the stale
+        client so the reloaded shell can acquire the lock and paint its UI.
+        """
+        # A reload that started but never acquired the lock: systemd-run leaves
+        # the session insecure until the crash screen is explicitly cleared.
+        self.h.env["MOCK_FAIL_SECURE"] = "1"
+        (self.h.bin / "hyprctl").write_text(r"""#!/bin/sh
+echo "hyprctl $*" >> "$MOCK_HYPRCTL_LOG"
+case "$*" in
+    *clear_crashed_lockscreen*) echo "locked-secure" > "$MOCK_STATUS_FILE" ;;
+esac
+exit 0
+""")
+        (self.h.bin / "hyprctl").chmod(0o755)
+        self.h.lock_marker()
+        self.h.status.write_text("locked-insecure")
+        self.h.start()
+        self.assertTrue(self.h.wait_for(
+            lambda: "clear_crashed_lockscreen" in self.text(self.h.hyprctl_log)))
+        self.assertTrue(self.h.wait_for(
+            lambda: "theme lock secure" in self.text(self.h.log)))
 
     def test_reload_while_locked_recovers_crash_screen(self):
         """A reload that loses the lock surface must be detected and repaired."""

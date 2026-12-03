@@ -4,8 +4,10 @@
 end4-pC's own WlSessionLock is the only lock client. If the shell dies, or its
 lock surface never becomes secure while the session is locked, the guard
 restarts the shell in its own scope and clears Hyprland's "lockscreen app died"
-screen once the theme lock is secure again. There is no secondary lock client:
-on unlock the themed lock stays the default for subsequent locks.
+screen so the replacement can acquire the lock and paint its toolbars. There is
+no secondary lock client: on unlock the themed lock stays the default for
+subsequent locks. A reload while locked is detected through `lock status`,
+which reports insecure unless a real lock surface exists on every screen.
 
 By default it logs to $XDG_STATE_HOME/end4pc-lock-guard.log, never to /tmp
 (where a root-owned file could block the user service from starting).
@@ -243,9 +245,11 @@ def qs_pids():
 
 def clear_crashed_lockscreen():
     # Hyprland keeps showing its "lockscreen app died" screen (no password
-    # field) until this is called, even after a new lock client takes over.
-    # Only call it once the replacement theme lock is secure, so clearing the
-    # overlay can never expose an unlocked desktop.
+    # field) until this is called, and refuses a replacement lock client while
+    # the dead one still holds the session. This only removes the crash overlay;
+    # the session stays locked, so it is safe to clear it before the new theme
+    # lock is secure -- doing it afterwards can deadlock the recovery, because
+    # the stale client is what prevents the new lock from being acquired.
     try:
         subprocess.run(
             [
@@ -342,8 +346,14 @@ def main():
                     log("lock surface not secure; restarting shell")
                     stop_shell()
                     start_shell()
+                    # A reload while locked leaves the old engine's lock client
+                    # alive briefly. Hyprland refuses a second client, so the
+                    # replacement can never report secure (and never paints the
+                    # password field/toolbars) until that stale lock is cleared.
+                    # Clearing only removes the crash overlay; the session stays
+                    # locked, so doing it before wait_for_secure is safe.
+                    clear_crashed_lockscreen()
                     if wait_for_secure(WAIT_SECONDS):
-                        clear_crashed_lockscreen()
                         log("theme lock secure; cleared crashed lock screen")
                     else:
                         log("theme lock still not secure; will retry")

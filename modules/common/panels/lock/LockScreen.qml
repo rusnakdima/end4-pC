@@ -14,9 +14,33 @@ Scope {
 
     required property Component lockSurface
     property alias context: lockContext
+
+    // A hot reload while locked tears down the engine that owns the session
+    // lock. Quickshell allows only one WlSessionLock at a time, so the new
+    // engine's `locked = true` is ignored while the old client is still alive:
+    // no WlSessionLockSurface is created and the password field/toolbars below
+    // never appear. Keep re-issuing the request until the compositor accepts it
+    // so recovery does not depend on the watchdog restarting the whole shell.
+    property bool lockRequestActive: false
+    // `lock.secure` can stay true after a reload even though the compositor
+    // refused the replacement lock client and no surface was created. Count the
+    // real surfaces so IPC (and the watchdog listening to it) can tell a locked
+    // session with no password field/toolbars from a healthy one.
+    property int lockSurfaceCount: 0
+
+    function syncLockRequest(): void {
+        root.lockRequestActive = GlobalStates.screenLocked && !Config.options.lock.useHyprlock
+    }
+
+    function lockSurfaceHealthy(): bool {
+        return root.lockSurfaceCount >= Quickshell.screens.length && lock.secure
+    }
+
     property Component sessionLockSurface: WlSessionLockSurface {
         id: sessionLockSurface
         color: "transparent"
+        Component.onCompleted: root.lockSurfaceCount++
+        Component.onDestruction: root.lockSurfaceCount--
         Loader {
             active: GlobalStates.screenLocked
             anchors.fill: parent
@@ -69,6 +93,7 @@ Scope {
         Connections {
             target: GlobalStates
             function onScreenLockedChanged() {
+                root.syncLockRequest();
                 if (GlobalStates.screenLocked) {
                     lockContext.reset();
                     lockContext.tryFingerUnlock();
@@ -115,12 +140,28 @@ Scope {
         // With hyprlock enabled this surface must never become active: a
         // Quickshell reload destroys it and Hyprland shows its dead-lock
         // screen. Hyprlock is the independent lock client in that mode.
-        locked: GlobalStates.screenLocked && !Config.options.lock.useHyprlock
+        locked: root.lockRequestActive
         surface: root.sessionLockSurface
         onSecureChanged: {
             console.log(`[Lock] session lock secure: ${lock.secure}`);
             if (lock.secure)
                 GlobalStates.startupLockPending = false;
+        }
+    }
+
+    // Re-issue the acquisition request until the compositor confirms all
+    // screens are covered. A fresh request is needed because Quickshell does
+    // not retry a lock that was refused because another client held it.
+    // `secure` is false until surfaces exist on every screen, so dropping the
+    // refused request cannot expose an unlocked desktop.
+    Timer {
+        id: lockRetryTimer
+        interval: 1000
+        repeat: true
+        running: GlobalStates.screenLocked && !Config.options.lock.useHyprlock && !root.lockSurfaceHealthy()
+        onTriggered: {
+            root.lockRequestActive = false
+            Qt.callLater(() => root.syncLockRequest())
         }
     }
 
@@ -143,7 +184,7 @@ Scope {
         // died" screen with no way back but a relogin.
         function status(): string {
             if (!GlobalStates.screenLocked) return "unlocked";
-            return lock.secure ? "locked-secure" : "locked-insecure";
+            return root.lockSurfaceHealthy() ? "locked-secure" : "locked-insecure";
         }
     }
 
@@ -175,9 +216,11 @@ Scope {
             GlobalStates.startupLockPending = false;
         }
     }
+    Component.onCompleted: root.syncLockRequest()
     Connections {
         target: Config
         function onReadyChanged() {
+            root.syncLockRequest();
             root.initIfReady();
         }
     }

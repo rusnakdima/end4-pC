@@ -69,7 +69,9 @@ grep -q '"locked-secure"' "$LS" || fail 'lock.status() has no secure state'
 grep -q '"locked-insecure"' "$LS" || fail 'lock.status() has no insecure state'
 
 # 8. The watchdog is theme-only: no hyprlock/fallback/bridge code at all.
-if grep -qEi 'hyprlock|fallback|bridge|pkill' "$GUARD"; then
+# "Fallback" in the IPC comment means a second addressing path for the same
+# shell, not a fallback lock client, so do not reject that word on its own.
+if grep -qEi 'hyprlock|bridge|pkill|fallback lock|lock fallback' "$GUARD"; then
     fail 'watchdog still contains a secondary lock client or bridge logic'
 fi
 grep -q 'clear_crashed_lockscreen()' "$GUARD" ||
@@ -83,5 +85,28 @@ grep -q 'XDG_STATE_HOME' "$GUARD" ||
 if grep -q '/tmp/end4pc-lock-guard.log' "$GUARD"; then
     fail 'watchdog still logs to a root-owned /tmp path'
 fi
+
+# 9. A reload while locked must re-acquire the lock instead of depending on a
+#    full shell restart. Quickshell refuses a second WlSessionLock while the
+#    old engine's client is still alive, so the reloaded engine needs to retry
+#    until the compositor accepts it; otherwise no lock surface (and no bottom
+#    password/toolbar UI) is ever created.
+grep -q 'property bool lockRequestActive' "$LS" ||
+    fail 'lock surface has no re-acquirable lock request'
+grep -q 'running:.*!root.lockSurfaceHealthy()' "$LS" ||
+    fail 'no retry while the lock surface is missing after a reload'
+grep -q 'lockRequestActive = false' "$LS" ||
+    fail 'retry does not re-issue the lock acquisition request'
+grep -q 'syncLockRequest' "$LS" ||
+    fail 'no re-acquisition helper after reload'
+if grep -q 'locked: GlobalStates.screenLocked' "$LS"; then
+    fail 'lock request is still a one-shot binding with no reload recovery'
+fi
+grep -q 'property int lockSurfaceCount' "$LS" ||
+    fail 'no count of real lock surfaces'
+grep -q 'lockSurfaceCount >= Quickshell.screens.length' "$LS" ||
+    fail 'IPC status does not require a surface on every screen'
+grep -q 'lockSurfaceHealthy() ? "locked-secure"' "$LS" ||
+    fail 'IPC reports secure without verifying the lock surface exists'
 
 echo 'PASS: theme-only lock contract'
