@@ -9,6 +9,18 @@ ContentPage {
     id: page
     forceWidth: true
 
+    // Output choices for the per-monitor wheel zones. "Follow default" is an
+    // explicit empty value; if only one output exists every monitor uses it
+    // regardless of this assignment.
+    readonly property var wheelDeviceOptions: {
+        const options = [{ displayName: Translation.tr("Follow default"), value: "" }];
+        for (const sink of AudioDevices.sinks) {
+            if (!AudioDevices.volumeCapable(sink)) continue;
+            options.push({ displayName: sink.description || sink.name, value: sink.name });
+        }
+        return options;
+    }
+
     ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -24,6 +36,47 @@ ContentPage {
                 Layout.fillWidth: true
                 AudioDevicesPanel {
                     Layout.fillWidth: true
+                }
+            }
+        }
+        ContentSection {
+            icon: "mouse"
+            shape: MaterialShape.Shape.Cookie4Sided
+            title: Translation.tr("Mouse wheel zones")
+            visible: Quickshell.screens.length > 0
+
+            GroupedList {
+                ColumnLayout {
+                    spacing: 4
+
+                    Repeater {
+                        model: Quickshell.screens
+                        delegate: ConfigComboBox {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            text: modelData.name
+                            description: Translation.tr("Wheel sound device")
+                            buttonIcon: "monitor"
+                            model: page.wheelDeviceOptions
+                            textRole: "displayName"
+                            currentValue: Audio.wheelDeviceAssignment(modelData.name)
+                            enabled: AudioDevices.sinks.length > 1
+                            onSelected: newValue => Audio.setWheelDevice(modelData.name, newValue)
+                        }
+                    }
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 8
+                        Layout.rightMargin: 8
+                        visible: AudioDevices.sinks.length <= 1
+                        text: Translation.tr("Only one output device: every monitor uses it.")
+                        font.pixelSize: Appearance.font.pixelSize.smaller
+                        color: Appearance.colors.colSubtext
+                        wrapMode: Text.Wrap
+                    }
                 }
             }
         }

@@ -5,9 +5,12 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.waffle.looks
+import Quickshell
 
 BarButton {
     id: root
+
+    readonly property var screen: root.QsWindow.window?.screen
 
     checked: GlobalStates.waffleSidebarLeftOpen
     onClicked: {
@@ -53,8 +56,12 @@ BarButton {
                         icon: WIcons.volumeIcon
                     }
                 }
-                onScrollDown: Audio.decrementVolume();
-                onScrollUp: Audio.incrementVolume();
+                onScrollDown: root.screen
+                    ? Audio.decrementVolumeForScreen(root.screen.name)
+                    : Audio.decrementVolume();
+                onScrollUp: root.screen
+                    ? Audio.incrementVolumeForScreen(root.screen.name)
+                    : Audio.incrementVolume();
             }
 
             IconHoverArea {

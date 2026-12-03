@@ -147,6 +147,13 @@ Singleton {
                 property list<var> software: []
             }
 
+            // Output device assigned to each monitor's mouse-wheel zone.
+            // Entries are {screen, device}; an empty device means "follow the
+            // system default". The wheel only changes that device's volume.
+            property JsonObject audio: JsonObject {
+                property list<var> wheelDeviceByScreen: []
+            }
+
             // Addresses of the windows services/WindowMode.qml floated
             // itself while the stacking mode was on. They are tiled again
             // when the mode goes back to tiling, so windows that float

@@ -6,15 +6,12 @@ panel while the external monitor stays unchanged. These tests pin the generic
 fallback and the per-monitor write path that make any screen controllable.
 """
 
-import json
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIGHTNESS = (ROOT / "services/Brightness.qml").read_text()
-CONFIG = (ROOT / "modules/common/Config.qml").read_text()
-DEFAULTS = json.loads((ROOT / "defaults/system-config.json").read_text())
 PERSISTENT = (ROOT / "modules/common/Persistent.qml").read_text()
 
 
@@ -45,15 +42,18 @@ class BrightnessFallbackTest(unittest.TestCase):
         self.assertIn("writeProc", BRIGHTNESS)
         self.assertIn("readonly property Process writeProc", BRIGHTNESS)
 
-    def test_keyboard_step_can_target_all_monitors(self):
-        self.assertIn("brightnessAllMonitors", BRIGHTNESS)
-        self.assertIn("Config.options.interactions.brightnessAllMonitors", BRIGHTNESS)
-        # The step must iterate every screen, not only the focused one.
-        self.assertRegex(BRIGHTNESS, r"for \(const monitor of root\.monitors\)")
+    def test_brightness_step_takes_an_explicit_screen(self):
+        # A wheel zone knows its own screen; the step must not fan out to all
+        # monitors or silently use the focused one for every zone.
+        self.assertRegex(BRIGHTNESS, r"function increaseBrightness\(screen")
+        self.assertRegex(BRIGHTNESS, r"function decreaseBrightness\(screen")
+        self.assertIn("getMonitorForScreen(screen ?? WM.focusedScreen)", BRIGHTNESS)
+        self.assertNotIn("brightnessAllMonitors", BRIGHTNESS)
+        self.assertNotRegex(BRIGHTNESS, r"for \(const monitor of root\.monitors\)")
 
-    def test_config_declares_the_all_monitor_option(self):
-        self.assertIn("brightnessAllMonitors", CONFIG)
-        self.assertIs(DEFAULTS["interactions"]["brightnessAllMonitors"], True)
+    def test_brightness_signal_carries_the_screen_name(self):
+        self.assertIn("signal brightnessChanged(string screenName)", BRIGHTNESS)
+        self.assertIn("brightnessChanged(screen.name)", BRIGHTNESS)
 
     def test_software_brightness_survives_a_shell_reload(self):
         self.assertIn("property JsonObject brightness", PERSISTENT)

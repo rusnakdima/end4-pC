@@ -17,7 +17,7 @@ import QtQuick
  */
 Singleton {
     id: root
-    signal brightnessChanged()
+    signal brightnessChanged(string screenName)
 
     // Shared value-scroll step, in percent. Gamma and keyboard backlight are
     // expressed in 0-100, monitor brightness in 0-1.
@@ -33,35 +33,24 @@ Singleton {
         return monitors.find(m => m.screen === screen);
     }
 
-    function increaseBrightness(): void {
+    function increaseBrightness(screen): void {
         // if gamma is not yet 100, first increase gamma
         if (Hyprsunset.gamma !== 100) {
             Hyprsunset.setGamma(Hyprsunset.gamma + root.valueScrollStepPercent);
             return;
         }
 
-        const focused = getMonitorForScreen(WM.focusedScreen);
-        if (Config.options.interactions.brightnessAllMonitors) {
-            for (const monitor of root.monitors)
-                monitor.setBrightness(monitor.brightness + root.valueScrollStepFraction);
-        } else if (focused) {
-            focused.setBrightness(focused.brightness + root.valueScrollStepFraction);
-        }
+        const monitor = getMonitorForScreen(screen ?? WM.focusedScreen);
+        if (monitor)
+            monitor.setBrightness(monitor.brightness + root.valueScrollStepFraction);
     }
 
-    function decreaseBrightness(): void {
-        const focused = getMonitorForScreen(WM.focusedScreen);
-        const targets = Config.options.interactions.brightnessAllMonitors
-            ? root.monitors
-            : (focused ? [focused] : []);
-        let changed = false;
-        for (const monitor of targets) {
-            if (monitor.brightness <= 0) continue;
+    function decreaseBrightness(screen): void {
+        const monitor = getMonitorForScreen(screen ?? WM.focusedScreen);
+        if (monitor && monitor.brightness > 0)
             monitor.setBrightness(monitor.brightness - root.valueScrollStepFraction);
-            changed = true;
-        }
-        // only fall back to global gamma when every target is already black
-        if (!changed)
+        // if brightness is 0, then decrease gamma
+        else
             Hyprsunset.setGamma(Hyprsunset.gamma - root.valueScrollStepPercent);
     }
 
@@ -168,7 +157,7 @@ Singleton {
         onBrightnessChanged: {
             if (!monitor.ready) return;
             if (monitor.isSoftware) saveTimer.restart();
-            root.brightnessChanged();
+            root.brightnessChanged(screen.name);
         }
 
         // Software dimming has no hardware to remember its level, so keep

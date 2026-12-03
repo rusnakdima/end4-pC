@@ -6,7 +6,7 @@ import qs.modules.waffle.looks
 
 OSDValue {
     id: root
-    property var focusedScreen: WM.focusedScreen
+    property var focusedScreen: GlobalStates.osdScreen
     property var brightnessMonitor: Brightness.getMonitorForScreen(focusedScreen)
     iconName: "weather-sunny"
     value: brightnessMonitor?.brightness ?? 0

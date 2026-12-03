@@ -13,7 +13,6 @@ import Quickshell.Hyprland
 Scope {
     id: root
     property string protectionMessage: ""
-    property var focusedScreen: WM.focusedScreen
 
     property string currentIndicator: "volume"
     onCurrentIndicatorChanged: GlobalStates.osdIndicatorType = currentIndicator
@@ -45,13 +44,21 @@ Scope {
         running: false
         onTriggered: {
             GlobalStates.osdVolumeOpen = false;
+            GlobalStates.osdScreenName = "";
+            GlobalStates.osdVolumeOverride = -1;
+            GlobalStates.osdVolumeMutedOverride = false;
+            GlobalStates.osdVolumeDeviceName = "";
             root.protectionMessage = "";
         }
     }
 
     Connections {
         target: Brightness
-        function onBrightnessChanged() {
+        function onBrightnessChanged(screenName) {
+            GlobalStates.osdScreenName = screenName ?? "";
+            GlobalStates.osdVolumeOverride = -1;
+            GlobalStates.osdVolumeMutedOverride = false;
+            GlobalStates.osdVolumeDeviceName = "";
             root.protectionMessage = "";
             root.currentIndicator = "brightness";
             root.triggerOsd();
@@ -73,12 +80,35 @@ Scope {
         function onVolumeChanged() {
             if (!Audio.ready)
                 return;
+            GlobalStates.osdScreenName = "";
+            GlobalStates.osdVolumeOverride = -1;
+            GlobalStates.osdVolumeMutedOverride = false;
+            GlobalStates.osdVolumeDeviceName = "";
             root.currentIndicator = "volume";
             root.triggerOsd();
         }
         function onMutedChanged() {
             if (!Audio.ready)
                 return;
+            GlobalStates.osdScreenName = "";
+            GlobalStates.osdVolumeOverride = -1;
+            GlobalStates.osdVolumeMutedOverride = false;
+            GlobalStates.osdVolumeDeviceName = "";
+            root.currentIndicator = "volume";
+            root.triggerOsd();
+        }
+    }
+
+    Connections {
+        // A mouse-wheel zone can own a non-default device. Show its value on
+        // the monitor whose zone fired, not the focused monitor's default.
+        target: Audio
+        function onWheelVolumeChanged(screenName, deviceName, value, muted) {
+            GlobalStates.osdScreenName = screenName ?? "";
+            GlobalStates.osdVolumeOverride = value;
+            GlobalStates.osdVolumeMutedOverride = muted;
+            GlobalStates.osdVolumeDeviceName = AudioDevices.sink(deviceName)?.description || deviceName;
+            root.protectionMessage = "";
             root.currentIndicator = "volume";
             root.triggerOsd();
         }
@@ -101,8 +131,8 @@ Scope {
         sourceComponent: PanelWindow {
             id: osdRoot
             // Bind at creation: a window spawned for a key press must already
-            // be on the focused screen before the change handler could fire.
-            screen: WM.focusedScreen
+            // be on the requested screen before the change handler could fire.
+            screen: GlobalStates.osdScreen
             color: "transparent"
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             // The OSD is passive and auto-dismisses on a timer; it must never

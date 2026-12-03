@@ -31,6 +31,21 @@ Singleton {
     property bool osdBrightnessOpen: false
     property bool settingsOpen: false
     property bool osdVolumeOpen: false
+    // The OSD is requested by a specific screen when a mouse-wheel zone
+    // fires; keyboard/IPC callers leave the name empty and use focus.
+    property string osdScreenName: ""
+    readonly property var osdScreen: {
+        if (root.osdScreenName !== "") {
+            const found = Quickshell.screens.find(screen => screen.name === root.osdScreenName);
+            if (found) return found;
+        }
+        return WM.focusedScreen;
+    }
+    // Wheel zones can adjust a non-default device; the volume indicator uses
+    // these overrides instead of the default sink while the OSD is open.
+    property real osdVolumeOverride: -1
+    property bool osdVolumeMutedOverride: false
+    property string osdVolumeDeviceName: ""
     property bool oskOpen: false
     property bool overlayOpen: false
     property bool overviewOpen: false

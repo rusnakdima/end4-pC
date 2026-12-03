@@ -660,8 +660,7 @@
     "deadPixelWorkaround": {
       "enable": false
     },
-    "valueScrollStep": 5,
-    "brightnessAllMonitors": true
+    "valueScrollStep": 5
   },
   "language": {
     "translator": {

@@ -12,7 +12,6 @@ import qs.modules.waffle.looks
 Scope {
     id: root
 
-    property var focusedScreen: WM.focusedScreen
     property string currentIndicator: "volume"
     property var indicators: [
         {
@@ -41,7 +40,10 @@ Scope {
     // Listen to brightness changes
     Connections {
         target: Brightness
-        function onBrightnessChanged() {
+        function onBrightnessChanged(screenName) {
+            GlobalStates.osdScreenName = screenName ?? "";
+            GlobalStates.osdVolumeOverride = -1;
+            GlobalStates.osdVolumeDeviceName = "";
             root.triggerBrightnessOsd();
         }
     }
@@ -50,12 +52,29 @@ Scope {
     Connections {
         target: Audio.sink?.audio ?? null
         function onVolumeChanged() {
-            if (Audio.ready)
-                root.triggerVolumeOSD();
+            if (!Audio.ready) return;
+            GlobalStates.osdScreenName = "";
+            GlobalStates.osdVolumeOverride = -1;
+            GlobalStates.osdVolumeDeviceName = "";
+            root.triggerVolumeOSD();
         }
         function onMutedChanged() {
-            if (Audio.ready)
-                root.triggerVolumeOSD();
+            if (!Audio.ready) return;
+            GlobalStates.osdScreenName = "";
+            GlobalStates.osdVolumeOverride = -1;
+            GlobalStates.osdVolumeDeviceName = "";
+            root.triggerVolumeOSD();
+        }
+    }
+
+    Connections {
+        target: Audio
+        function onWheelVolumeChanged(screenName, deviceName, value, muted) {
+            GlobalStates.osdScreenName = screenName ?? "";
+            GlobalStates.osdVolumeOverride = value;
+            GlobalStates.osdVolumeMutedOverride = muted;
+            GlobalStates.osdVolumeDeviceName = AudioDevices.sink(deviceName)?.description || deviceName;
+            root.triggerVolumeOSD();
         }
     }
 
@@ -87,7 +106,7 @@ Scope {
             id: panelWindow
             // Bind at creation so the freshly spawned OSD is already on the
             // focused monitor (the old change-only handler fired too late).
-            screen: WM.focusedScreen
+            screen: GlobalStates.osdScreen
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
             color: "transparent"

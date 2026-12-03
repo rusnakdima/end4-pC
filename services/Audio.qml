@@ -21,17 +21,16 @@ Singleton {
     // Shared value-scroll step for volume, in percent (0-1 for setOutputVolume).
     readonly property real valueScrollStepFraction: Config.options.interactions.valueScrollStep / 100
 
-    // outputVolume() reads the pactl mirror, which is refreshed asynchronously.
-    // Fast wheel notches would all read the same stale value and write the same
-    // absolute level, so keep the last commanded value locally until the device
-    // catches up -- the same pattern BrightnessMonitor uses for its own value.
-    property real pendingStepVolume: -1
-    readonly property real stepBaseVolume: pendingStepVolume >= 0 ? pendingStepVolume : root.outputVolume()
+    // pactl refreshes asynchronously: two fast wheel notches would both read
+    // the same stale level and write the same absolute value. Keep the last
+    // commanded value per device until that device catches up. Brightness uses
+    // the same idea for its own value.
+    property var pendingStepVolumes: ({})
 
     Timer {
         id: pendingStepClear
         interval: 2000
-        onTriggered: root.pendingStepVolume = -1
+        onTriggered: root.pendingStepVolumes = ({})
     }
 
     // Misc props
@@ -160,6 +159,9 @@ Singleton {
 
     // Signals
     signal sinkProtectionTriggered(string reason);
+    // A mouse-wheel zone changed a specific device (not necessarily the
+    // system default), with the screen whose zone produced it.
+    signal wheelVolumeChanged(string screenName, string deviceName, real value, bool muted);
 
     // Device writes must go through pactl, not PwNodeAudio.volume: for a
     // device-routed node (every Bluetooth sink) Quickshell drops the write
@@ -204,20 +206,82 @@ Singleton {
         root.setInputMuted(!(AudioDevices.source(AudioDevices.defaultSourceName)?.mute ?? Audio.source.audio.muted));
     }
 
-    function incrementVolume() {
-        if (!Audio.sink?.audio) return;
-        const next = Math.min(1, Math.round((root.stepBaseVolume + root.valueScrollStepFraction) * 100) / 100);
-        root.pendingStepVolume = next;
+    // A monitor's wheel zone is bound to one output device. The assignment
+    // is stored by connector name; if the device disappeared the default is
+    // used again. With zero/one output there is nothing to assign, so every
+    // monitor falls back to that single output.
+    function wheelDeviceAssignment(screenName): string {
+        const entries = Persistent.states?.audio?.wheelDeviceByScreen ?? [];
+        const entry = entries.find(e => e.screen === screenName);
+        return entry?.device ?? "";
+    }
+
+    function setWheelDevice(screenName, deviceName): void {
+        const entries = (Persistent.states?.audio?.wheelDeviceByScreen ?? [])
+            .filter(e => e.screen !== screenName);
+        if (deviceName) entries.push({ screen: screenName, device: deviceName });
+        Persistent.states.audio.wheelDeviceByScreen = entries;
+    }
+
+    function defaultSinkOrFirst(): string {
+        if (AudioDevices.sink(AudioDevices.defaultSinkName)) return AudioDevices.defaultSinkName;
+        return AudioDevices.sinks.length > 0 ? AudioDevices.sinks[0].name : "";
+    }
+
+    function wheelDeviceNameForScreen(screenName): string {
+        if (AudioDevices.sinks.length <= 1)
+            return root.defaultSinkOrFirst();
+        const assigned = root.wheelDeviceAssignment(screenName);
+        if (assigned && AudioDevices.sink(assigned)) return assigned;
+        return root.defaultSinkOrFirst();
+    }
+
+    function stepSinkVolume(name, delta, screenName): void {
+        const dev = AudioDevices.sink(name);
+        if (!name || !dev) return;
+        const pending = root.pendingStepVolumes[name];
+        const base = (pending === undefined) ? dev.volume / 100 : pending;
+        const next = Math.max(0, Math.min(1, Math.round((base + delta) * 100) / 100));
+        const pendingVolumes = Object.assign({}, root.pendingStepVolumes);
+        pendingVolumes[name] = next;
+        root.pendingStepVolumes = pendingVolumes;
         pendingStepClear.restart();
-        root.setOutputVolume(next);
+        // Relative pactl writes are deliberately not rewritten as absolute
+        // levels: two fast notches spawn two processes and the first can land
+        // after the second. Relative +5/-5 applies in either order.
+        AudioDevices.adjustSinkVolume(name, Math.round(delta * 100));
+        root.wheelVolumeChanged(screenName ?? "", name, next, dev.mute);
+    }
+
+    function prunePendingStepVolumes(): void {
+        const pendingVolumes = Object.assign({}, root.pendingStepVolumes);
+        let changed = false;
+        for (const name in pendingVolumes) {
+            const dev = AudioDevices.sink(name);
+            if (!dev || Math.abs(dev.volume / 100 - pendingVolumes[name]) < 0.005) {
+                delete pendingVolumes[name];
+                changed = true;
+            }
+        }
+        if (changed) root.pendingStepVolumes = pendingVolumes;
+    }
+
+    function incrementVolume() {
+        root.stepSinkVolume(AudioDevices.defaultSinkName, root.valueScrollStepFraction, "");
     }
 
     function decrementVolume() {
-        if (!Audio.sink?.audio) return;
-        const next = Math.max(0, Math.round((root.stepBaseVolume - root.valueScrollStepFraction) * 100) / 100);
-        root.pendingStepVolume = next;
-        pendingStepClear.restart();
-        root.setOutputVolume(next);
+        root.stepSinkVolume(AudioDevices.defaultSinkName, -root.valueScrollStepFraction, "");
+    }
+
+    function incrementVolumeForScreen(screenName) {
+        root.stepSinkVolume(root.wheelDeviceNameForScreen(screenName),
+            root.valueScrollStepFraction, screenName);
+    }
+
+    function decrementVolumeForScreen(screenName) {
+        root.stepSinkVolume(root.wheelDeviceNameForScreen(screenName),
+            -root.valueScrollStepFraction, screenName);
     }
 
     function setDefaultSink(node) {
@@ -396,18 +460,11 @@ Singleton {
     Connections {
         target: AudioDevices
         function onDefaultSinkNameChanged(): void {
-            root.pendingStepVolume = -1;
-            pendingStepClear.stop();
-            root.bindDefaultNodes();
+            root.bindDefaultNodes()
         }
         function onDefaultSourceNameChanged(): void { root.bindDefaultNodes() }
         function onSinksChanged(): void {
-            const dev = AudioDevices.sink(root.deviceName(true));
-            if (root.pendingStepVolume < 0 || !dev) return;
-            if (Math.abs(dev.volume / 100 - root.pendingStepVolume) < 0.005) {
-                root.pendingStepVolume = -1;
-                pendingStepClear.stop();
-            }
+            root.prunePendingStepVolumes()
         }
     }
     Timer {

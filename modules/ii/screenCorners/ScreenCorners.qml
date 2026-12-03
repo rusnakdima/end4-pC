@@ -105,17 +105,17 @@ Scope {
                         if (!Config.options.sidebar.cornerOpen.valueScroll)
                             return;
                         if (cornerWidget.isLeft)
-                            Brightness.decreaseBrightness()
+                            Brightness.decreaseBrightness(cornerPanelWindow.screen)
                         else
-                            Audio.decrementVolume();
+                            Audio.decrementVolumeForScreen(cornerPanelWindow.screen.name);
                     }
                     onScrollUp: {
                         if (!Config.options.sidebar.cornerOpen.valueScroll)
                             return;
                         if (cornerWidget.isLeft)
-                            Brightness.increaseBrightness()
+                            Brightness.increaseBrightness(cornerPanelWindow.screen)
                         else
-                            Audio.incrementVolume();
+                            Audio.incrementVolumeForScreen(cornerPanelWindow.screen.name);
                     }
                     onMovedAway: {
                         if (!Config.options.sidebar.cornerOpen.valueScroll)

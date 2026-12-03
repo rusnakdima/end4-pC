@@ -262,12 +262,34 @@ Singleton {
 
     // --------------------------------------------------------------- write
 
+    // pactl writes are serialized. Two fast wheel notches used to spawn two
+    // processes whose relative/absolute writes could land out of order; a
+    // queue makes the final state deterministic without dropping a notch.
+    property var pendingCommands: []
+
     function run(args) {
-        Quickshell.execDetached(["pactl"].concat(args));
+        root.pendingCommands.push(["pactl"].concat(args));
+        root.runNextCommand();
+    }
+
+    function runNextCommand() {
+        if (writeProc.running || root.pendingCommands.length === 0) return;
+        writeProc.exec(root.pendingCommands.shift());
+    }
+
+    Process {
+        id: writeProc
+        onExited: root.runNextCommand()
     }
 
     function setSinkVolume(name, pct) {
         root.run(["set-sink-volume", name, Math.max(0, Math.round(pct)) + "%"]);
+        root.requestRefresh("sinks");
+    }
+    function adjustSinkVolume(name, deltaPct) {
+        const delta = Math.round(deltaPct);
+        if (delta === 0) return;
+        root.run(["set-sink-volume", name, (delta > 0 ? "+" : "") + delta + "%"]);
         root.requestRefresh("sinks");
     }
     function setSinkMute(name, mute) {
