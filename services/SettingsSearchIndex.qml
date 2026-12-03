@@ -81,7 +81,8 @@ Singleton {
                 let score = labelScore + (entry.kind === "section" ? 10 : 0);
                 const queryText = tokens.join(" ");
                 if (path) {
-                    if (path.toLowerCase() === queryText) score += 30;
+                    if (path.toLowerCase() === queryText)
+                        score = Math.max(score, 200);
                     else if (path.toLowerCase().endsWith(queryText)) score += 15;
                 }
                 results.push({

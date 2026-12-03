@@ -51,6 +51,18 @@ TestCase {
         ManagedKeybinds.entries = testCase.savedManaged;
     }
 
+    function test_exact_config_path_ranks_first() {
+        const results = SettingsSearchIndex.search("search.openWith.video", 10, false);
+        verify(results.length > 0, "no result for exact config path");
+        compare(results[0].path, "search.openWith.video");
+    }
+
+    function test_partial_config_path_finds_option() {
+        const results = SettingsSearchIndex.search("openWith.video", 10, false);
+        verify(results.some(entry => entry.path === "search.openWith.video"),
+            "partial path did not find the option");
+    }
+
     function test_catalog_entries_are_indexed_with_paths() {
         const bar = SettingsSearchIndex.entriesByPage["bar"] ?? [];
         verify(bar.length > 0, "Bar options must come from the catalog");

@@ -125,6 +125,7 @@ def control_key(page_id, section, subsection, label, keys):
 
 def classic_entries(overrides):
     entries = []
+    path_overrides = overrides.get("pathOverrides", {})
     pid_by_file = page_map()
     keys = quick_keys()
     for path in sorted(PAGES_DIR.glob("*.qml")):
@@ -146,7 +147,7 @@ def classic_entries(overrides):
                 if parent.get("type") == "ContentSubsection" and parent.get("label"):
                     subsection = parent["label"]
             entry = {
-                "path": rec["path"] or "",
+                "path": rec["path"] or path_overrides.get(rec["label"], ""),
                 "label": rec["label"],
                 "pageId": page_id,
                 "section": section,
