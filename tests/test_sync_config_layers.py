@@ -70,7 +70,12 @@ class SyncConfigLayerTests(unittest.TestCase):
 
             env = dict(os.environ)
             env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
-                       XDG_RUNTIME_DIR=str(base / "runtime"), SUDO_USER="")
+                       XDG_RUNTIME_DIR=str(base / "runtime"), SUDO_USER="",
+                       # sync.sh runs as root in some test environments. Without
+                       # this override it ignores the temp HOME and picks the
+                       # first /home user, destroying the live config.
+                       SYNC_TARGET_HOME=str(home),
+                       SYNC_TARGET_USER=str(os.getuid()))
             proc = subprocess.run(
                 ["bash", str(checkout / "sync.sh"), "--no-reload",
                  "--no-audio-restart", "--force", "--no-session-restore"],

@@ -115,6 +115,13 @@ fi
 # sudo still updates the invoking user's config instead of /root.
 resolve_target_home() {
     local user home
+    # Explicit escape hatch for hosted tests and containers: when the caller
+    # supplies a target home, never fall back to the first /home user.
+    if [[ -n "${SYNC_TARGET_HOME:-}" ]]; then
+        TARGET_USER="${SYNC_TARGET_USER:-$(id -un)}"
+        TARGET_HOME="$SYNC_TARGET_HOME"
+        return
+    fi
     if [[ $(id -u) -eq 0 ]]; then
         if [[ -n "${SUDO_USER:-}" ]]; then
             user="$SUDO_USER"
