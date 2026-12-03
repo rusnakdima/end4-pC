@@ -10,6 +10,8 @@ Date: 2026-12-03
 
 Two requests: (A) make one shared search service/logic for both the global search panel and the Settings sidebar, and show found options in the sidebar as a **tree list** (category → page → section → option) rather than the flat option-card style used in global search; (B) review and correct the system-JSON / user-JSON config layering so resync never touches user values, user values win, and "restore user config to system" actually works.
 
+> **Superseded 2026-12-03:** `searchTree` is now page → section → option and searches only visible words, not config paths. See `2026-12-03-settings-search-vocabulary-design.md`.
+
 ## Current state (verified)
 
 - The live Settings shell is `UnifiedSettingsContent.qml`, which loads `SettingsSidebarPane.qml`. Its search (`matchesQuery`, `visiblePageIds`) only filters page names/ids/groups/summaries — no option content.

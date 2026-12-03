@@ -136,11 +136,13 @@ TestCase {
         pane.destroy();
     }
 
-    function test_profile_avatar_path_search_finds_the_expanded_option() {
+    function test_config_path_does_not_find_the_profile_option() {
         const results = SettingsSearchIndex.search("profile.displayName", 15, true);
-        const hit = results.find(r => r.path === "profile.displayName");
-        verify(hit !== undefined, "config path must find the Profile option");
-        compare(hit.label, "Display name");
+        verify(!results.some(r => r.path === "profile.displayName"),
+            "config paths are metadata, not search text");
+        const visible = SettingsSearchIndex.search("Display name", 15, true);
+        verify(visible.some(r => r.path === "profile.displayName"),
+            "visible label words must still find the Profile option");
     }
 
     function test_dashboard_section_target_can_be_opened() {

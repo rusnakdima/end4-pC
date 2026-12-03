@@ -86,7 +86,7 @@ Singleton {
                     rawLabel: rawLabel, rawSection: entry.section ?? "",
                     subsection: subsection,
                     rawSubsection: entry.subsection ?? "",
-                    path: path, control: SettingsOptionCatalog.controlFor(entry),
+                    path: path, entry: entry,
                     score: score
                 });
             }
@@ -115,7 +115,15 @@ Singleton {
         }
 
         results.sort((a, b) => b.score - a.score);
-        return results.slice(0, limit);
+        // Controls create live widgets; build them only for the hits that
+        // survive the limit instead of for every matching catalog entry.
+        const limited = results.slice(0, limit);
+        for (const result of limited) {
+            const entry = result.entry;
+            delete result.entry;
+            result.control = entry ? SettingsOptionCatalog.controlFor(entry) : null;
+        }
+        return limited;
     }
 
     /**

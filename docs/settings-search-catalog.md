@@ -14,12 +14,21 @@ now search one authoritative inventory instead of parsing page QML at runtime.
   select/slider shown beside a hit in both search UIs.
 
 An entry has `path`, `label`, `pageId`, `section`, `subsection`, `icon`, `type`,
-`controlKey`, `keywords`, and optionally `from`, `to`, `options`. Labels are raw
-English `Translation.tr()` literals; they are translated at display time, so no
-new translation keys are introduced.
+`controlKey`, `keywords`, `searchTerms`, and optionally `from`, `to`,
+`options`. Labels are raw English `Translation.tr()` literals; they are
+translated at display time, so no new translation keys are introduced.
 
 Service-backed controls (system appearance, hardware state, actions) may have
 an empty `path`; they are still searchable by label and still deep-link.
+
+## Search semantics
+
+Search matches visible words only: the generated `searchTerms` vocabulary
+(label + section + subsection + keywords), translated labels/sections, page
+name and page-level keywords. `path` and option values are metadata for deep
+links and inline controls; they are never searched. The Settings sidebar
+renders hits as three levels: page → section → option/keybind. A child page is
+labelled `Parent › Child`; a subsection is folded into its section label.
 
 ## Adding an option
 

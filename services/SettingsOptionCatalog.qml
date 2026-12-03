@@ -13,6 +13,9 @@ import qs.modules.ii.settings
 Singleton {
     id: root
 
+    // Test-only diagnostic: counts how many live controls search() builds.
+    property int controlBuildCount: 0
+
     readonly property var entries: SettingsOptionCatalogData.entries
     readonly property var dashboardPageIds: SettingsOptionCatalogData.dashboardPageIds
 
@@ -31,6 +34,7 @@ Singleton {
     // plain Config.options accessor for catalog entries that carry metadata.
     function controlFor(entry) {
         if (!entry) return null;
+        root.controlBuildCount++;
         const quick = SettingsQuickControls.find(
             entry.pageId, entry.section, entry.subsection, entry.label);
         if (quick) return quick;
