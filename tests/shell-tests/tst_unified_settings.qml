@@ -14,7 +14,16 @@ TestCase {
     property var savedStyle: ""
     property var savedTarget: null
     property var savedPageInstance: null
+    property var capturedTarget: null
     property var content: null
+
+    Connections {
+        target: GlobalStates
+        function onSettingsTargetChanged() {
+            if (GlobalStates.settingsTarget)
+                testCase.capturedTarget = GlobalStates.settingsTarget;
+        }
+    }
 
     function makeContent(width) {
         const component = Qt.createComponent("modules/ii/settings/UnifiedSettingsContent.qml");
@@ -669,6 +678,129 @@ TestCase {
             verify(shellDock.groups.indexOf(group) !== -1,
                 group + " must be grouped under Shell & Dock");
         }
+    }
+
+    function collectTreeRows(item, out) {
+        for (const child of (item.children ?? [])) {
+            const name = child.objectName ?? "";
+            if (name.indexOf("settingsNavResult-") === 0) out.push(child);
+            testCase.collectTreeRows(child, out);
+        }
+    }
+
+    function findTreeNode(nodes, predicate) {
+        for (const node of nodes) {
+            if (predicate(node)) return node;
+            const found = testCase.findTreeNode(node.children ?? [], predicate);
+            if (found !== null) return found;
+        }
+        return null;
+    }
+
+    function test_search_tree_rows_render_and_deep_link_the_option() {
+        const sidebar = testCase.content.sidebarItem;
+        const field = testCase.content.searchFieldItem;
+        field.text = "codec";
+        tryVerify(() => sidebar.searchTree.length > 0, 2000);
+
+        const rows = [];
+        testCase.collectTreeRows(sidebar, rows);
+        verify(rows.length > 0, "the sidebar must render the search tree");
+        verify(rows.some(row => row.objectName.indexOf("settingsNavResult-option:cast:Codec") !== -1),
+            "the Codec option must appear as a tree leaf: " + rows.map(row => row.objectName));
+
+        const codec = testCase.findTreeNode(sidebar.searchTree,
+            node => node.result && node.result.rawLabel === "Codec");
+        verify(codec !== null, "the tree must keep the original hit at the leaf");
+        testCase.capturedTarget = null;
+        sidebar.acceptResult(codec.result);
+        tryVerify(() => testCase.capturedTarget !== null
+            && testCase.capturedTarget.page === "cast", 2000);
+        compare(testCase.capturedTarget.label, "Codec", "the raw catalog label must be deep-linked");
+        compare(testCase.capturedTarget.section, "Stream", "the raw section must be deep-linked");
+
+        field.text = "";
+    }
+
+    function test_search_tree_expands_collapses_and_keyboard_scroll() {
+        const sidebar = testCase.content.sidebarItem;
+        const field = testCase.content.searchFieldItem;
+        field.text = "codec";
+        tryVerify(() => sidebar.searchTree.length > 0, 2000);
+
+        const before = sidebar.visibleTreeRowIds();
+        verify(before.length > 0, "there must be visible tree rows");
+        verify(sidebar.isTreeNodeExpanded("topic:connectivity"), "topics start expanded");
+        sidebar.toggleTreeNode("topic:connectivity");
+        const collapsed = sidebar.visibleTreeRowIds();
+        compare(collapsed.length, 1, "collapsing a topic must leave only its own re-expand row");
+        compare(collapsed[0], "topic:connectivity");
+        sidebar.toggleTreeNode("topic:connectivity");
+        compare(sidebar.visibleTreeRowIds().length, before.length, "expanding restores the subtree");
+
+        const index = sidebar.activeTreeResultIndex;
+        sidebar.moveTreeSelection(1);
+        verify(sidebar.activeTreeResultIndex !== index, "Down must move the tree selection");
+        const nodeId = sidebar.visibleTreeRowIds()[sidebar.activeTreeResultIndex];
+        verify(sidebar.navRowGeometry(nodeId) !== null, "the selected tree row must be measurable");
+        field.text = "";
+    }
+
+    function test_search_tree_preserves_page_search_and_hides_when_cleared() {
+        const sidebar = testCase.content.sidebarItem;
+        const field = testCase.content.searchFieldItem;
+        field.text = "wifi";
+        verify(sidebar.visiblePageIds().indexOf("wifi") !== -1,
+            "the page-only API must keep working while the tree is active");
+        const rows = [];
+        testCase.collectTreeRows(sidebar, rows);
+        verify(rows.length > 0, "a page query must also show tree rows");
+
+        field.text = "";
+        const cleared = [];
+        testCase.collectTreeRows(sidebar, cleared);
+        compare(cleared.length, 0, "clearing the query must restore the ordinary nav list");
+        verify(sidebar.pageVisible("wifi"), "ordinary nav rows must come back");
+    }
+
+    function test_search_tree_rows_fit_the_narrow_sidebar() {
+        testCase.content.width = 520;
+        wait(50);
+        testCase.content.toggleSidebar();
+        const sidebar = testCase.content.sidebarItem;
+        const field = testCase.content.searchFieldItem;
+        field.text = "codec";
+        tryVerify(() => sidebar.searchTree.length > 0, 2000);
+        const rows = [];
+        testCase.collectTreeRows(sidebar, rows);
+        verify(rows.length > 0, "the tree must be visible in narrow mode");
+        for (const row of rows)
+            verify(row.x + row.width <= sidebar.width + 1,
+                "tree rows must not overflow the narrow sidebar: " + row.objectName);
+        field.text = "";
+    }
+
+    function test_search_tree_visual_rows_are_indented_and_have_no_cards() {
+        const sidebar = testCase.content.sidebarItem;
+        const field = testCase.content.searchFieldItem;
+        field.text = "codec";
+        tryVerify(() => sidebar.searchTree.length > 0, 2000);
+        const rows = [];
+        testCase.collectTreeRows(sidebar, rows);
+
+        const rowFor = id => rows.find(row => row.objectName === "settingsNavResult-" + id);
+        const topic = rowFor("topic:connectivity");
+        const child = rowFor("child:cast");
+        const option = rowFor("option:cast:Codec");
+        verify(topic && child && option, "the topic, child page and option rows must all render");
+        const marginOf = row => row.contentItem ? row.contentItem.anchors.leftMargin : -1;
+        verify(marginOf(topic) < marginOf(child) && marginOf(child) < marginOf(option),
+            "deeper tree rows must be indented further: " + [marginOf(topic), marginOf(child), marginOf(option)]);
+        for (const row of rows) {
+            const controls = collectItems(row, item => item.hasControl !== undefined);
+            compare(controls.length, 0, "the sidebar tree must not use the launcher's inline option cards");
+        }
+        field.text = "";
     }
 
     function test_profile_layout_keeps_identity_and_presets() {

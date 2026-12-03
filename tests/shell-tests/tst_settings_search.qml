@@ -170,4 +170,52 @@ TestCase {
         verify(shell.some(result => result.kind === "keybind"
             && result.label === "Zqoverview (SUPER + Z, SUPER + A)"));
     }
+
+    function collectTreeHits(nodes, out) {
+        for (const node of nodes) {
+            if (node.result && node.result.score !== undefined) out.push(node.result);
+            testCase.collectTreeHits(node.children ?? [], out);
+        }
+    }
+
+    function test_search_tree_groups_hits_into_topic_page_section_leaf() {
+        const tree = SettingsSearchIndex.searchTree("codec", 10, false);
+        verify(tree.length > 0, "no tree for codec");
+        const topic = tree.find(node => node.nodeId === "topic:connectivity");
+        verify(topic !== undefined, "the connectivity topic must be present");
+        const network = topic.children.find(node => node.nodeId === "page:network");
+        verify(network !== undefined, "cast is a child page of network");
+        const cast = network.children.find(node => node.nodeId === "child:cast");
+        verify(cast !== undefined, "the cast child page must be present");
+        const stream = cast.children.find(node => node.kind === "section" && node.section === "Stream");
+        verify(stream !== undefined, "the Stream section must be present");
+        const codec = stream.children.find(node => node.label === "Codec");
+        verify(codec !== undefined, "the Codec option must be a leaf");
+        compare(codec.result.rawLabel, "Codec");
+        compare(codec.result.kind, "option");
+        compare(codec.result.pageId, "cast", "the leaf keeps the original hit's navigation data");
+    }
+
+    function test_search_tree_leaves_match_the_flat_index() {
+        const flat = SettingsSearchIndex.search("zqalpha", 10, true);
+        const tree = SettingsSearchIndex.searchTree("zqalpha", 10, true);
+        const leaves = [];
+        testCase.collectTreeHits(tree, leaves);
+        compare(leaves.length, flat.length, "the tree must not lose or duplicate hits");
+        for (const hit of flat)
+            verify(leaves.indexOf(hit) !== -1, "the tree leaf must be the original hit object");
+    }
+
+    function test_search_tree_finds_pages_by_summary_and_keywords() {
+        const tree = SettingsSearchIndex.searchTree("clock", 20, false);
+        const hits = [];
+        testCase.collectTreeHits(tree, hits);
+        verify(hits.some(hit => hit.kind === "page" && hit.pageId === "date-time"),
+            "sidebar page discoverability by metadata must survive the unified index");
+    }
+
+    function test_search_tree_is_empty_for_an_empty_query() {
+        compare(SettingsSearchIndex.searchTree("", 10, false).length, 0);
+        compare(SettingsSearchIndex.searchTree("   ", 10, false).length, 0);
+    }
 }

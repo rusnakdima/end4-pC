@@ -25,6 +25,10 @@ class SettingsSearchPathTests(unittest.TestCase):
         self.assertIn("OVERRIDES_FILE", self.generator)
         self.assertIn("pathOverrides", self.generator)
 
+    def test_tree_uses_the_flat_search_as_its_only_hit_source(self):
+        self.assertIn("function searchTree(", self.index)
+        self.assertIn("root.search(query, limit, includeKeybinds)", self.index)
+
 
 if __name__ == "__main__":
     unittest.main()

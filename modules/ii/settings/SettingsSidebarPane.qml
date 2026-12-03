@@ -23,8 +23,23 @@ Rectangle {
         ? (root.visiblePageIds()[root.activeResultIndex] ?? "")
         : ""
 
+    // Shared-search tree: the same hits the launcher uses, grouped for a
+    // sidebar outline. Page-only APIs above stay untouched for compatibility.
+    property var expandedTreeNodes: []
+    property var flatTreeRows: []
+    property int activeTreeResultIndex: 0
+    readonly property var searchTree: root.searchQuery
+        ? SettingsSearchIndex.searchTree(root.searchQuery, 40, true)
+        : []
+
     readonly property int paneWidth: root.compact ? 232 : 264
     readonly property string searchQuery: searchInput.text.trim().toLowerCase()
+
+    onSearchTreeChanged: {
+        root.activeTreeResultIndex = 0;
+        root.expandedTreeNodes = root.allTreeNodeIds();
+        root.refreshTreeRows();
+    }
 
     readonly property var navSections: [
         { id: "account", title: QT_TR_NOOP("Account"), groups: ["profile", "config-backups"] },
@@ -84,6 +99,103 @@ Rectangle {
     function toggleSection(sectionId) {
         if (root.isSectionExpanded(sectionId)) root.collapseSection(sectionId);
         else root.expandSection(sectionId);
+    }
+
+    // --- Shared search tree -------------------------------------------------
+    // SettingsSearchIndex.searchTree() supplies the nodes; this pane only
+    // handles expansion, flattening and activation.
+
+    function allTreeNodeIds(nodes, out) {
+        const ids = out ?? [];
+        for (const node of (nodes ?? root.searchTree)) {
+            if (node.children && node.children.length > 0) {
+                ids.push(node.nodeId);
+                root.allTreeNodeIds(node.children, ids);
+            }
+        }
+        return ids;
+    }
+
+    function isTreeNodeExpanded(nodeId) {
+        return root.expandedTreeNodes.indexOf(nodeId) !== -1;
+    }
+
+    function toggleTreeNode(nodeId) {
+        if (root.isTreeNodeExpanded(nodeId))
+            root.expandedTreeNodes = root.expandedTreeNodes.filter(id => id !== nodeId);
+        else
+            root.expandedTreeNodes = root.expandedTreeNodes.concat([nodeId]);
+        root.activeTreeResultIndex = 0;
+        root.refreshTreeRows();
+    }
+
+    function flattenTree(nodes, out) {
+        const rows = out ?? [];
+        for (const node of nodes) {
+            rows.push(node);
+            if (node.children && node.children.length > 0 && root.isTreeNodeExpanded(node.nodeId))
+                root.flattenTree(node.children, rows);
+        }
+        return rows;
+    }
+
+    function refreshTreeRows() {
+        root.flatTreeRows = root.searchQuery ? root.flattenTree(root.searchTree, []) : [];
+    }
+
+    function visibleTreeRowIds() {
+        return root.flatTreeRows.map(node => node.nodeId);
+    }
+
+    function treeResultOf(node) {
+        if (!node) return null;
+        if (node.result) return node.result;
+        if (node.kind === "page") return { kind: "page", pageId: node.pageId, label: node.label };
+        return null;
+    }
+
+    function acceptResult(result) {
+        if (!result) return false;
+        if (result.kind === "page") {
+            root.pageSelected(result.pageId);
+            return true;
+        }
+        if (result.kind === "keybind")
+            GlobalStates.keybindFilter = "";
+        GlobalStates.openSettingsAt(result.pageId,
+            result.rawLabel ?? result.label,
+            result.rawSection ?? result.section,
+            result.rawSubsection ?? result.subsection);
+        return true;
+    }
+
+    function acceptTreeNode(node) {
+        if (!node) return false;
+        if (node.children && node.children.length > 0 && !node.result) {
+            root.toggleTreeNode(node.nodeId);
+            return true;
+        }
+        return root.acceptResult(root.treeResultOf(node));
+    }
+
+    function acceptCurrentTreeResult() {
+        const rows = root.flatTreeRows;
+        if (rows.length === 0) return false;
+        const index = Math.max(0, Math.min(root.activeTreeResultIndex, rows.length - 1));
+        return root.acceptTreeNode(rows[index]);
+    }
+
+    function acceptFirstTreeResult() {
+        if (root.flatTreeRows.length === 0) return false;
+        root.activeTreeResultIndex = 0;
+        return root.acceptTreeNode(root.flatTreeRows[0]);
+    }
+
+    function moveTreeSelection(delta) {
+        const rows = root.flatTreeRows;
+        if (rows.length === 0) return;
+        root.activeTreeResultIndex = (root.activeTreeResultIndex + delta + rows.length) % rows.length;
+        root.ensureTreeResultVisible(rows[root.activeTreeResultIndex].nodeId);
     }
 
     // All top-level page rows of a section, in sidebar order. Rendering these
@@ -220,7 +332,8 @@ Rectangle {
     // height plus the 6px column spacing. This includes 42px parent rows,
     // 38px children and the section headers, which a flat rowStride misses.
     function navRowGeometry(pageId) {
-        const names = ["settingsNavRow-" + pageId, "settingsNavChild-" + pageId];
+        const names = ["settingsNavRow-" + pageId, "settingsNavChild-" + pageId,
+            "settingsNavResult-" + pageId];
         let y = 12;
         let found = null;
         const walk = item => {
@@ -245,6 +358,19 @@ Rectangle {
     // arrow-key highlighting can never be clipped by a guessed stride.
     function ensureResultVisible(pageId) {
         const row = root.navRowGeometry(pageId);
+        if (!row) return;
+        const top = row.y;
+        const bottom = top + row.height;
+        const maxY = Math.max(0, paneFlickable.contentHeight - paneFlickable.height);
+        if (top < paneFlickable.contentY) {
+            paneFlickable.contentY = Math.max(0, top - 6);
+        } else if (bottom > paneFlickable.contentY + paneFlickable.height) {
+            paneFlickable.contentY = Math.min(maxY, bottom - paneFlickable.height + 6);
+        }
+    }
+
+    function ensureTreeResultVisible(nodeId) {
+        const row = root.navRowGeometry(nodeId);
         if (!row) return;
         const top = row.y;
         const bottom = top + row.height;
@@ -312,14 +438,25 @@ Rectangle {
                 Layout.maximumHeight: 36
                 implicitHeight: 36
                 placeholderText: Translation.tr("Search settings…")
-                onTextChanged: root.activeResultIndex = 0
-                onAccepted: root.acceptCurrentResult()
+                onTextChanged: {
+                    root.activeResultIndex = 0;
+                    root.activeTreeResultIndex = 0;
+                }
+                onAccepted: {
+                    if (root.searchQuery && root.flatTreeRows.length > 0)
+                        root.acceptCurrentTreeResult();
+                    else
+                        root.acceptCurrentResult();
+                }
                 Keys.onPressed: (event) => {
+                    const useTree = root.searchQuery && root.flatTreeRows.length > 0;
                     if (event.key === Qt.Key_Down) {
-                        root.moveSelection(1);
+                        if (useTree) root.moveTreeSelection(1);
+                        else root.moveSelection(1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Up) {
-                        root.moveSelection(-1);
+                        if (useTree) root.moveTreeSelection(-1);
+                        else root.moveSelection(-1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Escape && text !== "") {
                         text = "";
@@ -342,6 +479,60 @@ Rectangle {
                 id: paneColumn
                 width: paneFlickable.width
                 spacing: 6
+
+                // Shared search results, shown as an outline instead of the
+                // flat option cards the launcher uses. No inline controls:
+                // the row only navigates to the option it names.
+                Repeater {
+                    model: root.flatTreeRows
+                    visible: root.searchQuery !== ""
+
+                    delegate: RippleButton {
+                        id: treeRow
+                        objectName: "settingsNavResult-" + modelData.nodeId
+                        width: paneColumn.width
+                        height: 38
+                        buttonRadius: Appearance.rounding.small
+                        readonly property bool keyboardSelected: root.searchQuery
+                            && root.flatTreeRows[root.activeTreeResultIndex]?.nodeId === modelData.nodeId
+
+                        colBackground: keyboardSelected
+                            ? Appearance.colors.colSecondaryContainer
+                            : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                        colBackgroundHover: keyboardSelected
+                            ? treeRow.colBackground
+                            : Appearance.colors.colTertiaryContainer
+                        onClicked: root.acceptTreeNode(modelData)
+
+                        contentItem: RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8 + modelData.depth * 16
+                            anchors.rightMargin: 8
+                            spacing: 8
+
+                            MaterialSymbol {
+                                iconSize: 18
+                                text: (modelData.children && modelData.children.length > 0)
+                                    ? (root.isTreeNodeExpanded(modelData.nodeId) ? "expand_more" : "chevron_right")
+                                    : (modelData.result?.icon ?? (modelData.kind === "page" ? "settings" : "tune"))
+                                color: treeRow.keyboardSelected
+                                    ? Appearance.colors.colOnSecondaryContainer
+                                    : Appearance.colors.colOnSurfaceVariant
+                            }
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: modelData.label
+                                elide: Text.ElideRight
+                                font.pixelSize: Appearance.font.pixelSize.small
+                                color: treeRow.keyboardSelected
+                                    ? Appearance.colors.colOnSecondaryContainer
+                                    : Appearance.colors.colOnSurface
+                            }
+                        }
+                    }
+                }
 
                 // Section headings are rendered outside the group delegates on
                 // purpose. A heading that lives inside a group Column disappears

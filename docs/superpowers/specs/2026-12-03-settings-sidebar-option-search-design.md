@@ -6,7 +6,9 @@ Date: 2026-12-03
 
 > "in settings in search add same logic search content as like in global search that me show in list result search in sidebar in settings list result founded options . also review logic on configs that theme @end4-pC/ provided system configs in json format and user changes in user configs in json format that don't touched when i resync and user configs privileges over system and i can restore user configs to system if i make this system. go thinking and prepare plan and need start implementation and all testing and visual testing"
 
-Two requests: (A) make the Settings sidebar search show a list of **found options**, using the same content-search logic as the global launcher search; (B) review and correct the system-JSON / user-JSON config layering so resync never touches user values, user values win, and "restore user config to system" actually works.
+> "so. let's make unified service/lofic for both location and in settings need display list in sidebar as like in global search panel, but otpud in tree list format instead of style options in global search"
+
+Two requests: (A) make one shared search service/logic for both the global search panel and the Settings sidebar, and show found options in the sidebar as a **tree list** (category → page → section → option) rather than the flat option-card style used in global search; (B) review and correct the system-JSON / user-JSON config layering so resync never touches user values, user values win, and "restore user config to system" actually works.
 
 ## Current state (verified)
 
@@ -34,9 +36,9 @@ Non-goals: rewriting the config system or Settings pages; changing global launch
 
 **A. Sidebar search results**
 
-1. ✓ **Unified ranked result list in the sidebar flickable.** When the query is non-empty, render `SettingsSearchIndex.search(query, 20, true)` as flat rows (icon, breadcrumb, label, inline control, "Go" affordance) in the same flickable as the nav list; page hits emit `pageSelected`, option/keybind hits call `GlobalStates.openSettingsAt`. Keep the existing page-only model/APIs untouched for compatibility and for no-query navigation. Cost: two small selection models (page list + result list) with clearly separated names.
-2. **Extra "Search results" section above the page list.** Less invasive, but two nested lists compete for the narrow sidebar and still show unmatched pages — weaker match to "same logic ... in sidebar list".
-3. **Reuse `SettingsSearchPane` as a popup overlay.** Already has option rows, but a 320px popup under the field is not an in-sidebar list and was explicitly rejected by the earlier layout design (`2026-11-27-settings-unified-layout-design.md:150-151`).
+1. ✓ **One shared search service, two renderings.** `SettingsSearchIndex` is the single source of truth for both surfaces. It keeps `search()` (flat, scored) for the global launcher and gains `searchTree()` (same hits, grouped by category → page → section/subsection → option) for the sidebar. The sidebar renders that tree inside its existing flickable with expand/collapse rows; global search keeps its current flat option cards. Page hits emit `pageSelected`, option/keybind hits call `GlobalStates.openSettingsAt`. Keep the existing page-only model/APIs untouched for compatibility and for no-query navigation. Cost: one small tree-builder in the shared index plus tree-aware selection in the sidebar.
+2. **Separate sidebar-only index/parser.** Would duplicate matching and ranking logic — rejected by the explicit "unified service/logic for both location" requirement.
+3. **Reuse `SettingsSearchPane` as a popup overlay.** Already has option rows, but a 320px popup under the field is not an in-sidebar tree and was explicitly rejected by the earlier layout design (`2026-11-27-settings-unified-layout-design.md:150-151`).
 
 **B. Config correctness**
 
@@ -47,34 +49,41 @@ Non-goals: rewriting the config system or Settings pages; changing global launch
 
 ### A. Sidebar search
 
+- `services/SettingsSearchIndex.qml` (the unified service, used by launcher + sidebar)
+  - Keep `search()` unchanged for the global panel — flat, score-sorted, exact-path boost; launcher behaviour must not change.
+  - Add `searchTree(query, limit, includeKeybinds)`: calls `search()` once, then groups hits into a deterministic tree: `topic` (sidebar nav section derived from `SettingsPages` group, using `parentId` when the hit is a child page) → top-level `page` → child page when present → `section/subsection` (raw catalog values, translated for display) → leaf `option`/`keybind`. Example: Connectivity → Network → Cast → Stream → Codec. `page` hits appear as nodes with their own `pageId`. Each leaf keeps the full result object (`rawLabel`, `rawSection`, `rawSubsection`, `control`) so the sidebar can deep-link. Preserve score order within each level; expose a stable `nodeId`/`depth`/`children` shape that a Repeater can render.
+  - To keep the sidebar's current page discoverability (`summary`/`keywords`/`category`, e.g. "clock" → Date & time) without changing `search()` or adding a second index, `searchTree()` adds extra page nodes from `SettingsPages.pages` scored with the same `scoreText()` helper and deduplicated by `pageId` against `search()` page hits. Up/Down selects intermediate nodes too (they are real rows); Enter toggles an expandable node and activates a leaf/page node.
 - `modules/ii/settings/SettingsSidebarPane.qml`
-  - Add `readonly property var searchResults: root.searchQuery ? SettingsSearchIndex.search(root.searchQuery, 20, true) : []` (computed directly: ~400 entries, no debounce, so tests stay synchronous).
-  - Add `searchResultBreadcrumb(result)` (category/path from `SettingsPages`, same shape as `SettingsSearchPane.breadcrumbOf`) and `acceptSearchResult(result)` → `pageSelected(pageId)` for page hits, else clear `GlobalStates.keybindFilter` for keybinds and call `openSettingsAt` with raw label/section/subsection.
-  - Add `activeSearchResultIndex`, `moveSearchSelection(delta)`, `acceptCurrentSearchResult()`, `acceptFirstSearchResult()`, `ensureResultVisible(index)`; new rows get `objectName: "settingsNavResult-<i>"` so `navContentHeight()`/`navRowGeometry()` can measure them.
-  - Search field Up/Down/Enter operate the unified result list; Escape clears the query; existing `visiblePageIds/selectFirstSearchResult/acceptCurrentResult/moveSelection/highlightedPageId` keep their current page-only semantics and behaviour.
-  - New flat result repeater inside `paneColumn`, visible only with a query; section headers and page repeaters hidden while results are shown. Row visuals reuse `RippleButton`, `MaterialSymbol`, `StyledText`, `SettingInlineControl` and `Appearance` tokens — no new widget types.
-- No changes to `SettingsSearchIndex` or `SettingsOptionCatalog` (shared logic already correct).
+  - Add `readonly property var searchTree: root.searchQuery ? SettingsSearchIndex.searchTree(root.searchQuery, 40, true) : []` (computed directly: ~400 entries, no debounce, so tests stay synchronous).
+  - Add `acceptResult(result)` → `pageSelected(pageId)` for page hits, else clear `GlobalStates.keybindFilter` for keybinds and call `GlobalStates.openSettingsAt` with raw label/section/subsection (same as `SettingsSearchPane.accept`).
+  - Add expand/collapse for tree nodes, plus `activeResultIndex`, `moveSelection(delta)`, `acceptCurrentResult()` semantics for the tree's **visible leaf/page rows**; tree rows get `objectName: "settingsNavResult-<nodeId>"` so `navContentHeight()`/`navRowGeometry()` can measure them and arrow-key scrolling still works.
+  - Search field Up/Down/Enter operate the tree rows; Escape clears the query. Existing `visiblePageIds()/pageVisible()/selectFirstSearchResult()/highlightedPageId` keep their page-only semantics for the compatibility tests and no-query navigation; new tree-specific APIs are named separately where they must diverge.
+  - New tree repeater inside `paneColumn`, visible only with a query, above the ordinary section headers and page rows. The page list stays visible (still filtered by the query) because the hosted nav-geometry tests require measurable page rows during a query; the search result list is the tree, with no flat option cards or inline controls. Rows are indented text + chevron/icon hierarchy reusing `RippleButton`, `MaterialSymbol`, `StyledText` and `Appearance` tokens — the flat option-card style stays in global search.
+- `SettingsOptionCatalog` remains the shared data source; no duplicate index.
 
 ### B. Config repairs
 
 - `services/ConfigBackups.qml`: reset writes a flat empty diff (`{}`) to the user file via a `Process` with `onExited` exit-code check (backup first, success signals only after both operations succeed); use the same completion-aware path for `importBackup`; keep backups of the pre-reset/import user file.
-- `scripts/generate-system-config.py` (+ `scripts/settings-option-catalog-overrides.json` if a literal override is cleaner): emit `screenRecord.savePath` so the system tree contains every typed default; regenerate `defaults/system-config.json`; `tests/test_system_config_snapshot.py` asserts the path.
-- `modules/common/Config.qml`: back up a corrupt user JSON to `settings-backups/<stamp>-corrupt.json` before falling back to `{}`; clear `suppressUserReload` in `onLoadFailed`; keep legacy migration one-shot.
+- `scripts/generate-system-config.py`: emit `screenRecord.savePath` as a stable **runtime marker** (`@runtime:Directories.videos`) instead of a machine-specific literal — the typed QML default remains authoritative at runtime. `ConfigLayers.diffFromSystem()` ignores paths whose system value is such a marker, so no stale override is ever written; `applyValues()` skips markers so the typed default survives. Regenerate `defaults/system-config.json`; `tests/test_system_config_snapshot.py` asserts the marker and `tests/test_config_layers.py` asserts the diff exclusion.
+- `modules/common/Config.qml`: back up a corrupt user JSON to `settings-backups/<stamp>-corrupt.json` before falling back to `{}`; clear `suppressUserReload` in `onLoadFailed`; keep legacy migration one-shot. No new user-facing notice (builder call: backup + fallback is sufficient; a toast would add a new UI surface without changing recovery behaviour).
 - `modules/ii/settings/pages/AllSettingsConfig.qml`: read reset defaults from the system JSON/catalog source instead of a second hardcoded list, if the diff is small; otherwise document as follow-up.
 - Tests: `tests/shell-tests/tst_config_backups.qml` asserts reset makes merged values equal `defaults/system-config.json`; new functional `tests/test_sync_config_layers.py` case with temp HOME asserts modified user value survives sync and a new system default appears; `test_config_precedence.py` asserts corrupt-file backup and reload-guard paths.
 
 ## Testing & visual evidence
 
 - Focused: `QUICKSHELL_TEST_FILES=tst_unified_settings.qml tests/run-shell-tests.sh`, `tst_settings_option_catalog.qml`, `tst_config_backups.qml`, `tst_config_precedence.qml`, plus Python focused tests.
-- New hosted assertions in `tst_unified_settings.qml`: query "codec" yields a result row with breadcrumb; option activation sets `GlobalStates.settingsTarget` with raw label/section; "wifi" still selects the page via legacy APIs; keyboard moves within result rows and scrolls them into view; narrow (520px) sidebar still shows rows without clipping.
+- New hosted assertions in `tst_unified_settings.qml`: query "codec" yields a tree path (topic → Cast → Stream → Codec); expanding/collapsing nodes changes visible rows; option activation sets `GlobalStates.settingsTarget` with raw label/section; "wifi" still selects the page via legacy APIs; keyboard moves within visible tree rows and scrolls them into view; narrow (520px) sidebar still shows rows without clipping.
+- New hosted assertions for the shared service: `searchTree()` groups the same hits as `search()` (no result lost or duplicated), score order preserved, and `search()` output for the launcher is unchanged.
 - Full: `tests/run-python-tests.sh`, `tests/run-shell-tests.sh`, `tests/qml-compile-check.sh`, `tests/functional-coverage.sh`.
 - Visual: with the live `qs -c end4-pC` Wayland session, open Settings, type "codec" and capture screenshots with `grim`; compare row layout/contrast against the supplied global-search screenshot, check 520px width, then restore the previous UI state. Save captures outside the repo.
 
-## Open decisions for the user
+## Decisions
 
-1. Sidebar layout: unified ranked list (recommended) or a separate "Search results" section above the page list?
-2. "Restore user configs to system": reset overrides to shipped system defaults (fix the existing Reset, recommended), or promote the current user values into a *new* system default snapshot, or both?
+1. Sidebar layout: **unified shared service, tree-list rendering** (user's follow-up). Global search keeps its flat option-card style.
+2. "Restore user configs to system": **reset user overrides so values return to shipped system defaults** was my recommendation; the user did not object and asked to proceed, so this is the adopted interpretation. Promoting current values into a new system snapshot is a separate, future action and is not in scope.
+
+Builder calls (settled by the builder, not explicitly by the user): stable runtime marker for `screenRecord.savePath`; sidebar-only page-metadata hits added inside the shared service; intermediate tree nodes selectable with Enter toggling them; no user-facing corrupt-file notice (backup + fallback only); no new hosted `tst_config_precedence.qml` (static checks + `tst_config_backups.qml` cover the behaviour).
 
 ## Approval
 
-Pending. Implementation (including all tests and visual verification) starts once the two decisions above are confirmed.
+User approved proceeding with the unified shared service and tree-list sidebar on 2026-12-03. Builder check completed; decisions above folded in.
