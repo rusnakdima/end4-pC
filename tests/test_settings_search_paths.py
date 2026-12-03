@@ -12,12 +12,21 @@ class SettingsSearchPathTests(unittest.TestCase):
     def setUp(self):
         self.index = (REPO / "services/SettingsSearchIndex.qml").read_text()
         self.catalog = (REPO / "services/SettingsOptionCatalogData.qml").read_text()
+        self.catalog_service = (REPO / "services/SettingsOptionCatalog.qml").read_text()
         self.generator = (REPO / "scripts/generate-settings-option-catalog.py").read_text()
 
     def test_config_paths_are_not_search_vocabulary(self):
         self.assertNotIn("path.toLowerCase() === queryText", self.index)
         self.assertNotIn("score = Math.max(score, 200)", self.index)
         self.assertIn("entry.searchTerms", self.index)
+
+    def test_control_counter_never_writes_a_qml_property(self):
+        # search() runs inside SettingsSidebarPane.searchTree and
+        # LauncherSearch.results bindings. Writing a QML property from
+        # controlFor() re-invalidates those bindings and freezes both surfaces.
+        self.assertNotIn("property int controlBuildCount", self.catalog_service)
+        self.assertNotIn("controlBuildCount++", self.catalog_service)
+        self.assertIn("controlBuildStats", self.catalog_service)
 
     def test_vocabulary_excludes_config_paths(self):
         checked = 0

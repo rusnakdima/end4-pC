@@ -190,11 +190,11 @@ TestCase {
     }
 
     function test_controls_are_built_only_for_limited_hits() {
-        SettingsOptionCatalog.controlBuildCount = 0;
+        SettingsOptionCatalog.controlBuildStats.builds = 0;
         const results = SettingsSearchIndex.search("a", 2);
         verify(results.length > 0);
-        verify(SettingsOptionCatalog.controlBuildCount <= 2,
-            "built " + SettingsOptionCatalog.controlBuildCount + " controls for "
+        verify(SettingsOptionCatalog.controlBuildStats.builds <= 2,
+            "built " + SettingsOptionCatalog.controlBuildStats.builds + " controls for "
             + results.length + " limited hits");
         for (const result of results)
             verify(!("entry" in result), "internal catalog entry leaked into a result");
