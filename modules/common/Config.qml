@@ -841,6 +841,7 @@ Singleton {
                     property bool showDarkModeToggle: false
                     property bool showPerformanceProfileToggle: false
                     property bool showScreenRecord: false
+                    property bool showSessionRestore: true
                     property bool showSttToggle: false
                     property bool showVoiceAssistantToggle: true
                 }
