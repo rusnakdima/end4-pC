@@ -16,9 +16,9 @@ TestCase {
 
     // Synthetic catalog entries with the same shape as the generated data.
     readonly property var fixtureEntries: [
-        { kind: "section", section: "Zqsection", subsection: "", label: "Zqsection", path: "", controlKey: "" },
-        { kind: "option", section: "Zqsection", subsection: "", label: "Zqalpha", path: "zq.section.alpha", controlKey: "" },
-        { kind: "option", section: "Zqsection", subsection: "", label: "Zqalpha extra", path: "zq.section.alphaExtra", controlKey: "" }
+        { kind: "section", section: "Zqsection", subsection: "", label: "Zqsection", path: "", controlKey: "", searchTerms: "zqsection" },
+        { kind: "option", section: "Zqsection", subsection: "", label: "Zqalpha", path: "zq.section.alpha", controlKey: "", searchTerms: "zqalpha zqsection" },
+        { kind: "option", section: "Zqsection", subsection: "", label: "Zqalpha extra", path: "zq.section.alphaExtra", controlKey: "", searchTerms: "zqalpha extra zqsection" }
     ]
 
     // Keybinds are indexed from the live services, so the tests install their
@@ -51,33 +51,44 @@ TestCase {
         ManagedKeybinds.entries = testCase.savedManaged;
     }
 
-    function test_exact_config_path_ranks_first() {
-        const results = SettingsSearchIndex.search("search.openWith.video", 10, false);
-        verify(results.length > 0, "no result for exact config path");
-        compare(results[0].path, "search.openWith.video");
+    function test_config_path_is_metadata_not_search_text() {
+        const saved = SettingsSearchIndex.entriesByPage;
+        const patched = Object.assign({}, saved);
+        patched["about"] = [
+            { kind: "option", section: "Zqsection", subsection: "", label: "Zqalpha",
+              path: "zq.hidden.path", searchTerms: "zqalpha zqsection", controlKey: "" }
+        ];
+        SettingsSearchIndex.entriesByPage = patched;
+        compare(SettingsSearchIndex.search("zq.hidden.path", 10).length, 0);
+        compare(SettingsSearchIndex.search("zqalpha", 10).length, 1);
+        SettingsSearchIndex.entriesByPage = saved;
     }
 
-    function test_partial_config_path_finds_option() {
-        const results = SettingsSearchIndex.search("openWith.video", 10, false);
-        verify(results.some(entry => entry.path === "search.openWith.video"),
-            "partial path did not find the option");
+    function test_visible_words_find_the_option_and_its_control() {
+        const results = SettingsSearchIndex.search("card width", 10);
+        const hit = results.find(result => result.path === "windowSwitcher.cardWidth");
+        verify(hit !== undefined, "visible label words must find the option");
+        compare(hit.label, "Card width");
+        compare(hit.pageId, "all-settings");
+        verify(hit.control !== null, "the result must still carry a live control");
+        compare(hit.control.type, "spin");
     }
 
-    function test_catalog_entries_are_indexed_with_paths() {
+    function test_translated_label_words_still_match() {
+        const saved = Translation.translations;
+        Translation.isLoading = false;
+        Translation.translations = Object.assign({}, saved, { "Card width": "Zqtranslated width" });
+        const results = SettingsSearchIndex.search("zqtranslated", 10);
+        verify(results.some(result => result.path === "windowSwitcher.cardWidth"),
+            "translated labels must match even though searchTerms is English");
+        Translation.translations = saved;
+    }
+
+    function test_catalog_entries_keep_paths_for_navigation() {
         const bar = SettingsSearchIndex.entriesByPage["bar"] ?? [];
         verify(bar.length > 0, "Bar options must come from the catalog");
         verify(bar.some(entry => entry.path && entry.path.length > 0),
-            "catalog options carry config paths");
-    }
-
-    function test_searching_a_config_path_finds_the_option() {
-        const results = SettingsSearchIndex.search("windowSwitcher.cardWidth", 10);
-        const hit = results.find(result => result.path === "windowSwitcher.cardWidth");
-        verify(hit !== undefined, "the config path must find its option");
-        compare(hit.label, "Card width");
-        compare(hit.pageId, "all-settings");
-        verify(hit.control !== null, "the result must carry a live control");
-        compare(hit.control.type, "spin");
+            "catalog options carry config paths for navigation and controls");
     }
 
     function test_score_text_prefers_an_exact_match() {

@@ -39,6 +39,15 @@ def q(value):
     return json.dumps(value, ensure_ascii=False)
 
 
+def search_terms(entry):
+    keywords = entry.get("keywords") or []
+    if isinstance(keywords, str):
+        keywords = keywords.split()
+    words = [entry.get("label", ""), entry.get("section", ""), entry.get("subsection", "")]
+    words.extend(keywords)
+    return " ".join(word for word in words if word).lower()
+
+
 def labels(src):
     """Parse brace blocks and return records with direct-line metadata."""
     lines = src.splitlines()
@@ -285,6 +294,7 @@ def dashboard_entries(overrides):
 def qml_entry(entry):
     fields = ["kind", "path", "label", "pageId", "section", "subsection", "icon", "type", "controlKey"]
     parts = [f'{f}: {q(entry.get(f, "option" if f == "kind" else ""))}' for f in fields]
+    parts.append(f"searchTerms: {q(search_terms(entry))}")
     for name in ("from", "to"):
         if name in entry:
             parts.append(f"{name}: {entry[name]}")

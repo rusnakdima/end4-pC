@@ -67,29 +67,24 @@ Singleton {
                 const label = Translation.tr(entry.label);
                 const rawLabel = String(entry.label ?? "");
                 const section = Translation.tr(entry.section);
+                const subsection = Translation.tr(entry.subsection ?? "");
                 const path = String(entry.path ?? "");
                 const keywords = (root.pageKeywords[page.id] ?? []).join(" ");
-                const haystack = (label + " " + rawLabel + " " + section + " "
-                    + pageName + " " + keywords + " " + path + " "
-                    + path.replace(/\./g, " ")).toLowerCase();
+                const haystack = (String(entry.searchTerms ?? "") + " " + label + " "
+                    + rawLabel + " " + section + " " + subsection + " "
+                    + pageName + " " + keywords).toLowerCase();
                 if (!tokens.every(t => haystack.includes(t))) continue;
 
                 const labelScore = Math.max(
                     root.scoreText(label.toLowerCase(), tokens),
                     root.scoreText(rawLabel.toLowerCase(), tokens)
                 );
-                let score = labelScore + (entry.kind === "section" ? 10 : 0);
-                const queryText = tokens.join(" ");
-                if (path) {
-                    if (path.toLowerCase() === queryText)
-                        score = Math.max(score, 200);
-                    else if (path.toLowerCase().endsWith(queryText)) score += 15;
-                }
+                const score = labelScore + (entry.kind === "section" ? 10 : 0);
                 results.push({
                     pageId: page.id, pageName: page.name, icon: entry.icon ?? page.icon,
                     kind: entry.kind ?? "option", section: section, label: label,
                     rawLabel: rawLabel, rawSection: entry.section ?? "",
-                    subsection: Translation.tr(entry.subsection ?? ""),
+                    subsection: subsection,
                     rawSubsection: entry.subsection ?? "",
                     path: path, control: SettingsOptionCatalog.controlFor(entry),
                     score: score

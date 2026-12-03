@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Settings search must rank exact config-path matches above labels."""
 
+import re
 import unittest
 from pathlib import Path
 
@@ -13,9 +14,25 @@ class SettingsSearchPathTests(unittest.TestCase):
         self.catalog = (REPO / "services/SettingsOptionCatalogData.qml").read_text()
         self.generator = (REPO / "scripts/generate-settings-option-catalog.py").read_text()
 
-    def test_exact_path_match_outranks_labels(self):
-        self.assertIn("path.toLowerCase() === queryText", self.index)
-        self.assertIn("score = Math.max(score, 200)", self.index)
+    def test_config_paths_are_not_search_vocabulary(self):
+        self.assertNotIn("path.toLowerCase() === queryText", self.index)
+        self.assertNotIn("score = Math.max(score, 200)", self.index)
+        self.assertIn("entry.searchTerms", self.index)
+
+    def test_vocabulary_excludes_config_paths(self):
+        checked = 0
+        for line in self.catalog.splitlines():
+            if "pageId:" not in line:
+                continue
+            path = re.search(r'\bpath:\s*"([^"]*)"', line)
+            terms = re.search(r'\bsearchTerms:\s*"([^"]*)"', line)
+            self.assertIsNotNone(terms, line)
+            value = terms.group(1)
+            self.assertEqual(value, value.lower(), line)
+            if path and path.group(1):
+                self.assertNotIn(path.group(1).lower(), value, line)
+                checked += 1
+        self.assertGreater(checked, 100)
 
     def test_catalog_carries_open_with_paths(self):
         for key in ("folders", "files", "images", "video", "audio"):

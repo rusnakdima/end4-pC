@@ -22,6 +22,7 @@ def entries():
             "path": field("path"), "label": field("label"), "pageId": field("pageId"),
             "section": field("section"), "subsection": field("subsection"),
             "type": field("type"), "controlKey": field("controlKey"),
+            "searchTerms": field("searchTerms"),
         })
     return result
 
@@ -45,6 +46,12 @@ def test_every_entry_has_a_page_and_label():
     for row in entries():
         assert row["label"], row
         assert row["pageId"], row
+
+
+def test_every_entry_has_a_lowercase_vocabulary():
+    for row in entries():
+        assert row["searchTerms"], row
+        assert row["searchTerms"] == row["searchTerms"].lower(), row
 
 
 def test_advanced_options_are_owned_by_all_settings():
