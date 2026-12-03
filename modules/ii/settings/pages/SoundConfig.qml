@@ -111,7 +111,7 @@ ContentPage {
                         text: Translation.tr("Maximum volume")
                         value: Config.options.audio.protection.maxAllowed
                         from: 0
-                        to: 154
+                        to: 150
                         onValueChanged: Config.options.audio.protection.maxAllowed = value
                     }
                 }

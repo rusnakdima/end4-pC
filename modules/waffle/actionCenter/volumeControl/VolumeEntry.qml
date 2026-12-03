@@ -62,8 +62,10 @@ RowLayout {
 
         WSlider {
             Layout.fillWidth: true
-            value: root.node?.audio.volume ?? 0
-            onMoved: root.node.audio.volume = value
+            from: 0
+            to: Audio.maxVolume
+            value: Math.min(Audio.maxVolume, root.node?.audio.volume ?? 0)
+            onMoved: root.node.audio.volume = Math.min(Audio.maxVolume, Math.max(0, value))
         }
 
         // Level meter under the slider (pavucontrol convention)

@@ -20,6 +20,11 @@ Singleton {
 
     // Shared value-scroll step for volume, in percent (0-1 for setOutputVolume).
     readonly property real valueScrollStepFraction: Config.options.interactions.valueScrollStep / 100
+    // One ceiling for every sink and application: 150%. PipeWire itself
+    // accepts much more, which is how a wheel or a hand-edited slider used to
+    // reach absurd values (and sound like clipping).
+    readonly property real maxVolume: 1.5
+    readonly property int maxVolumePercent: 150
 
     // pactl refreshes asynchronously: two fast wheel notches would both read
     // the same stale level and write the same absolute value. Keep the last
@@ -49,17 +54,19 @@ Singleton {
     }
     property PwNode sink: Pipewire.defaultAudioSink ?? root.nodeByName(AudioDevices.defaultSinkName, true)
     property PwNode source: Pipewire.defaultAudioSource ?? root.nodeByName(AudioDevices.defaultSourceName, false)
-    readonly property real hardMaxValue: 2.00 // People keep joking about setting volume to 5172% so...
+    readonly property real hardMaxValue: root.maxVolume
     property string audioTheme: Config.options.sounds.theme
     // Device levels come from pactl; a PwNode is only a fallback while the
     // first pactl refresh is still in flight. No device-name assumptions.
     property real value: {
         const dev = AudioDevices.sink(AudioDevices.defaultSinkName);
-        return dev ? dev.volume / 100 : (sink?.audio?.volume ?? 0);
+        const level = dev ? dev.volume / 100 : (sink?.audio?.volume ?? 0);
+        return Math.min(root.maxVolume, Math.max(0, level));
     }
     property real inputValue: {
         const dev = AudioDevices.source(AudioDevices.defaultSourceName);
-        return dev ? dev.volume / 100 : (source?.audio?.volume ?? 0);
+        const level = dev ? dev.volume / 100 : (source?.audio?.volume ?? 0);
+        return Math.min(root.maxVolume, Math.max(0, level));
     }
     property bool outputMuted: (AudioDevices.sink(AudioDevices.defaultSinkName)?.mute)
         ?? (sink?.audio?.muted ?? false)
@@ -176,15 +183,15 @@ Singleton {
     }
     function outputVolume(): real {
         const dev = AudioDevices.sink(AudioDevices.defaultSinkName);
-        return dev ? dev.volume / 100 : root.value;
+        return dev ? Math.min(root.maxVolume, dev.volume / 100) : root.value;
     }
     function setOutputVolume(value): void {
         const name = root.deviceName(true);
-        if (name) AudioDevices.setSinkVolume(name, Math.round(value * 100));
+        if (name) AudioDevices.setSinkVolume(name, Math.round(Math.min(root.maxVolume, Math.max(0, value)) * 100));
     }
     function setInputVolume(value): void {
         const name = root.deviceName(false);
-        if (name) AudioDevices.setSourceVolume(name, Math.round(value * 100));
+        if (name) AudioDevices.setSourceVolume(name, Math.round(Math.min(root.maxVolume, Math.max(0, value)) * 100));
     }
     function setOutputMuted(muted): void {
         const name = root.deviceName(true);
@@ -241,15 +248,14 @@ Singleton {
         if (!name || !dev) return;
         const pending = root.pendingStepVolumes[name];
         const base = (pending === undefined) ? dev.volume / 100 : pending;
-        const next = Math.max(0, Math.min(1, Math.round((base + delta) * 100) / 100));
+        const next = Math.max(0, Math.min(root.maxVolume, Math.round((base + delta) * 100) / 100));
         const pendingVolumes = Object.assign({}, root.pendingStepVolumes);
         pendingVolumes[name] = next;
         root.pendingStepVolumes = pendingVolumes;
         pendingStepClear.restart();
-        // Relative pactl writes are deliberately not rewritten as absolute
-        // levels: two fast notches spawn two processes and the first can land
-        // after the second. Relative +5/-5 applies in either order.
-        AudioDevices.adjustSinkVolume(name, Math.round(delta * 100));
+        // AudioDevices serializes pactl writes, so the absolute level is
+        // safe even when several notches arrive in the same event-loop turn.
+        AudioDevices.setSinkVolume(name, Math.round(next * 100));
         root.wheelVolumeChanged(screenName ?? "", name, next, dev.mute);
     }
 

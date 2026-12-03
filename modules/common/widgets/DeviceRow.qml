@@ -59,7 +59,7 @@ ColumnLayout {
 
     onDevChanged: {
         // Every fresh parse re-drives the slider (see header comment).
-        if (root.dev && !volSlider.pressed) volSlider.value = root.dev.volume;
+        if (root.dev && !volSlider.pressed) volSlider.value = Math.min(Audio.maxVolumePercent, root.dev.volume);
     }
 
     function set(value) {
@@ -149,13 +149,13 @@ ColumnLayout {
         id: volSlider
         Layout.fillWidth: true
         from: 0
-        to: 150
+        to: Audio.maxVolumePercent
         configuration: StyledSlider.Configuration.S
         // The slider runs 0–150 (pactl scale, allows >100% boost): show the
         // true volume percent in the tooltip, not the share of the range.
         usePercentTooltip: false
         tooltipContent: `${Math.round(value)}%`
-        value: root.dev ? root.dev.volume : 100
+        value: root.dev ? Math.min(Audio.maxVolumePercent, root.dev.volume) : 100
         onMoved: volTimer.restart()
     }
 

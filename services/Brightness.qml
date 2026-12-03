@@ -151,6 +151,11 @@ Singleton {
         property real brightness
         property real brightnessMultiplier: 1.0
         property real multipliedBrightness: Math.max(0, Math.min(1, brightness * (Config.options.light.antiFlashbang.enable ? brightnessMultiplier : 1)))
+        // A hardware backlight clamps its zero step to 1%, so the screen never
+        // becomes completely unreadable. Match that behaviour in software:
+        // the dim layer never gets more than 95% opaque (5% of the image
+        // stays visible) instead of turning the panel into a black hole.
+        readonly property real softwareDimOpacity: (1 - monitor.multipliedBrightness) * 0.95
         property bool ready: false
         property bool animateChanges: !monitor.isDdc
 
@@ -797,7 +802,7 @@ Singleton {
             id: dimWindow
             required property var modelData
             readonly property var monitor: root.getMonitorForScreen(modelData)
-            readonly property real dimOpacity: monitor?.isSoftware ? 1 - monitor.multipliedBrightness : 0
+            readonly property real dimOpacity: monitor?.isSoftware ? monitor.softwareDimOpacity : 0
 
             screen: modelData
             color: Qt.rgba(0, 0, 0, dimWindow.dimOpacity)

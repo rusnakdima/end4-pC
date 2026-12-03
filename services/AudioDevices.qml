@@ -33,6 +33,8 @@ import qs.modules.common
 Singleton {
     id: root
 
+    readonly property int maxVolumePercent: 150
+
     property var cards: []        // {name, description, activeProfile, profiles:[{name, description, available}]}
     property var sinks: []        // {name, description, volume, mute, ports:[{name, description, available}], activePort}
     property var sources: []
@@ -283,13 +285,7 @@ Singleton {
     }
 
     function setSinkVolume(name, pct) {
-        root.run(["set-sink-volume", name, Math.max(0, Math.round(pct)) + "%"]);
-        root.requestRefresh("sinks");
-    }
-    function adjustSinkVolume(name, deltaPct) {
-        const delta = Math.round(deltaPct);
-        if (delta === 0) return;
-        root.run(["set-sink-volume", name, (delta > 0 ? "+" : "") + delta + "%"]);
+        root.run(["set-sink-volume", name, Math.min(root.maxVolumePercent, Math.max(0, Math.round(pct))) + "%"]);
         root.requestRefresh("sinks");
     }
     function setSinkMute(name, mute) {
@@ -301,7 +297,7 @@ Singleton {
         root.requestRefresh("sinks");
     }
     function setSourceVolume(name, pct) {
-        root.run(["set-source-volume", name, Math.max(0, Math.round(pct)) + "%"]);
+        root.run(["set-source-volume", name, Math.min(root.maxVolumePercent, Math.max(0, Math.round(pct))) + "%"]);
         root.requestRefresh("sources");
     }
     function setSourceMute(name, mute) {
