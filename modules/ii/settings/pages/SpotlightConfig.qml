@@ -136,6 +136,102 @@ ContentPage {
         }
 
         ContentSection {
+            icon: "open_in_new"
+            shape: MaterialShape.Shape.Square
+            title: Translation.tr("Open with")
+            Layout.fillWidth: true
+
+            GroupedList {
+                Layout.fillWidth: true
+
+                    ConfigTextArea {
+                        id: foldersOpenWithField
+                        Layout.fillWidth: true
+                        fieldWidth: 220
+                        text: Translation.tr("Folders")
+                        value: Config.options.search.openWith.folders
+                        onValueChanged: {
+                            foldersOpenWithSaveTimer.restart();
+                        }
+                        Timer {
+                            id: foldersOpenWithSaveTimer
+                            interval: 500
+                            repeat: false
+                            onTriggered: Config.options.search.openWith.folders = foldersOpenWithField.value
+                        }
+                    }
+
+                    ConfigTextArea {
+                        id: filesOpenWithField
+                        Layout.fillWidth: true
+                        fieldWidth: 220
+                        text: Translation.tr("Files")
+                        value: Config.options.search.openWith.files
+                        onValueChanged: {
+                            filesOpenWithSaveTimer.restart();
+                        }
+                        Timer {
+                            id: filesOpenWithSaveTimer
+                            interval: 500
+                            repeat: false
+                            onTriggered: Config.options.search.openWith.files = filesOpenWithField.value
+                        }
+                    }
+
+                    ConfigTextArea {
+                        id: imagesOpenWithField
+                        Layout.fillWidth: true
+                        fieldWidth: 220
+                        text: Translation.tr("Images")
+                        value: Config.options.search.openWith.images
+                        onValueChanged: {
+                            imagesOpenWithSaveTimer.restart();
+                        }
+                        Timer {
+                            id: imagesOpenWithSaveTimer
+                            interval: 500
+                            repeat: false
+                            onTriggered: Config.options.search.openWith.images = imagesOpenWithField.value
+                        }
+                    }
+
+                    ConfigTextArea {
+                        id: videoOpenWithField
+                        Layout.fillWidth: true
+                        fieldWidth: 220
+                        text: Translation.tr("Video")
+                        value: Config.options.search.openWith.video
+                        onValueChanged: {
+                            videoOpenWithSaveTimer.restart();
+                        }
+                        Timer {
+                            id: videoOpenWithSaveTimer
+                            interval: 500
+                            repeat: false
+                            onTriggered: Config.options.search.openWith.video = videoOpenWithField.value
+                        }
+                    }
+
+                    ConfigTextArea {
+                        id: audioOpenWithField
+                        Layout.fillWidth: true
+                        fieldWidth: 220
+                        text: Translation.tr("Audio")
+                        value: Config.options.search.openWith.audio
+                        onValueChanged: {
+                            audioOpenWithSaveTimer.restart();
+                        }
+                        Timer {
+                            id: audioOpenWithSaveTimer
+                            interval: 500
+                            repeat: false
+                            onTriggered: Config.options.search.openWith.audio = audioOpenWithField.value
+                        }
+                    }
+        }
+        }
+
+        ContentSection {
             icon: "keyboard"
             shape: MaterialShape.Shape.Circle
             title: Translation.tr("Cheatsheet")

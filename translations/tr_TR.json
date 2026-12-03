@@ -1903,5 +1903,8 @@
     "Browser history": "Browser history",
     "Direct links": "Direct links",
     "File search": "File search",
-    "Open in workspace": "Open in workspace"
+    "Open in workspace": "Open in workspace",
+    "Open with": "Open with",
+    "Files": "Files",
+    "Images": "Images"
 }

@@ -1037,6 +1037,15 @@ Singleton {
                     property string shellCommand: "$"
                     property string webSearch: "?"
                 }
+                // Commands used by global search to open found paths and media.
+                // Empty means the system MIME default (xdg-open).
+                property JsonObject openWith: JsonObject {
+                    property string folders: ""
+                    property string files: ""
+                    property string images: ""
+                    property string video: ""
+                    property string audio: ""
+                }
                 property JsonObject imageSearch: JsonObject {
                     property string imageSearchEngineBaseUrl: "https://lens.google.com/uploadbyurl?url="
                     property bool useCircleSelection: false

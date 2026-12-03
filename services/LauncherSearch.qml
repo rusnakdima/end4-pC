@@ -262,6 +262,31 @@ Singleton {
         return roleId === "terminal" ? String(Config.options.apps.terminal ?? "").trim() : "";
     }
 
+    // Global search uses these project-level defaults instead of always
+    // falling back to the system MIME handler.
+    function openWithCommand(kind) {
+        let key = "files";
+        if (kind === "image") key = "images";
+        else if (kind === "video") key = "video";
+        else if (kind === "audio") key = "audio";
+        else if (kind === "folder" || kind === "folders") key = "folders";
+        let command = String(Config.options.search.openWith?.[key] ?? "").trim();
+        if (command === "" && key === "folders")
+            command = defaultAppCommand("filemanager", "apps-4");
+        return command;
+    }
+
+    function buildOpenArgs(path, kind) {
+        const command = root.openWithCommand(kind);
+        if (command === "")
+            return ["xdg-open", path];
+        return ["bash", "-c", `${command} '${StringUtils.shellSingleQuoteEscape(path)}'`];
+    }
+
+    function openSearchPath(path, kind) {
+        Quickshell.execDetached(root.buildOpenArgs(path, kind));
+    }
+
     function runClipboardCommand(text) {
         const terminal = defaultAppCommand("terminal", "apps");
         if (terminal === "")
@@ -271,15 +296,9 @@ Singleton {
     }
 
     function openClipboardPath(text, isDir, isImage) {
-        // Files (images included) use the system default application. Folders
-        // open in the file manager chosen in Settings -> Default apps.
-        const manager = isDir && !isImage ? defaultAppCommand("filemanager", "apps-4") : "";
-        if (manager === "") {
-            Quickshell.execDetached(["xdg-open", text]);
-            return;
-        }
-        const escaped = StringUtils.shellSingleQuoteEscape(text);
-        Quickshell.execDetached(["bash", "-c", `${manager} '${escaped}'`]);
+        // Same project defaults as file and media results in global search.
+        const kind = isImage ? "images" : (isDir ? "folders" : "files");
+        root.openSearchPath(text, kind);
     }
 
     // The helper has already verified the text is an existing path or a real
@@ -1037,9 +1056,7 @@ Singleton {
                     type: type,
                     iconName: item.kind === "image" ? "image" : item.kind === "video" ? "movie" : "audio_file",
                     iconType: LauncherSearchResult.IconType.Material,
-                    execute: () => {
-                        Quickshell.execDetached(["xdg-open", item.path]);
-                    }
+                    execute: () => root.openSearchPath(item.path, item.kind)
                 });
                 factory.category = "media";
                 return factory;
@@ -1168,9 +1185,7 @@ Singleton {
                         isDir: item.is_dir,
                         iconName: item.is_dir ? "folder" : "description",
                         iconType: LauncherSearchResult.IconType.Material,
-                        execute: () => {
-                            Quickshell.execDetached(["python3", root.helperScriptPath, "file-open", item.path]);
-                        }
+                        execute: () => root.openSearchPath(item.path, item.is_dir ? "folders" : "files")
                     });
                 });
             } else {
@@ -1181,9 +1196,7 @@ Singleton {
                     type: Translation.tr("File"),
                     iconName: "folder_open",
                     iconType: LauncherSearchResult.IconType.Material,
-                    execute: () => {
-                        Quickshell.execDetached(["python3", root.helperScriptPath, "file-open", root.resultQuery]);
-                    }
+                    execute: () => root.openSearchPath(root.resultQuery, "files")
                 })];
             }
 

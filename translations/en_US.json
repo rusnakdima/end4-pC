@@ -2015,5 +2015,8 @@
     "Keep this window above other windows, like Super + P. Independent of the mode and of Disable opacity.": "Keep this window above other windows, like Super + P. Independent of the mode and of Disable opacity.",
     "This rule is saved but not applied until you switch it back on.": "This rule is saved but not applied until you switch it back on.",
     "A rule that is off stays saved, but does not affect any window until you switch it back on.": "A rule that is off stays saved, but does not affect any window until you switch it back on.",
-    "Open in workspace": "Open in workspace"
+    "Open in workspace": "Open in workspace",
+    "Open with": "Open with",
+    "Files": "Files",
+    "Images": "Images"
 }
