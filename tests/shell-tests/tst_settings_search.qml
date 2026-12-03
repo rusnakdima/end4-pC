@@ -6,28 +6,20 @@ import qs.modules.common
 /**
  * Tests for the settings search index.
  *
- * The index parses every settings page into entries (sections and options)
- * and answers a query with the matching entries, ranked by how well the
- * label matches the query text.
+ * The index reads the authoritative SettingsOptionCatalog and answers a query
+ * with matching pages, sections and options, ranked by label and config path.
  */
 TestCase {
     id: testCase
     name: "SettingsSearch"
     when: true
 
-    // A synthetic settings page. The parser only looks at the type of the
-    // enclosing block and at "title: Translation.tr("...")" lines.
-    readonly property string fixturePage: [
-        "ContentSection {",
-        "    title: Translation.tr(\"Zqsection\")",
-        "    ConfigSwitch {",
-        "        title: Translation.tr(\"Zqalpha\")",
-        "    }",
-        "    ConfigSwitch {",
-        "        title: Translation.tr(\"Zqalpha extra\")",
-        "    }",
-        "}"
-    ].join("\n")
+    // Synthetic catalog entries with the same shape as the generated data.
+    readonly property var fixtureEntries: [
+        { kind: "section", section: "Zqsection", subsection: "", label: "Zqsection", path: "", controlKey: "" },
+        { kind: "option", section: "Zqsection", subsection: "", label: "Zqalpha", path: "zq.section.alpha", controlKey: "" },
+        { kind: "option", section: "Zqsection", subsection: "", label: "Zqalpha extra", path: "zq.section.alphaExtra", controlKey: "" }
+    ]
 
     // Keybinds are indexed from the live services, so the tests install their
     // own small tree the same way tst_keybinds.qml does and put it back after.
@@ -59,20 +51,21 @@ TestCase {
         ManagedKeybinds.entries = testCase.savedManaged;
     }
 
-    function test_parse_page_extracts_the_section_and_the_options() {
-        const entries = SettingsSearchIndex.parsePage(testCase.fixturePage);
-
-        compare(entries.length, 3);
-        compare(entries[0].kind, "section");
-        compare(entries[0].label, "Zqsection");
-        compare(entries[1].kind, "option");
-        compare(entries[1].label, "Zqalpha");
-        compare(entries[1].section, "Zqsection");
-        compare(entries[2].label, "Zqalpha extra");
+    function test_catalog_entries_are_indexed_with_paths() {
+        const bar = SettingsSearchIndex.entriesByPage["bar"] ?? [];
+        verify(bar.length > 0, "Bar options must come from the catalog");
+        verify(bar.some(entry => entry.path && entry.path.length > 0),
+            "catalog options carry config paths");
     }
 
-    function test_parse_page_of_an_empty_source_is_empty() {
-        compare(SettingsSearchIndex.parsePage("").length, 0);
+    function test_searching_a_config_path_finds_the_option() {
+        const results = SettingsSearchIndex.search("windowSwitcher.cardWidth", 10);
+        const hit = results.find(result => result.path === "windowSwitcher.cardWidth");
+        verify(hit !== undefined, "the config path must find its option");
+        compare(hit.label, "Card width");
+        compare(hit.pageId, "all-settings");
+        verify(hit.control !== null, "the result must carry a live control");
+        compare(hit.control.type, "spin");
     }
 
     function test_score_text_prefers_an_exact_match() {
@@ -86,7 +79,7 @@ TestCase {
     function test_the_exact_label_ranks_above_the_longer_one() {
         const saved = SettingsSearchIndex.entriesByPage;
         const patched = Object.assign({}, saved);
-        patched["about"] = SettingsSearchIndex.parsePage(testCase.fixturePage);
+        patched["about"] = testCase.fixtureEntries;
         SettingsSearchIndex.entriesByPage = patched;
 
         const results = SettingsSearchIndex.search("zqalpha", 10);
@@ -102,7 +95,7 @@ TestCase {
     function test_a_query_that_only_matches_a_section_falls_back_to_the_section() {
         const saved = SettingsSearchIndex.entriesByPage;
         const patched = Object.assign({}, saved);
-        patched["about"] = SettingsSearchIndex.parsePage(testCase.fixturePage);
+        patched["about"] = testCase.fixtureEntries;
         SettingsSearchIndex.entriesByPage = patched;
 
         const results = SettingsSearchIndex.search("zqsection", 10);
@@ -124,7 +117,7 @@ TestCase {
     function test_the_limit_caps_the_number_of_results() {
         const saved = SettingsSearchIndex.entriesByPage;
         const patched = Object.assign({}, saved);
-        patched["about"] = SettingsSearchIndex.parsePage(testCase.fixturePage);
+        patched["about"] = testCase.fixtureEntries;
         SettingsSearchIndex.entriesByPage = patched;
 
         compare(SettingsSearchIndex.search("zqalpha", 1).length, 1);

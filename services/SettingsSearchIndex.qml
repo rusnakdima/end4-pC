@@ -2,15 +2,17 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import qs.services
 import qs.modules.common.functions
 import "../modules/common/functions/KeybindLabels.js" as KeybindLabels
 
+/*
+ * Search over the authoritative SettingsOptionCatalog. Pages are ranked by
+ * name, options by label and config path. The result shape is shared by the
+ * launcher and the in-Settings search pane.
+ */
 Singleton {
     id: root
-
-    property var entriesByPage: ({})
 
     // Extra search words for pages whose visible title does not contain the
     // terms people actually type ("wireless", "pair", ...).
@@ -19,54 +21,16 @@ Singleton {
         bluetooth: ["bluetooth", "pair"]
     })
 
-    readonly property var labelledTypes: [
-        "ConfigSwitch", "ConfigSpinBox", "ConfigTextArea", "ConfigSelectionArray",
-        "ConfigComboBox", "ConfigSlider", "ConfigSelectionShapeArray", "ConfigRow",
-        "ColorSelectionArray", "ContentSubsection"
-    ]
+    property var entriesByPage: SettingsOptionCatalog.entries.reduce((acc, entry) => {
+        const id = String(entry.pageId ?? "");
+        if (!acc[id]) acc[id] = [];
+        acc[id].push(entry);
+        return acc;
+    }, {})
 
-    function parsePage(source) {
-        const typeOpen = /^\s*([A-Z][\w.]*)\s*\{/;
-        const labelProp = /^\s*(title|text):\s*Translation\.tr\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*\)/;
-        const entries = [];
-        const stack = [];
-        let section = "";
-        let subsection = "";
-        for (const line of source.split("\n")) {
-            const prop = line.match(labelProp);
-            const type = stack.length > 0 ? stack[stack.length - 1] : null;
-            if (prop && type) {
-                const label = (prop[2] ?? prop[3]).replace(/\\(["'])/g, "$1");
-                if (type === "ContentSection" && prop[1] === "title") {
-                    section = label;
-                    subsection = "";
-                    entries.push({ kind: "section", section: label, subsection: "", label: label });
-                } else if (root.labelledTypes.includes(type)) {
-                    entries.push({ kind: "option", section: section, subsection: type === "ContentSubsection" ? "" : subsection, label: label });
-                    if (type === "ContentSubsection") subsection = label;
-                }
-            }
-            const opens = (line.match(/\{/g) || []).length;
-            const closes = (line.match(/\}/g) || []).length;
-            for (let i = 0; i < closes; i++) stack.pop();
-            const typeMatch = line.match(typeOpen);
-            for (let i = 0; i < opens; i++) stack.push(i === 0 && typeMatch ? typeMatch[1] : null);
-        }
-        return entries;
-    }
-
-    function indexPage(pageId, source) {
-        const next = Object.assign({}, root.entriesByPage);
-        next[pageId] = root.parsePage(source);
-        root.entriesByPage = next;
-    }
-
-    // Keybinds are not written as labelled QML controls, so parsePage() never
-    // sees them. Build their entries from the same live services the Keyboard
-    // page renders instead — the index and the rows then agree on what exists.
-    // The labels come from KeybindLabels, which the rows also use as their
-    // `title`, so a search result can be handed to ContentPage.goTo() and find
-    // the exact row it points at.
+    // Keybinds are not Config options, so they are indexed from the live
+    // services the Keyboard page renders. `includeKeybinds` is opt-in: only
+    // the Settings pane asks for them; the shell-wide launcher does not.
     function keybindEntries() {
         const entries = [];
         for (const item of (ManagedKeybinds.editableEntries ?? [])) {
@@ -84,11 +48,8 @@ Singleton {
         return entries;
     }
 
-    // `includeKeybinds` is opt-in: only the Settings pane search asks for it.
-    // The shell-wide launcher calls search() with two arguments, so its results
-    // stay exactly as they were.
     function search(query, limit, includeKeybinds) {
-        const tokens = query.toLowerCase().trim().split(/\s+/).filter(t => t.length > 0);
+        const tokens = String(query ?? "").toLowerCase().trim().split(/\s+/).filter(t => t.length > 0);
         if (tokens.length === 0) return [];
 
         const results = [];
@@ -98,23 +59,39 @@ Singleton {
             if (pageScore > 0) {
                 results.push({
                     pageId: page.id, pageName: page.name, icon: page.icon,
-                    kind: "page", section: "", label: page.name, score: pageScore + 50
+                    kind: "page", section: "", label: page.name, score: pageScore + 50,
+                    path: "", control: null
                 });
             }
             for (const entry of (root.entriesByPage[page.id] ?? [])) {
                 const label = Translation.tr(entry.label);
+                const rawLabel = String(entry.label ?? "");
                 const section = Translation.tr(entry.section);
+                const path = String(entry.path ?? "");
                 const keywords = (root.pageKeywords[page.id] ?? []).join(" ");
-                const haystack = (label + " " + entry.label + " " + section + " " + pageName + " " + keywords).toLowerCase();
+                const haystack = (label + " " + rawLabel + " " + section + " "
+                    + pageName + " " + keywords + " " + path + " "
+                    + path.replace(/\./g, " ")).toLowerCase();
                 if (!tokens.every(t => haystack.includes(t))) continue;
+
                 const labelScore = Math.max(
                     root.scoreText(label.toLowerCase(), tokens),
-                    root.scoreText(entry.label.toLowerCase(), tokens)
+                    root.scoreText(rawLabel.toLowerCase(), tokens)
                 );
+                let score = labelScore + (entry.kind === "section" ? 10 : 0);
+                const queryText = tokens.join(" ");
+                if (path) {
+                    if (path.toLowerCase() === queryText) score += 30;
+                    else if (path.toLowerCase().endsWith(queryText)) score += 15;
+                }
                 results.push({
-                    pageId: page.id, pageName: page.name, icon: page.icon,
-                    kind: entry.kind, section: section, label: label, rawLabel: entry.label, rawSection: entry.section, subsection: Translation.tr(entry.subsection ?? ""), rawSubsection: entry.subsection ?? "",
-                    score: labelScore + (entry.kind === "section" ? 10 : 0)
+                    pageId: page.id, pageName: page.name, icon: entry.icon ?? page.icon,
+                    kind: entry.kind, section: section, label: label,
+                    rawLabel: rawLabel, rawSection: entry.section ?? "",
+                    subsection: Translation.tr(entry.subsection ?? ""),
+                    rawSubsection: entry.subsection ?? "",
+                    path: path, control: SettingsOptionCatalog.controlFor(entry),
+                    score: score
                 });
             }
         }
@@ -136,7 +113,7 @@ Singleton {
                 results.push({
                     pageId: "keyboard", pageName: pageName, icon: "keyboard",
                     kind: "keybind", section: section, label: label, rawLabel: label,
-                    subsection: "", rawSubsection: "", score: score
+                    subsection: "", rawSubsection: "", path: "", control: null, score: score
                 });
             }
         }
@@ -156,14 +133,5 @@ Singleton {
             else score += 20;
         }
         return score;
-    }
-
-    Instantiator {
-        model: SettingsPages.pages
-        delegate: FileView {
-            required property var modelData
-            path: FileUtils.trimFileProtocol(Quickshell.shellPath(modelData.path))
-            onLoaded: root.indexPage(modelData.id, text())
-        }
     }
 }
