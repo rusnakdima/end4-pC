@@ -380,6 +380,7 @@ TestCase {
         wait(150);
         const results = LauncherSearch.tabResults.slice();
         Config.options.search.prefix.clipboard = savedPrefix;
+        wait(200);
         Cliphist.entries = savedEntries;
         resetTabs();
         for (const entry of results)

@@ -30,9 +30,16 @@ Singleton {
     property string booruDownloads: FileUtils.trimFileProtocol(Directories.pictures  + "/homework")
     property string booruDownloadsNsfw: FileUtils.trimFileProtocol(Directories.pictures + "/homework/🌶️")
     property string latexOutput: FileUtils.trimFileProtocol(`${Directories.cache}/media/latex`)
-    property string shellConfig: FileUtils.trimFileProtocol(`${Directories.config}/illogical-impulse`)
+    // Config layer roots. END4PC_CONFIG_ROOT lets hosted tests point the
+    // whole stack at a temporary tree without touching the real config.
+    readonly property string configRoot: Quickshell.env("END4PC_CONFIG_ROOT") || Directories.config
+    property string shellConfig: FileUtils.trimFileProtocol(`${Directories.configRoot}/illogical-impulse`)
     property string shellConfigName: "config.json"
     property string shellConfigPath: `${Directories.shellConfig}/${Directories.shellConfigName}`
+    property string legacyConfigPath: shellConfigPath
+    property string userOverridePath: `${Directories.shellConfig}/user-overrides.json`
+    property string mergedConfigPath: FileUtils.trimFileProtocol(`${Directories.configRoot}/quickshell/end4-pC/state/config/merged.json`)
+    property string systemDefaultsPath: Quickshell.shellPath("defaults/system-config.json")
 	property string todoPath: FileUtils.trimFileProtocol(`${Directories.state}/user/todo.json`)
 	property string notesPath: FileUtils.trimFileProtocol(`${Directories.state}/user/notes.txt`)
 	property string calendarPath: FileUtils.trimFileProtocol(`${Directories.state}/user/calendar.json`)

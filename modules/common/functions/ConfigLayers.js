@@ -43,6 +43,19 @@ function diffFromSystem(system, current) {
     return diff;
 }
 
+// JsonAdapter/JsonObject instances serialize an `objectName` field; strip it
+// before diffing or saving so QML metadata never reaches the user file.
+function stripMeta(value) {
+    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map(stripMeta);
+    const out = {};
+    for (const key of Object.keys(value)) {
+        if (key === "objectName") continue;
+        out[key] = stripMeta(value[key]);
+    }
+    return out;
+}
+
 function hasPath(tree, path) {
     let node = tree;
     for (const part of String(path ?? "").split(".")) {

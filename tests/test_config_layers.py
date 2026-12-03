@@ -60,6 +60,20 @@ class ConfigLayersTests(unittest.TestCase):
         self.assertTrue(self.data["has"])
         self.assertFalse(self.data["missing"])
 
+    def test_strip_meta_removes_qml_object_names(self):
+        runner = (
+            "const fs=require('fs'),vm=require('vm');"
+            "const src=fs.readFileSync(process.argv[1],'utf8').replace(/^\\.pragma\\s+library\\s*$/m,'');"
+            "const ctx={};vm.createContext(ctx);vm.runInContext(src,ctx);"
+            "process.stdout.write(JSON.stringify(ctx.stripMeta({"
+            "objectName:'adapter',keep:1,child:{objectName:'x',v:2}})));"
+        )
+        result = subprocess.run(
+            ["node", "-e", runner, str(HELPER)],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(json.loads(result.stdout), {"keep": 1, "child": {"v": 2}})
+
 
 if __name__ == "__main__":
     unittest.main()

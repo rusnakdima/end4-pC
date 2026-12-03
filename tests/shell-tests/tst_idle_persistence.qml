@@ -9,7 +9,7 @@ import qs.modules.common
  * that applies after a restart, so the value has to reach the config file
  * and not just the in-memory adapter. The panel writes the value with
  * `Config.options.hyprland.idle.<key> = seconds`; this test drives exactly
- * that assignment.
+ * that assignment against a sandbox merged file and user-override file.
  *
  * Like tst_config, everything happens against a sandbox file, so the real
  * ~/.config/illogical-impulse/config.json is never written.
@@ -19,8 +19,10 @@ TestCase {
     name: "IdlePersistence"
     when: true
 
-    property string sandboxPath: "/tmp/end4-pc-shell-test-idle-config.json"
+    property string sandboxPath: "/tmp/end4-pc-shell-test-idle-overrides.json"
+    property string overridesPath: "/tmp/end4-pc-shell-test-idle-overrides.json"
     property string originalPath: ""
+    property string originalOverridesPath: ""
     property bool readerLoaded: false
 
     // A plain reader: it shows what is actually on disk after each write.
@@ -31,15 +33,17 @@ TestCase {
     }
 
     function enterSandbox() {
-        if (testCase.originalPath === "")
-            testCase.originalPath = Config.filePath;
-        if (Config.filePath !== testCase.sandboxPath)
-            Config.filePath = testCase.sandboxPath;
-        reader.path = testCase.sandboxPath;
+        if (testCase.originalPath === "") {
+            testCase.originalPath = Directories.mergedConfigPath;
+            testCase.originalOverridesPath = Directories.userOverridePath;
+        }
+        Directories.mergedConfigPath = testCase.sandboxPath;
+        Directories.userOverridePath = testCase.overridesPath;
+        Config.applyLayers();
+        wait(600);
+        reader.path = testCase.overridesPath;
 
-        // The adapter switches to the sandbox asynchronously: let it load
-        // before any value is written, or the load could overwrite the
-        // write the test is about to make.
+        // Wait until the generated merged file is readable before writing.
         for (let i = 0; i < 100; ++i) {
             testCase.readerLoaded = false;
             reader.reload();
@@ -50,15 +54,17 @@ TestCase {
     }
 
     function leaveSandbox() {
-        if (testCase.originalPath !== "" && Config.filePath === testCase.sandboxPath)
-            Config.filePath = testCase.originalPath;
+        Directories.mergedConfigPath = testCase.originalPath;
+        Directories.userOverridePath = testCase.originalOverridesPath;
+        Config.applyLayers();
     }
 
     function diskIdle() {
         testCase.readerLoaded = false;
         reader.reload();
         tryVerify(() => testCase.readerLoaded, 2000, "sandbox reload timed out");
-        return JSON.parse(reader.text()).hyprland.idle;
+        const data = JSON.parse(reader.text());
+        return (data.hyprland?.idle ?? {});
     }
 
     function test_idle_values_reach_the_config_file() {
@@ -75,12 +81,14 @@ TestCase {
             Config.options.hyprland.idle.lock = 301;
             Config.options.hyprland.idle.screenOff = 602;
             Config.options.hyprland.idle.suspend = 903;
+            wait(200);
             tryVerify(() => {
                 try { return diskIdle().lock === 301; } catch (e) { return false; }
             }, 3000, "the seeded idle baseline never reached the file");
 
             // The assignment the settings rows make on edit.
             Config.options.hyprland.idle.lock = 321;
+            wait(200);
             tryVerify(() => {
                 try { return diskIdle().lock === 321; } catch (e) { return false; }
             }, 3000, "lock=321 never reached the config file");
@@ -95,7 +103,7 @@ TestCase {
             Config.options.hyprland.idle.screenOff = original.screenOff;
             Config.options.hyprland.idle.suspend = original.suspend;
             tryVerify(() => {
-                try { return diskIdle().lock === original.lock; } catch (e) { return false; }
+                try { return diskIdle().lock === undefined || diskIdle().lock === original.lock; } catch (e) { return false; }
             }, 3000, "the original idle values were not written back");
             leaveSandbox();
         }
@@ -114,13 +122,14 @@ TestCase {
             }, 3000, "the seeded idle lock never reached the file");
 
             Config.options.hyprland.idle.lock = 0;
+            wait(200);
             tryVerify(() => {
                 try { return diskIdle().lock === 0; } catch (e) { return false; }
             }, 3000, "lock=0 (Never) never reached the config file");
         } finally {
             Config.options.hyprland.idle.lock = original;
             tryVerify(() => {
-                try { return diskIdle().lock === original; } catch (e) { return false; }
+                try { return diskIdle().lock === undefined || diskIdle().lock === original; } catch (e) { return false; }
             }, 3000, "the original idle lock value was not written back");
             leaveSandbox();
         }

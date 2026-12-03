@@ -77,6 +77,7 @@ TestCase {
                 found = true;
         }
         Config.options.search.prefix.clipboard = savedPrefix;
+        wait(200);
         Cliphist.entries = savedEntries;
         widget.destroy();
         reset();

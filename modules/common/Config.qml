@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.modules.common.functions
+import "functions/ConfigLayers.js" as Layers
 
 Singleton {
     id: root
@@ -12,6 +13,55 @@ Singleton {
     property bool ready: false
     property int readWriteDelay: 50 // milliseconds
     property bool blockWrites: false
+
+    // Layered config: system defaults from the checkout, user overrides from
+    // a separate JSON file, and a generated merged file for the JsonAdapter.
+    property var systemTree: ({})
+    property var userTree: ({})
+    property bool applyingLayers: false
+    property bool suppressUserReload: false
+    property bool migrating: false
+    property bool needMigration: false
+    property bool layersInitialised: false
+    property bool userReady: false
+
+    function applyValues(tree, prefix) {
+        for (const key of Object.keys(tree ?? {})) {
+            const value = tree[key];
+            const path = prefix ? `${prefix}.${key}` : key;
+            if (value !== null && typeof value === "object" && !Array.isArray(value))
+                applyValues(value, path);
+            else
+                root.setNestedValue(path, value);
+        }
+    }
+
+    function applyLayers() {
+        if (Object.keys(root.systemTree).length > 0 && root.userReady)
+            root.layersInitialised = true;
+        applyTimer.restart();
+    }
+
+    function writeUserOverrides() {
+        if (!root.layersInitialised || root.applyingLayers || root.blockWrites) return;
+        const current = Layers.stripMeta(JSON.parse(JSON.stringify(configOptionsJsonAdapter)));
+        const diff = Layers.diffFromSystem(root.systemTree, current);
+        // The diff is authoritative: restoring a system default removes the
+        // key from the user file instead of leaving a stale override behind.
+        const complete = diff;
+        root.userTree = complete;
+        root.suppressUserReload = true;
+        userView.setText(JSON.stringify(complete));
+        // The suppressed watcher load must not be the only path back to the
+        // merged file; regenerate it explicitly after the user write.
+        applyTimer.restart();
+    }
+
+    function migrateLegacy() {
+        if (root.migrating) return;
+        root.migrating = true;
+        legacyView.reload();
+    }
 
     // Sets a nested config value by dotted path.
     // Returns false when the path does not exist or an intermediate segment is not an
@@ -57,32 +107,120 @@ Singleton {
         id: fileReloadTimer
         interval: root.readWriteDelay
         repeat: false
-        onTriggered: {
-            configFileView.reload()
-        }
+        onTriggered: mergedView.reload()
     }
 
     Timer {
         id: fileWriteTimer
         interval: root.readWriteDelay
         repeat: false
+        onTriggered: root.writeUserOverrides()
+    }
+
+    Timer {
+        id: applyTimer
+        interval: 60
+        repeat: false
         onTriggered: {
-            configFileView.writeAdapter()
+            root.applyingLayers = true;
+            const merged = Layers.deepMerge(root.systemTree, root.userTree);
+            root.blockWrites = true;
+            root.applyValues(merged, "");
+            root.blockWrites = false;
+            mergedView.setText(JSON.stringify(merged));
+            mergedReloadTimer.restart();
+        }
+    }
+
+    Timer {
+        id: mergedReloadTimer
+        interval: 60
+        repeat: false
+        onTriggered: {
+            mergedView.reload();
+            root.applyingLayers = false;
         }
     }
 
     FileView {
-        id: configFileView
-        path: root.filePath
+        id: systemView
+        path: Directories.systemDefaultsPath
+        onLoaded: {
+            try { root.systemTree = JSON.parse(text() ?? "{}"); }
+            catch (e) { root.systemTree = {}; }
+            root.applyLayers();
+        }
+        onLoadFailed: {
+            root.systemTree = {};
+            root.applyLayers();
+        }
+    }
+
+    FileView {
+        id: userView
+        path: Directories.userOverridePath
+        watchChanges: true
+        blockWrites: root.blockWrites
+        onLoaded: {
+            root.userReady = true;
+            if (root.suppressUserReload) {
+                root.suppressUserReload = false;
+                return;
+            }
+            try { root.userTree = JSON.parse(text() ?? "{}"); }
+            catch (e) { root.userTree = {}; }
+            root.applyLayers();
+        }
+        onLoadFailed: error => {
+            root.userReady = true;
+            if (error == FileViewError.FileNotFound) {
+                root.needMigration = true;
+                root.migrateLegacy();
+                return;
+            }
+            root.userTree = {};
+            root.applyLayers();
+        }
+    }
+
+    FileView {
+        id: legacyView
+        path: Directories.legacyConfigPath
+        onLoaded: {
+            if (!root.needMigration) return;
+            root.needMigration = false;
+            let legacy = {};
+            try { legacy = JSON.parse(text() ?? "{}"); } catch (e) { legacy = {}; }
+            root.userTree = Layers.diffFromSystem(root.systemTree, legacy);
+            root.suppressUserReload = true;
+            userView.setText(JSON.stringify(root.userTree));
+            root.applyLayers();
+        }
+        onLoadFailed: {
+            if (!root.needMigration) return;
+            root.needMigration = false;
+            root.userTree = {};
+            root.applyLayers();
+        }
+    }
+
+    FileView {
+        id: mergedView
+        path: Directories.mergedConfigPath
         watchChanges: true
         blockWrites: root.blockWrites
         onFileChanged: fileReloadTimer.restart()
-        onAdapterUpdated: fileWriteTimer.restart()
-        onLoaded: root.ready = true
+        onAdapterUpdated: {
+            if (!root.applyingLayers && !root.blockWrites)
+                fileWriteTimer.restart();
+        }
+        onLoaded: {
+            root.ready = true;
+            root.applyingLayers = false;
+        }
         onLoadFailed: error => {
-            if (error == FileViewError.FileNotFound) {
-                writeAdapter();
-            }
+            if (error == FileViewError.FileNotFound)
+                root.applyLayers();
         }
 
         JsonAdapter {
