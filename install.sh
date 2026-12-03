@@ -1108,6 +1108,10 @@ install_ii_config() {
   }
 }
 JSONEOF
+    local overrides="$TARGET_HOME/.config/illogical-impulse/user-overrides.json"
+    if [[ ! -f "$overrides" ]]; then
+        printf '{}\n' > "$overrides"
+    fi
     if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" ]]; then
         chown "$TARGET_USER:" "$cfg" 2>/dev/null || true
     fi

@@ -9,7 +9,7 @@
 #   presets.sh --import-zip <zip_path>
 
 CONFIG_DIR="$HOME/.config/illogical-impulse"
-CONFIG_FILE="$CONFIG_DIR/config.json"
+CONFIG_FILE="$CONFIG_DIR/user-overrides.json"
 LOCAL_PRESETS_DIR="$CONFIG_DIR/presets"
 ONLINE_PRESETS_DIR="$HOME/.cache/quickshell/presets"
 IMPORTED_PRESETS_DIR="$HOME/.cache/quickshell/presets_imported"

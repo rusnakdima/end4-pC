@@ -12,7 +12,7 @@ import qs.modules.common.functions
 Singleton {
     id: root
 
-    property string configPath: Config.filePath ?? `${FileUtils.trimFileProtocol(Directories.config)}/config.json`
+    property string configPath: Directories.userOverridePath
     property string backupDir: `${FileUtils.trimFileProtocol(Directories.config)}/settings-backups`
 
     signal backupsChanged()

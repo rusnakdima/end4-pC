@@ -15,10 +15,12 @@ class SyncConfigLayerTests(unittest.TestCase):
     def test_defaults_json_is_exempt_from_user_edit_layer(self):
         self.assertIn('[[ "$rel" == defaults/* ]]', self.sync)
         self.assertIn('user-overrides.json', self.sync)
+        self.assertIn('--user-config', self.sync)
 
     def test_install_seeds_and_verifies_user_config(self):
         self.assertIn('user-overrides.json', self.install)
         self.assertIn('user-overrides.json exists', self.install)
+        self.assertIn(r"printf '{}\n'", self.install)
 
 
 if __name__ == "__main__":

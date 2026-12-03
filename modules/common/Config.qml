@@ -44,6 +44,9 @@ Singleton {
 
     function writeUserOverrides() {
         if (!root.layersInitialised || root.applyingLayers || root.blockWrites) return;
+        // A pending layer apply would re-apply the old userTree over this
+        // in-flight value; defer it until the new tree is stored.
+        applyTimer.stop();
         const current = Layers.stripMeta(JSON.parse(JSON.stringify(configOptionsJsonAdapter)));
         const diff = Layers.diffFromSystem(root.systemTree, current);
         // The diff is authoritative: restoring a system default removes the
@@ -838,7 +841,6 @@ Singleton {
                     property bool showDarkModeToggle: false
                     property bool showPerformanceProfileToggle: false
                     property bool showScreenRecord: false
-                    property bool showSessionRestore: true
                     property bool showSttToggle: false
                     property bool showVoiceAssistantToggle: true
                 }

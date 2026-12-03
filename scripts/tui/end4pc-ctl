@@ -39,7 +39,7 @@ RELOAD_TOOL = PROJECT / "scripts/hyprland/reload-shell.sh"
 FAST_SYNC_TOOL = PROJECT / "scripts/tui/end4pc-fast-sync"
 XDG_CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
 # Same file the QML Config singleton reads/writes (modules/common/Directories.qml).
-AP_CONFIG_FILE = XDG_CONFIG_HOME / "illogical-impulse" / "config.json"
+AP_CONFIG_FILE = XDG_CONFIG_HOME / "illogical-impulse" / "user-overrides.json"
 AP_DEFAULTS = {"ssid": "archpc-ap", "passphrase": "aic8800ap", "channel": 0}
 
 

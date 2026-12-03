@@ -19,9 +19,14 @@ class ConfigPathRedirectTests(unittest.TestCase):
 
     def test_direct_writers_target_user_overrides(self):
         for path in ("scripts/colors/switchwall.sh", "scripts/colors/applycolor.sh",
-                     "scripts/hyprland/autostart.py", "modules/ii/settings/SettingsContent.qml"):
+                     "scripts/hyprland/autostart.py", "modules/ii/settings/SettingsContent.qml",
+                     "scripts/ai/gemini-translate.sh", "scripts/presets.sh",
+                     "scripts/tui/end4pc-ctl"):
             with self.subTest(path=path):
                 self.assertIn("user-overrides.json", text(path))
+
+    def test_backups_target_user_override_file(self):
+        self.assertIn("Directories.userOverridePath", text("services/ConfigBackups.qml"))
 
 
 if __name__ == "__main__":

@@ -27,3 +27,4 @@ class ConfigPrecedenceTests(unittest.TestCase):
     def test_legacy_migration_is_guarded(self):
         self.assertIn("needMigration", self.config)
         self.assertIn("root.migrating", self.config)
+        self.assertIn("applyTimer.stop()", self.config)

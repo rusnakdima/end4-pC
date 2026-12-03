@@ -1,6 +1,9 @@
 {
   "keybinds": {
-    "overrides": {}
+    "overrides": {},
+    "adds": [],
+    "disabled": [],
+    "seriesOverrides": {}
   },
   "hotspot": {
     "ssid": "archpc-ap",
@@ -13,7 +16,13 @@
     "weeb": 1
   },
   "ai": {
-    "systemPrompt": "## Style\n- Use casual tone, don't be formal!\n- Always be brief and to the point, unless asked otherwise\n- Don't repeat the user's question\n- Be approachable: Avoid using overly complicated, domain-specific terms and provide analogies when asked to explain a concept\n\n## Context (ignore when irrelevant)\n- You are a helpful and inspiring sidebar assistant on a {DISTRO} Linux system\n- Desktop environment: {DE}\n- Current date & time: {DATETIME}\n- Focused app: {WINDOWCLASS}\n\n## Presentation\n- Use Markdown features in your response: \n  - **Bold** text to **highlight keywords** in your response\n  - **Split long information into small sections** with h2 headers and a relevant emoji at the start of it (for example `## 🐧 Linux`). Bullet points are preferred over long paragraphs, unless you're offering writing support or instructed otherwise by the user.\n- Asked to compare different options? You should firstly use a table to compare the main aspects, then elaborate or include relevant comments from online forums *after* the table. Make sure to provide a final recommendation for the user's use case!\n- Use LaTeX formatting for mathematical and scientific notations whenever appropriate. Enclose all LaTeX '$$' delimiters. NEVER generate LaTeX code in a latex block unless the user explicitly asks for it. DO NOT use LaTeX for regular documents (resumes, letters, essays, CVs, etc.).\n\nThanks!\n"
+    "systemPrompt": "## Style\n- Use casual tone, don't be formal!\n- Always be brief and to the point, unless asked otherwise\n- Don't repeat the user's question\n- Be approachable: Avoid using overly complicated, domain-specific terms and provide analogies when asked to explain a concept\n\n## Context (ignore when irrelevant)\n- You are a helpful and inspiring sidebar assistant on a {DISTRO} Linux system\n- Desktop environment: {DE}\n- Current date & time: {DATETIME}\n- Focused app: {WINDOWCLASS}\n\n## Presentation\n- Use Markdown features in your response: \n  - **Bold** text to **highlight keywords** in your response\n  - **Split long information into small sections** with h2 headers and a relevant emoji at the start of it (for example `## 🐧 Linux`). Bullet points are preferred over long paragraphs, unless you're offering writing support or instructed otherwise by the user.\n- Asked to compare different options? You should firstly use a table to compare the main aspects, then elaborate or include relevant comments from online forums *after* the table. Make sure to provide a final recommendation for the user's use case!\n- Use LaTeX formatting for mathematical and scientific notations whenever appropriate. Enclose all LaTeX '$$' delimiters. NEVER generate LaTeX code in a latex block unless the user explicitly asks for it. DO NOT use LaTeX for regular documents (resumes, letters, essays, CVs, etc.).\n\nThanks!\n",
+    "tool": "functions",
+    "ollamaNumCtx": 32768,
+    "vllmEndpoint": "http://localhost:8000",
+    "ollamaEndpoint": "http://localhost:11434",
+    "lmStudioEndpoint": "http://localhost:1234",
+    "defaultProvider": "auto"
   },
   "stt": {
     "enabled": false,
@@ -197,221 +206,241 @@
       "nextId": 2,
       "tree": "{\"t\":\"leaf\",\"id\":1,\"img\":\"\"}"
     },
-    "lockWall": "",
-    "widgetsLocked": false
-  },
-  "widgets": {
-    "glass": {
-      "enable": false,
-      "tint": "transparent",
-      "tintStrength": 0.3,
-      "rimWidth": 16,
-      "pull": 26,
-      "split": 0.06,
-      "haze": 3,
-      "vividness": 1.3,
-      "sheen": 0.55
-    },
-    "clock": {
-      "cookie": {
-        "aiStyling": false,
-        "sides": 14,
-        "dialNumberStyle": "full",
-        "hourHandStyle": "fill",
-        "minuteHandStyle": "medium",
-        "secondHandStyle": "dot",
-        "dateStyle": "bubble",
-        "timeIndicators": true,
-        "hourMarks": false,
-        "constantlyRotate": false,
-        "useSineCookie": false
+    "widgets": {
+      "glass": {
+        "enable": false,
+        "tint": "transparent",
+        "tintStrength": 0.3,
+        "rimWidth": 16,
+        "pull": 26,
+        "split": 0.06,
+        "haze": 3,
+        "vividness": 1.3,
+        "sheen": 0.55
       },
-      "digital": {
-        "font": {
-          "family": "Google Sans Flex",
-          "weight": 350,
-          "width": 100,
-          "size": 90,
-          "roundness": 0
+      "clock": {
+        "cookie": {
+          "aiStyling": false,
+          "sides": 14,
+          "dialNumberStyle": "full",
+          "hourHandStyle": "fill",
+          "minuteHandStyle": "medium",
+          "secondHandStyle": "dot",
+          "dateStyle": "bubble",
+          "timeIndicators": true,
+          "hourMarks": false,
+          "constantlyRotate": false,
+          "useSineCookie": false
         },
-        "adaptiveAlignment": true,
-        "showDate": true,
-        "animateChange": true,
+        "digital": {
+          "font": {
+            "family": "Google Sans Flex",
+            "weight": 350,
+            "width": 100,
+            "size": 90,
+            "roundness": 0
+          },
+          "adaptiveAlignment": true,
+          "showDate": true,
+          "animateChange": true,
+          "vertical": false
+        },
+        "daily": {
+          "variant": "badge"
+        },
+        "pixel": {
+          "orientation": "vertical"
+        },
+        "quote": {
+          "enable": false,
+          "text": "",
+          "followClock": false
+        },
+        "enable": true,
+        "showOnlyWhenLocked": false,
+        "placementStrategy": "leastBusy",
+        "x": 100,
+        "y": 100,
+        "z": 0,
+        "style": "cookie",
+        "color": "",
+        "styleLocked": "cookie"
+      },
+      "weather": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0,
+        "sizeMode": "1x3"
+      },
+      "calendar": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0,
+        "sizeMode": "2x2"
+      },
+      "worldClock": {
+        "enable": false,
+        "timezones": [
+          "Australia/Sydney",
+          "Asia/Tokyo",
+          "Europe/London",
+          "America/New_York"
+        ],
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0,
+        "sizeMode": "2x2",
+        "vertical": false,
+        "clockCount": 4
+      },
+      "notes": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0
+      },
+      "todo": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0
+      },
+      "userCard": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0,
+        "sizeMode": "1x2"
+      },
+      "images": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0
+      },
+      "visualizer": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 0,
+        "y": 0,
+        "z": -1000,
+        "style": "bars",
+        "colorSource": "theme",
+        "sensitivity": 1,
+        "height": 260,
+        "ringSize": 380
+      },
+      "customImage": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0,
+        "path": "",
+        "shape": "Cookie4Sided",
+        "size": 200
+      },
+      "imageCard": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0,
+        "path": "",
+        "sizeMode": "1x2"
+      },
+      "sticker": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0,
+        "path": "",
+        "size": 200,
+        "rotation": 0,
+        "outlineColor": "#ffffff",
+        "outlineWidth": 8
+      },
+      "resources": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0,
         "vertical": false
       },
-      "daily": {
-        "variant": "badge"
-      },
-      "pixel": {
-        "orientation": "vertical"
-      },
-      "quote": {
+      "timers": {
         "enable": false,
-        "text": "",
-        "followClock": false
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 100,
+        "z": 0,
+        "vertical": false
       },
-      "enable": true,
-      "showOnlyWhenLocked": false,
-      "placementStrategy": "leastBusy",
-      "x": 100,
-      "y": 100,
-      "z": 0,
-      "style": "cookie",
-      "color": "",
-      "styleLocked": "cookie"
+      "media": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 800,
+        "y": 500,
+        "z": 0,
+        "sizeMode": "1x3"
+      },
+      "customText": {
+        "enable": false,
+        "placementStrategy": "free",
+        "x": 400,
+        "y": 300,
+        "z": 0,
+        "content": "Hello world",
+        "fontFamily": "Caveat",
+        "fontSize": 72,
+        "color": "",
+        "alignment": "center",
+        "shadow": true
+      },
+      "blurWidgets": false,
+      "blurRadius": 32,
+      "shadow": true,
+      "menuHidden": []
     },
-    "weather": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0,
-      "sizeMode": "1x3"
+    "liveWallpaper": {
+      "pauseOnBattery": false,
+      "pauseBelowPercent": 0
     },
-    "calendar": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0,
-      "sizeMode": "2x2"
+    "vnc": {
+      "disableWallpaper": true
     },
-    "worldClock": {
-      "enable": false,
-      "timezones": [
-        "Australia/Sydney",
-        "Asia/Tokyo",
-        "Europe/London",
-        "America/New_York"
-      ],
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0,
-      "sizeMode": "2x2",
-      "vertical": false,
-      "clockCount": 4
-    },
-    "notes": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0
-    },
-    "todo": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0
-    },
-    "userCard": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0,
-      "sizeMode": "1x2"
-    },
-    "images": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0
-    },
-    "visualizer": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 0,
-      "y": 0,
-      "z": -1000,
-      "style": "bars",
-      "colorSource": "theme",
-      "sensitivity": 1,
-      "height": 260,
-      "ringSize": 380
-    },
-    "customImage": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0,
-      "path": "",
-      "shape": "Cookie4Sided",
-      "size": 200
-    },
-    "imageCard": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0,
-      "path": "",
-      "sizeMode": "1x2"
-    },
-    "sticker": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0,
-      "path": "",
-      "size": 200,
-      "rotation": 0,
-      "outlineColor": "#ffffff",
-      "outlineWidth": 8
-    },
-    "resources": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0,
-      "vertical": false
-    },
-    "timers": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 100,
-      "z": 0,
-      "vertical": false
-    },
-    "media": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 800,
-      "y": 500,
-      "z": 0,
-      "sizeMode": "1x3"
-    },
-    "customText": {
-      "enable": false,
-      "placementStrategy": "free",
-      "x": 400,
-      "y": 300,
-      "z": 0,
-      "content": "Hello world",
-      "fontFamily": "Caveat",
-      "fontSize": 72,
-      "color": "",
-      "alignment": "center",
-      "shadow": true
-    },
-    "blurWidgets": false,
+    "lockWall": "",
+    "widgetsLocked": false,
+    "showGrid": true,
+    "showBlur": false,
     "blurRadius": 32,
-    "shadow": true,
-    "menuHidden": []
-  },
-  "liveWallpaper": {
-    "pauseOnBattery": false,
-    "pauseBelowPercent": 0
-  },
-  "vnc": {
-    "disableWallpaper": true
+    "splitRatio": "100",
+    "splitSide": "left",
+    "showSnapLines": true,
+    "screenList": [],
+    "wallpaperPath": "",
+    "inShellVideo": true,
+    "centeredWallpaper": false,
+    "centeredWallpaperShape": "Cookie7Sided",
+    "centeredWallpaperSize": 400,
+    "centeredWallpaperColor": "primaryContainer",
+    "centeredWallpaperOnlyWhenLocked": false,
+    "centeredWallpaperShapeCycle": true,
+    "centeredWallpaperImage": "",
+    "wallpaperAnimation": "magic",
+    "enableWallpaperPreview": false,
+    "thumbnailPath": "",
+    "hideWhenFullscreen": true
   },
   "bar": {
     "autoHide": {
@@ -898,7 +927,26 @@
       "android": {
         "columns": 5
       },
+      "classic": {
+        "toggles": [
+          "network",
+          "bluetooth",
+          "hotspot",
+          "nightLight",
+          "liveWallpaper",
+          "gameMode",
+          "idleInhibitor",
+          "easyEffects",
+          "cloudflareWarp"
+        ]
+      },
       "style": "android"
+    },
+    "quickSliders": {
+      "enable": true,
+      "showVolume": true,
+      "showBrightness": true,
+      "showKeyboardBrightness": false
     },
     "sectionOrder": [
       "banner",
@@ -917,25 +965,6 @@
     "keepRightSidebarLoaded": true,
     "leftLastPage": "home",
     "leftRememberPage": true
-  },
-  "classic": {
-    "toggles": [
-      "network",
-      "bluetooth",
-      "hotspot",
-      "nightLight",
-      "liveWallpaper",
-      "gameMode",
-      "idleInhibitor",
-      "easyEffects",
-      "cloudflareWarp"
-    ]
-  },
-  "quickSliders": {
-    "enable": true,
-    "showVolume": true,
-    "showBrightness": true,
-    "showKeyboardBrightness": false
   },
   "custom": {
     "distroIcon": "google-gemini-symbolic",
@@ -1094,34 +1123,5 @@
       "force2CharDayOfWeek": true
     }
   },
-  "panelFamily": "ii",
-  "adds": [],
-  "disabled": [],
-  "seriesOverrides": {},
-  "tool": "functions",
-  "ollamaNumCtx": 32768,
-  "vllmEndpoint": "http://localhost:8000",
-  "ollamaEndpoint": "http://localhost:11434",
-  "lmStudioEndpoint": "http://localhost:1234",
-  "defaultProvider": "auto",
-  "showGrid": true,
-  "showBlur": false,
-  "blurRadius": 32,
-  "splitRatio": "100",
-  "splitSide": "left",
-  "showSnapLines": true,
-  "screenList": [],
-  "wallpaperPath": "",
-  "inShellVideo": true,
-  "centeredWallpaper": false,
-  "centeredWallpaperShape": "Cookie7Sided",
-  "centeredWallpaperSize": 400,
-  "centeredWallpaperColor": "primaryContainer",
-  "centeredWallpaperOnlyWhenLocked": false,
-  "centeredWallpaperShapeCycle": true,
-  "centeredWallpaperImage": "",
-  "wallpaperAnimation": "magic",
-  "enableWallpaperPreview": false,
-  "thumbnailPath": "",
-  "hideWhenFullscreen": true
+  "panelFamily": "ii"
 }

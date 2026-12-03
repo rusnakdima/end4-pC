@@ -895,6 +895,7 @@ generate_keybind_lua() {
     local overlay_note="none (defaults only)"
     if [[ -f "$keybind_overlay" ]]; then
         gen_cmd+=(--overlay "$keybind_overlay")
+        gen_cmd+=(--user-config "$TARGET_HOME/.config/illogical-impulse/user-overrides.json")
         overlay_note="$keybind_overlay (applied, never modified)"
     fi
 
