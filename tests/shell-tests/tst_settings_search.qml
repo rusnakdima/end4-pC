@@ -189,22 +189,21 @@ TestCase {
         }
     }
 
-    function test_search_tree_groups_hits_into_topic_page_section_leaf() {
+    function test_search_tree_groups_hits_into_page_section_leaf() {
         const tree = SettingsSearchIndex.searchTree("codec", 10, false);
         verify(tree.length > 0, "no tree for codec");
-        const topic = tree.find(node => node.nodeId === "topic:connectivity");
-        verify(topic !== undefined, "the connectivity topic must be present");
-        const network = topic.children.find(node => node.nodeId === "page:network");
-        verify(network !== undefined, "cast is a child page of network");
-        const cast = network.children.find(node => node.nodeId === "child:cast");
-        verify(cast !== undefined, "the cast child page must be present");
-        const stream = cast.children.find(node => node.kind === "section" && node.section === "Stream");
-        verify(stream !== undefined, "the Stream section must be present");
-        const codec = stream.children.find(node => node.label === "Codec");
+        const page = tree.find(node => node.nodeId === "page:cast");
+        verify(page !== undefined, "cast must be a top-level page node");
+        compare(page.label, "Network › Cast");
+        compare(page.depth, 0);
+        const section = page.children.find(node => node.kind === "section" && node.section === "Stream");
+        verify(section !== undefined, "the Stream section must be present");
+        compare(section.depth, 1);
+        const codec = section.children.find(node => node.label === "Codec");
         verify(codec !== undefined, "the Codec option must be a leaf");
-        compare(codec.result.rawLabel, "Codec");
-        compare(codec.result.kind, "option");
-        compare(codec.result.pageId, "cast", "the leaf keeps the original hit's navigation data");
+        compare(codec.depth, 2);
+        compare(codec.nodeId, "option:cast:Codec");
+        compare(codec.result.pageId, "cast");
     }
 
     function test_search_tree_leaves_match_the_flat_index() {

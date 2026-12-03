@@ -29,7 +29,7 @@ Rectangle {
     property var flatTreeRows: []
     property int activeTreeResultIndex: 0
     readonly property var searchTree: root.searchQuery
-        ? SettingsSearchIndex.searchTree(root.searchQuery, 40, true)
+        ? SettingsSearchIndex.searchTree(root.searchQuery, 20, true)
         : []
 
     readonly property int paneWidth: root.compact ? 232 : 264
@@ -294,18 +294,38 @@ Rectangle {
     }
 
     // Positioner Columns in this shell do not report an implicitHeight, so
-    // derive the scrollable height from the visible nav rows/headers instead
-    // of relying on paneColumn.implicitHeight (which stays 0).
+    // derive the scrollable height from the row data instead of relying on
+    // paneColumn.implicitHeight (which stays 0).
+    //
+    // This must never read delegate heights. Reading item.height from a
+    // binding on Flickable.contentHeight creates a feedback loop while the
+    // search tree rebuilds: a broad query (for example a single letter) could
+    // block the whole settings UI for minutes. The constants below mirror the
+    // fixed delegate heights used in the column and intentionally overestimate
+    // slightly, which is harmless for scrolling.
     function navContentHeight() {
         let total = 12;
-        const walk = item => {
-            if (!item || !item.visible) return;
-            const kids = item.children ?? [];
-            for (let i = 0; i < kids.length; i++) walk(kids[i]);
-            if (item.objectName && item.objectName.indexOf("settingsNav") === 0)
-                total += item.height + 6;
-        };
-        walk(paneColumn);
+        const rowSpacing = 6;
+
+        if (root.searchQuery && root.flatTreeRows.length > 0) {
+            total += root.flatTreeRows.length * 44; // 38px row + spacing
+            total += rowSpacing; // gap before the filtered page list
+        }
+
+        for (const section of root.navSections) {
+            if (root.searchQuery && !root.sectionHasVisibleRows(section.id))
+                continue;
+            total += 34; // section heading
+            for (const page of root.pagesInSection(section.id)) {
+                if (!root.pageVisible(page.id))
+                    continue;
+                total += 48; // 42px page row + spacing
+                for (const child of SettingsPages.childrenOf(page.id)) {
+                    if (root.pageVisible(child.id))
+                        total += 44; // 38px child row + spacing
+                }
+            }
+        }
         return total;
     }
 

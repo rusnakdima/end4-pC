@@ -697,6 +697,24 @@ TestCase {
         return null;
     }
 
+    // A single-character query expands the whole result tree. The sidebar's
+    // content height used to walk every delegate, which turned the rebuild
+    // into a layout feedback loop and blocked the UI for minutes. Keep a
+    // generous wall-clock guard so that regression cannot pass silently.
+    function test_broad_search_does_not_stall_the_sidebar() {
+        const sidebar = testCase.content.sidebarItem;
+        const field = testCase.content.searchFieldItem;
+        const started = Date.now();
+        field.text = "e";
+        tryVerify(() => sidebar.flatTreeRows.length > 10, 3000);
+        wait(300);
+        const elapsed = Date.now() - started;
+        verify(elapsed < 6000, "a broad settings query must not stall layout; took " + elapsed + "ms");
+        verify(sidebar.paneFlickableItem.contentHeight > 0,
+            "the sidebar must report a scrollable height for the result tree");
+        field.text = "";
+    }
+
     function test_search_tree_rows_render_and_deep_link_the_option() {
         const sidebar = testCase.content.sidebarItem;
         const field = testCase.content.searchFieldItem;
@@ -730,12 +748,12 @@ TestCase {
 
         const before = sidebar.visibleTreeRowIds();
         verify(before.length > 0, "there must be visible tree rows");
-        verify(sidebar.isTreeNodeExpanded("topic:connectivity"), "topics start expanded");
-        sidebar.toggleTreeNode("topic:connectivity");
+        verify(sidebar.isTreeNodeExpanded("page:cast"), "page nodes start expanded");
+        sidebar.toggleTreeNode("page:cast");
         const collapsed = sidebar.visibleTreeRowIds();
-        compare(collapsed.length, 1, "collapsing a topic must leave only its own re-expand row");
-        compare(collapsed[0], "topic:connectivity");
-        sidebar.toggleTreeNode("topic:connectivity");
+        compare(collapsed.length, 1, "collapsing a page must leave only its own re-expand row");
+        compare(collapsed[0], "page:cast");
+        sidebar.toggleTreeNode("page:cast");
         compare(sidebar.visibleTreeRowIds().length, before.length, "expanding restores the subtree");
 
         const index = sidebar.activeTreeResultIndex;
@@ -789,13 +807,13 @@ TestCase {
         testCase.collectTreeRows(sidebar, rows);
 
         const rowFor = id => rows.find(row => row.objectName === "settingsNavResult-" + id);
-        const topic = rowFor("topic:connectivity");
-        const child = rowFor("child:cast");
+        const page = rowFor("page:cast");
+        const section = rowFor("section:cast:Stream");
         const option = rowFor("option:cast:Codec");
-        verify(topic && child && option, "the topic, child page and option rows must all render");
+        verify(page && section && option, "the page, section and option rows must all render");
         const marginOf = row => row.contentItem ? row.contentItem.anchors.leftMargin : -1;
-        verify(marginOf(topic) < marginOf(child) && marginOf(child) < marginOf(option),
-            "deeper tree rows must be indented further: " + [marginOf(topic), marginOf(child), marginOf(option)]);
+        verify(marginOf(page) < marginOf(section) && marginOf(section) < marginOf(option),
+            "deeper tree rows must be indented further: " + [marginOf(page), marginOf(section), marginOf(option)]);
         for (const row of rows) {
             const controls = collectItems(row, item => item.hasControl !== undefined);
             compare(controls.length, 0, "the sidebar tree must not use the launcher's inline option cards");

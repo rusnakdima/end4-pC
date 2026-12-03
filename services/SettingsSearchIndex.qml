@@ -120,9 +120,9 @@ Singleton {
 
     /**
      * The sidebar's tree view of the same hits search() gives the launcher.
-     * Hits are grouped topic -> page -> child page -> section -> subsection ->
-     * option/keybind. The original hit objects are attached to the leaves so
-     * both surfaces deep-link through exactly the same result shape.
+     * Hits are grouped page -> section -> option/keybind. The original hit
+     * objects are attached to the leaves so both surfaces deep-link through
+     * exactly the same result shape.
      */
     function searchTree(query, limit, includeKeybinds) {
         const hits = root.search(query, limit, includeKeybinds);
@@ -149,85 +149,46 @@ Singleton {
             });
         }
 
-        // Group -> nav topic. Kept in the shared service so the tree and the
-        // sidebar use one hierarchy; test_settings_audit_fixes.py pins the
-        // sidebar's navSections against these groups.
-        const topicByGroup = {
-            profile: "account", "config-backups": "account",
-            connectivity: "connectivity", network: "connectivity",
-            appearance: "appearance", displays: "appearance",
-            "shell-dock": "shell-dock", spotlight: "shell-dock",
-            desktop: "desktop", advanced: "system", general: "system",
-            system: "system", keyboard: "system", about: "about"
-        };
-        const topicTitles = {
-            account: "Account", connectivity: "Connectivity",
-            appearance: "Display & Appearance", "shell-dock": "Shell & Dock",
-            desktop: "Wallpaper", system: "System", about: "About"
-        };
+        // Three levels only: page -> section -> option/keybind. Child pages
+        // are their own page rows labelled "Parent › Child"; subsections are
+        // folded into the section label instead of adding a fourth level.
         const makeNode = (nodeId, kind, label, pageId, depth, section, result) => ({
             nodeId: nodeId, kind: kind, label: label, pageId: pageId,
             depth: depth, section: section ?? "", result: result ?? null, children: []
         });
 
         const roots = [];
-        const topics = {};
         for (const hit of allHits) {
-            const page = pagesById[hit.pageId] ?? { id: hit.pageId, group: "system" };
+            const page = pagesById[hit.pageId] ?? { id: hit.pageId, name: hit.pageName ?? hit.pageId };
             const parent = page.parentId ? pagesById[page.parentId] : null;
-            const topicId = topicByGroup[(parent ?? page).group ?? ""] ?? "system";
-            let topic = topics[topicId];
-            if (!topic) {
-                topic = makeNode("topic:" + topicId, "topic",
-                    Translation.tr(topicTitles[topicId] ?? topicId), "", 0, "", null);
-                topics[topicId] = topic;
-                roots.push(topic);
-            }
-
-            const topId = parent ? parent.id : page.id;
-            let pageNode = topic.children.find(node => node.nodeId === "page:" + topId);
+            const pageId = "page:" + page.id;
+            let pageNode = roots.find(node => node.nodeId === pageId);
             if (!pageNode) {
-                pageNode = makeNode("page:" + topId, "page", (parent ?? page).name ?? topId,
-                    topId, 1, "", null);
-                topic.children.push(pageNode);
-            }
-            let owner = pageNode;
-            if (parent) {
-                let childNode = pageNode.children.find(node => node.kind === "page" && node.pageId === page.id);
-                if (!childNode) {
-                    childNode = makeNode("child:" + page.id, "page", page.name ?? page.id,
-                        page.id, 2, "", null);
-                    pageNode.children.push(childNode);
-                }
-                owner = childNode;
+                pageNode = makeNode(pageId, "page",
+                    parent ? parent.name + " › " + page.name : page.name,
+                    page.id, 0, "", null);
+                roots.push(pageNode);
             }
 
             if (hit.kind === "page") {
-                owner.result = hit;
+                pageNode.result = hit;
                 continue;
             }
 
-            const rawSection = hit.rawSection ?? "";
-            let sectionNode = owner.children.find(node => node.kind === "section" && node.section === rawSection);
+            const rawSection = String(hit.rawSection ?? hit.section ?? "");
+            const rawSubsection = String(hit.rawSubsection ?? "");
+            const sectionId = "section:" + hit.pageId + ":" + rawSection
+                + (rawSubsection ? ":" + rawSubsection : "");
+            let sectionNode = pageNode.children.find(node => node.nodeId === sectionId);
             if (!sectionNode) {
-                sectionNode = makeNode("section:" + hit.pageId + ":" + rawSection, "section",
-                    hit.section ?? rawSection, hit.pageId, owner.depth + 1, rawSection, null);
-                owner.children.push(sectionNode);
+                sectionNode = makeNode(sectionId, "section",
+                    (hit.section ?? rawSection) + (hit.subsection ? " › " + hit.subsection : ""),
+                    hit.pageId, 1, rawSection, null);
+                pageNode.children.push(sectionNode);
             }
-            let parentNode = sectionNode;
-            const rawSubsection = hit.rawSubsection ?? "";
-            if (rawSubsection) {
-                parentNode = sectionNode.children.find(node => node.kind === "subsection" && node.section === rawSubsection);
-                if (!parentNode) {
-                    parentNode = makeNode("subsection:" + hit.pageId + ":" + rawSubsection,
-                        "subsection", hit.subsection ?? rawSubsection, hit.pageId,
-                        sectionNode.depth + 1, rawSubsection, null);
-                    sectionNode.children.push(parentNode);
-                }
-            }
-            parentNode.children.push(makeNode(
+            sectionNode.children.push(makeNode(
                 hit.kind + ":" + hit.pageId + ":" + (hit.rawLabel ?? hit.label),
-                hit.kind, hit.label, hit.pageId, parentNode.depth + 1, rawSection, hit));
+                hit.kind, hit.label, hit.pageId, 2, rawSection, hit));
         }
         return roots;
     }
