@@ -92,6 +92,7 @@ sudo ./install.sh --target-user=NAME --with-vnc --vnc-mode=mirror
 | `--with-waydroid`, `--with-vnc` | Optional add-ons | — |
 | `--vnc-mode=full\|mirror`, `--vnc-audio=sunshine\|none`, `--vnc-autologin=0\|1` | VNC settings | `VNC_MODE`, `VNC_AUDIO`, `VNC_AUTOLOGIN` |
 | `--skip-stt-model` | Skip the whisper model download | `SKIP_STT_MODEL_DOWNLOAD=1` |
+| `--no-session-restore` | Do not install/enable hypr-persist session restore | `SESSION_RESTORE=0` |
 | `--keep-window-buttons` | Keep GTK/Qt titlebar buttons | `DISABLE_WINDOW_BUTTONS=0` |
 | `--no-app-theming`, `--no-app-theming-qt-env`, `--no-app-theming-hook` | Opt out of app-theming layers | `APP_THEMING=0`, `APP_THEMING_QT_ENV=0`, `APP_THEMING_MATUGEN_HOOK=0` |
 
@@ -109,6 +110,27 @@ For updating an existing checkout, use `sync.sh`:
 
 User edits in the live config are saved under `.sync/user/` and restored after
 each sync. See [`docs/keybinds.md`](docs/keybinds.md) for the keybind workflow.
+
+### 🧠 Session restore (hypr-persist)
+
+The installer adds the AUR package `hypr-persist` and starts it from Hyprland's
+`execs.lua`. It saves your open windows periodically and, on the next login,
+relaunches them onto the workspaces they were on before shutdown/reboot — the
+macOS-style behaviour a plain window manager does not provide by itself.
+
+- The themed bar button is shown by default in both panel families (the ii
+  utility button group and the Waffle system bar); toggle it under
+  **Settings → Tools → Utility buttons → Session restore**. The menu can save
+  a session, restore one, or delete one (delete is in the ii menu / IPC).
+- Command line (or a keybind): `qs -c end4-pC ipc call sessionRestore save work`,
+  `... restore work`, `... remove work`, `... list`, `... status`.
+- Config lives at `~/.config/hypr/hypr-persist.toml` (seeded once, never
+  overwritten). `restore_on_start = true` is on by default; lower
+  `max_preexisting_windows` if other `exec-once` apps already open at login.
+
+See [`docs/session-restore.md`](docs/session-restore.md) for setup details,
+root/AUR notes and limitations (tiling trees and app-internal state are
+best-effort).
 
 ### 📶 Hotspot (Wi-Fi AP)
 

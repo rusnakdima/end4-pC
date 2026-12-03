@@ -116,6 +116,9 @@ ShellRoot {
             // Owns the generated "quickshell:runCommand:<id>" shortcuts; reading
             // it here registers them before any Hyprland bind can dispatch one.
             GeneratedCommandShortcuts.reload()
+            // Owns the sessionRestore IPC target; the bar menu is a lazy
+            // Loader, so without this the target only appears after first use.
+            SessionRestore.refresh()
         }
     }
     

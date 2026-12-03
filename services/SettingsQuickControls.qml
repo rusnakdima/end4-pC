@@ -365,6 +365,7 @@ Singleton {
         "bar:Tint icons": root.optionSwitch("tray.monochromeIcons"),
         "tools:Screen snip": root.optionSwitch("bar.utilButtons.showScreenSnip"),
         "tools:Color picker": root.optionSwitch("bar.utilButtons.showColorPicker"),
+        "tools:Session restore": root.optionSwitch("bar.utilButtons.showSessionRestore"),
         "tools:Keyboard toggle": root.optionSwitch("bar.utilButtons.showKeyboardToggle"),
         "tools:Mic toggle": root.optionSwitch("bar.utilButtons.showMicToggle"),
         "tools:Dark/Light toggle": root.optionSwitch("bar.utilButtons.showDarkModeToggle"),

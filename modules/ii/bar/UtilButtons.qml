@@ -79,6 +79,12 @@ Item {
         }
 
         Loader {
+            active: Config.options.bar.utilButtons.showSessionRestore
+            visible: active
+            sourceComponent: SessionRestoreButton {}
+        }
+
+        Loader {
             active: Config.options.bar.utilButtons.showScreenRecord || (Persistent.states.record?.enable ?? false)
             visible: active
             sourceComponent: isMaterial ? screenRecordM3 : legacyScreenRecord

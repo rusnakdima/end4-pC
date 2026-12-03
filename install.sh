@@ -65,6 +65,7 @@ Options:
   --no-reload                Do not reload the running quickshell theme.
   --no-audio-restart         Deploy the WirePlumber fragment but do not restart
                              WirePlumber (takes effect at next login).
+  --no-session-restore       Do not install/enable hypr-persist session restore.
   --reload-sddm              Ask to restart SDDM after deploying the greeter
                              (interactive only; ends active sessions).
   --                         Stop option parsing.
@@ -81,6 +82,7 @@ Environment (flags take precedence; binary variables must be 0 or 1):
   UNDECORATED_WINDOWS=0      Same as --no-undecorated-windows.
   RELOAD_SHELL=0             Same as --no-reload.
   AUDIO_RESTART=0            Same as --no-audio-restart.
+  SESSION_RESTORE=0          Same as --no-session-restore.
   RELOAD_SDDM=1              Same as --reload-sddm.
   VNC_MODE / VNC_AUDIO / VNC_AUTOLOGIN  Same as the matching flags.
 
@@ -119,6 +121,7 @@ APP_THEME_PACKAGES="${APP_THEME_PACKAGES:-1}"
 UNDECORATED_WINDOWS="${UNDECORATED_WINDOWS:-1}"
 RELOAD_SHELL="${RELOAD_SHELL:-1}"
 AUDIO_RESTART="${AUDIO_RESTART:-1}"
+SESSION_RESTORE="${SESSION_RESTORE:-1}"
 RELOAD_SDDM="${RELOAD_SDDM:-0}"
 OFFLINE="${OFFLINE:-0}"
 OFFLINE_WHEELHOUSE="${OFFLINE_WHEELHOUSE:-}"
@@ -152,6 +155,7 @@ while (($#)); do
         --no-undecorated-windows) UNDECORATED_WINDOWS=0 ;;
         --no-reload) RELOAD_SHELL=0 ;;
         --no-audio-restart) AUDIO_RESTART=0 ;;
+        --no-session-restore) SESSION_RESTORE=0 ;;
         --reload-sddm) RELOAD_SDDM=1 ;;
         --) shift; break ;;
         -*) die "unknown option: $1 (try --help)" ;;
@@ -171,6 +175,7 @@ check_01 APP_THEME_PACKAGES "$APP_THEME_PACKAGES"
 check_01 UNDECORATED_WINDOWS "$UNDECORATED_WINDOWS"
 check_01 RELOAD_SHELL "$RELOAD_SHELL"
 check_01 AUDIO_RESTART "$AUDIO_RESTART"
+check_01 SESSION_RESTORE "$SESSION_RESTORE"
 check_01 RELOAD_SDDM "$RELOAD_SDDM"
 check_01 VNC_AUTOLOGIN "$VNC_AUTOLOGIN"
 case "$VNC_MODE" in full|mirror) ;; *) die "invalid --vnc-mode '$VNC_MODE' (expected full or mirror)" ;; esac
@@ -492,6 +497,38 @@ install_keybind_defaults() {
             "$TARGET_HOME/.config/hypr/hyprland/keybinds.lua" \
             "$TARGET_HOME/.config/hypr/custom/keybinds.lua" \
             "$TARGET_HOME/.config/quickshell/end4-pC/state/generated-commands.json" 2>/dev/null || true
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Session restore (hypr-persist) config
+# ---------------------------------------------------------------------------
+# The package itself is installed by install-system.sh; here we wire the
+# daemon into Hyprland and seed its
+# config. Both steps are idempotent and user edits are never overwritten.
+install_session_restore_config() {
+    [[ $SESSION_RESTORE -eq 1 ]] || {
+        echo "[install] Session restore: skipped (SESSION_RESTORE=0)"
+        return 0
+    }
+
+    local execs="$TARGET_HOME/.config/hypr/hyprland/execs.lua"
+    if [[ -f "$execs" ]]; then
+        python3 "$SOURCE_DIR/scripts/hyprland/patch-session-restore.py" --file "$execs" \
+            || echo "[install] WARN: could not patch $execs" >&2
+    else
+        echo "[install] WARN: $execs not found — hypr-persist autostart not added" >&2
+    fi
+
+    local src="$SOURCE_DIR/defaults/hypr/hypr-persist.toml"
+    local dest="$TARGET_HOME/.config/hypr/hypr-persist.toml"
+    if [[ -f "$src" && ! -f "$dest" ]]; then
+        mkdir -p "$(dirname "$dest")"
+        install -Dm644 "$src" "$dest"
+        if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" ]]; then
+            chown "$TARGET_USER:" "$dest" 2>/dev/null || true
+        fi
+        echo "[install] Seeded $dest"
     fi
 }
 
@@ -1502,6 +1539,8 @@ main() {
 
     step "Installing system packages"
     install_packages
+    step "Installing session restore package"
+    install_session_restore_pkg
     step "Deploying Quickshell config"
     install_qs_config
     step "Installing lock guard"
@@ -1526,6 +1565,8 @@ main() {
     patch_hyprland_autostart
     step "Patching clipboard watchers"
     patch_clipboard_watchers
+    step "Configuring session restore"
+    install_session_restore_config
     step "Configuring window decorations"
     configure_window_decorations
     step "Installing fish config"

@@ -69,6 +69,8 @@ process.stdout.write(JSON.stringify(out));
 
 def parse(source):
     stack = [{}]
+    depths = [0]
+    depth = 0
     started = False
     expressions = {}
     pending = []
@@ -76,32 +78,30 @@ def parse(source):
         if not started:
             if re.match(r"^\s*JsonAdapter\s*\{", line):
                 started = True
+                depth = 1
             continue
         match = JSON_OBJECT.match(line)
         if match:
             node = {}
             stack[-1][match.group(1)] = node
+            depth += 1
             stack.append(node)
+            depths.append(depth)
             continue
         match = PROP.match(line)
-        if match:
-            key, raw = match.groups()
-            expr = strip_comment(raw)
-            if expr.endswith("{"):
-                continue
+        if match and not match.group(2).endswith("{"):
+            expr = strip_comment(match.group(2))
             if expr:
                 index = str(len(pending))
-                pending.append((stack[-1], key, expr))
+                pending.append((stack[-1], match.group(1), expr))
                 expressions[index] = expr
-        # Braces inside quoted strings/comments are ignored by strip_comment.
+        # Brace balance from the cleaned line: braces inside literal
+        # expressions and quoted strings do not close a JsonObject block.
         clean = strip_comment(line)
-        for _ in range(clean.count("}")):
-            if len(stack) > 1:
-                stack.pop()
-        if clean.count("{") > clean.count("}"):
-            # Nested non-JsonObject objects are part of an expression, not a
-            # new config section; no stack change needed here.
-            pass
+        depth += clean.count("{") - clean.count("}")
+        while len(stack) > 1 and depth < depths[-1]:
+            stack.pop()
+            depths.pop()
     values = evaluate(expressions)
     for index, (target, key, expr) in enumerate(pending):
         result = values.get(str(index), {})

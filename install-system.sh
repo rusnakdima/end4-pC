@@ -11,6 +11,7 @@ set -euo pipefail
 DRY_RUN=0
 CLI_NO_AUR=0
 APP_THEME_PACKAGES="${APP_THEME_PACKAGES:-1}"
+SESSION_RESTORE="${SESSION_RESTORE:-1}"
 EXTRA_PKGS=()
 
 # Print a short stage line before each long-running package step. Scanning 30+
@@ -86,6 +87,72 @@ ensure_yay() {
         makepkg -si --noconfirm
     )
     rm -rf "$_tmp"
+}
+
+# ---------------------------------------------------------------------------
+# Session restore: hypr-persist (AUR only)
+# ---------------------------------------------------------------------------
+# makepkg refuses root, so when install.sh runs under sudo we install the AUR
+# package as the target user. A failure here is a warning, never a reason to
+# abort the desktop install — the shell itself does not depend on it.
+run_as_target() {
+    if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" && "${TARGET_USER}" != root ]]; then
+        local home="${TARGET_HOME:-/home/$TARGET_USER}"
+        sudo -u "$TARGET_USER" env HOME="$home" \
+            XDG_CACHE_HOME="$home/.cache" XDG_CONFIG_HOME="$home/.config" "$@"
+    else
+        "$@"
+    fi
+}
+
+install_session_restore_pkg() {
+    [[ $SESSION_RESTORE -eq 1 ]] || {
+        echo "[install-system] Session restore: skipped (SESSION_RESTORE=0)"
+        return 0
+    }
+    if pacman -Qi hypr-persist &>/dev/null; then
+        echo "[install-system] hypr-persist: ok"
+        return 0
+    fi
+    if [[ $CLI_NO_AUR -eq 1 ]]; then
+        echo "[install-system] hypr-persist: skipped (--no-aur)"
+        return 0
+    fi
+    if [[ $DRY_RUN -eq 1 ]]; then
+        echo "[install-system] DRY RUN: would install hypr-persist (AUR)"
+        return 0
+    fi
+    if [[ ${OFFLINE:-0} -eq 1 ]]; then
+        echo "[install-system] WARN: offline, skipping the hypr-persist AUR build" >&2
+        return 0
+    fi
+
+    if ! run_as_target bash -c 'command -v yay' &>/dev/null; then
+        echo "[install-system] Bootstrapping yay for ${TARGET_USER:-$(id -un)}..."
+        local tmp
+        tmp=$(run_as_target mktemp -d /tmp/end4pc-yay-XXXXXX) || {
+            echo "[install-system] WARN: could not create a temp dir for yay" >&2
+            return 0
+        }
+        if ! run_as_target bash -c \
+            'cd "$1" && git clone --depth 1 https://aur.archlinux.org/yay-bin.git . && makepkg -si --noconfirm' \
+            _ "$tmp"; then
+            echo "[install-system] WARN: yay bootstrap failed; install hypr-persist manually" >&2
+            rm -rf "$tmp"
+            return 0
+        fi
+        rm -rf "$tmp"
+    fi
+
+    if ! run_as_target yay -S --noconfirm hypr-persist; then
+        echo "[install-system] WARN: hypr-persist install failed; install it manually with: yay -S hypr-persist" >&2
+        return 0
+    fi
+    if ! pacman -Qi hypr-persist &>/dev/null; then
+        echo "[install-system] WARN: hypr-persist still missing after yay" >&2
+        return 0
+    fi
+    echo "[install-system] hypr-persist installed."
 }
 
 # ---------------------------------------------------------------------------
@@ -228,4 +295,5 @@ install_packages() {
 # install.sh keeps exactly its old behaviour.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     install_packages
+    install_session_restore_pkg
 fi

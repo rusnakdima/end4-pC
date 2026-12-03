@@ -19,6 +19,11 @@ class SystemConfigSnapshotTests(unittest.TestCase):
         self.assertEqual(data["voiceAssistant"]["enabled"], True)
         self.assertEqual(data["stt"]["streaming"], True)
         self.assertIsInstance(data["launcher"]["pinnedApps"], list)
+        self.assertIn("adds", data["keybinds"])
+        self.assertIn("seriesOverrides", data["keybinds"])
+        self.assertIn("tool", data["ai"])
+        self.assertNotIn("adds", data)
+        self.assertNotIn("tool", data)
 
     def test_regeneration_is_byte_stable(self):
         with tempfile.TemporaryDirectory() as tmp:

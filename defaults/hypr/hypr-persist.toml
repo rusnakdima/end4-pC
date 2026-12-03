@@ -1,0 +1,18 @@
+# end4-pC: hypr-persist session restore.
+# Seeded once by install.sh — safe to edit; reinstalls never overwrite it.
+[general]
+save_interval = 120           # seconds between auto-saves
+settle_delay = 10             # extra seconds to wait when windows are closing
+session_dir = "~/.local/share/hypr-persist"
+restore_on_start = true       # reopen the last session on login
+max_preexisting_windows = 3   # skip auto-restore when apps already launched
+notify = true
+per_window_launch = true
+restore_geometry = true
+restore_layout = true         # dwindle + master tiling reconstruction
+
+[rules]
+exclude = [
+    "^xdg-desktop-portal.*",
+    "^org\\.kde\\.polkit.*",
+]
