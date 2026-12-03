@@ -48,7 +48,7 @@ ShellRoot {
         "tst_appearance.qml", "tst_images.qml", "tst_config.qml", "tst_hyprland_config.qml",
         "tst_idle_persistence.qml",
         "tst_mpris.qml", "tst_presets.qml",
-        "tst_settings_search.qml", "tst_launcher_search.qml", "tst_search_item_compact.qml", "tst_search_keyboard.qml", "tst_search_app_context_menu.qml", "tst_CategoryTabs.qml", "tst_online_wallpapers.qml", "tst_ai.qml",
+        "tst_settings_search.qml", "tst_settings_option_catalog.qml", "tst_launcher_search.qml", "tst_search_item_compact.qml", "tst_search_keyboard.qml", "tst_search_app_context_menu.qml", "tst_CategoryTabs.qml", "tst_online_wallpapers.qml", "tst_ai.qml",
         "tst_speech_to_text.qml", "tst_bar_content.qml",
         "tst_thumbnail_image.qml", "tst_persistent.qml",
         "tst_directories.qml", "tst_window_mode.qml", "tst_window_controls.qml",

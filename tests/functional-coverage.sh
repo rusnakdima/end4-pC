@@ -35,6 +35,7 @@ declare -A EXPLICIT_MAP=(
     [KeyCombos]="tst_keycombos.qml"
     [MprisController]="tst_mpris.qml"
     [SettingsSearchIndex]="tst_settings_search.qml"
+    [SettingsOptionCatalog]="tst_settings_option_catalog.qml"
     [HyprlandConfig]="tst_hyprland_config.qml"
     [OnlineWallpapers]="tst_online_wallpapers.qml"
     [SpeechToText]="tst_speech_to_text.qml"
