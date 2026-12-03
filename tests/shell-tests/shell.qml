@@ -82,6 +82,7 @@ ShellRoot {
         "tst_navigation_rail.qml",
         "tst_favicon.qml",
         "tst_voice_assistant.qml", "tst_compositor_detect.qml", "tst_audio_sync.qml",
+        "tst_audio_devices.qml", "tst_brightness_backends.qml",
         "tst_bluetooth_restore.qml",
         "tst_AvatarDropArea.qml"
     ]

@@ -7,13 +7,14 @@ import qs.modules.common
 import qs.modules.common.widgets
 
 /**
- * Shared device panel — exactly two parts: Output devices and Input
- * devices. Rows are the essentials only (name + volume slider + mute;
- * icon and star hidden here, port pickers not shown), restricted to
- * devices that actually expose volume control (see
- * AudioDevices.volumeCapable). Fixed-width slots in DeviceRow keep every
- * row's columns aligned. Width-safe from the 300 px overlay widget to
- * the ~360 px dialog: names elide, the slider keeps its 110 px.
+ * Shared device panel — three parts: Output devices, Input devices and the
+ * card configuration that makes inactive ports reachable. Rows are the
+ * essentials only (name + volume slider + mute; icon and star hidden here),
+ * restricted to devices that actually expose volume control (see
+ * AudioDevices.volumeCapable). Port pickers appear when a device has more
+ * than one usable port. Fixed-width slots in DeviceRow keep every row's
+ * columns aligned. Width-safe from the 300 px overlay widget to the ~360 px
+ * dialog: names elide, the slider keeps its 110 px.
  */
 ColumnLayout {
     id: root
@@ -40,6 +41,7 @@ ColumnLayout {
             isOutput: true
             showIcon: false
             showStar: false
+            showPorts: true
             Layout.fillWidth: true
         }
     }
@@ -57,7 +59,46 @@ ColumnLayout {
             isOutput: false
             showIcon: false
             showStar: false
+            showPorts: true
             Layout.fillWidth: true
+        }
+    }
+
+    // pavucontrol's Configuration tab: every card pactl knows about, even
+    // when none of its sinks/sources is active. Without this an HDMI or
+    // Pro Audio profile is invisible until something else activates it.
+    SectionLabel {
+        text: Translation.tr("Sound cards")
+        visible: AudioDevices.cards.length > 0
+    }
+
+    Repeater {
+        model: AudioDevices.cards
+        delegate: ColumnLayout {
+            id: cardRow
+            required property var modelData
+            Layout.fillWidth: true
+            Layout.topMargin: 2
+            spacing: 2
+
+            StyledText {
+                Layout.fillWidth: true
+                text: cardRow.modelData.description || cardRow.modelData.name
+                font.pixelSize: Appearance.font.pixelSize.small
+                color: Appearance.colors.colOnSurface
+                elide: Text.ElideRight
+            }
+
+            ConfigComboBox {
+                Layout.fillWidth: true
+                text: ""
+                buttonIcon: "tune"
+                fieldWidth: 400
+                model: AudioDevices.profileOptions(cardRow.modelData)
+                textRole: "displayName"
+                currentValue: cardRow.modelData.activeProfile
+                onSelected: newValue => AudioDevices.setCardProfile(cardRow.modelData.name, newValue)
+            }
         }
     }
 }

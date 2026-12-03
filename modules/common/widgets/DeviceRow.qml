@@ -35,12 +35,15 @@ ColumnLayout {
     property bool isOutput: true
     property bool showIcon: true
     property bool showStar: true
+    property bool showPorts: false
 
     readonly property var dev: root.isOutput
         ? AudioDevices.sink(root.deviceName)
         : AudioDevices.source(root.deviceName)
     readonly property bool isDefault: AudioDevices.isDefault(root.deviceName)
     readonly property bool muted: root.dev?.mute ?? false
+    readonly property var portOptions: root.showPorts && root.dev
+        ? AudioDevices.portOptions(root.dev) : []
 
     // PwNode backing this pactl-named device; null until one exists (then
     // the meter stays hidden). The monitor binds the node only while the
@@ -163,6 +166,24 @@ ColumnLayout {
         Layout.topMargin: 2
         peak: peakMonitor.peak
         muted: root.muted
+    }
+
+    // Port picker (pavucontrol's Port row). Only meaningful when there is a
+    // real choice: one jack, a USB sink or Bluetooth has nothing to pick.
+    ConfigComboBox {
+        visible: root.portOptions.length > 1
+        Layout.fillWidth: true
+        Layout.topMargin: 1
+        text: ""
+        buttonIcon: "settings_input_component"
+        fieldWidth: 400
+        model: root.portOptions
+        textRole: "displayName"
+        currentValue: root.dev?.activePort ?? ""
+        onSelected: newValue => {
+            if (root.isOutput) AudioDevices.setSinkPort(root.deviceName, newValue)
+            else AudioDevices.setSourcePort(root.deviceName, newValue)
+        }
     }
 
     Timer {

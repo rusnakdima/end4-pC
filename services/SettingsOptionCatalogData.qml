@@ -280,6 +280,7 @@ Singleton {
         { kind: "option", path: "settings.animationSpeed", label: "Dashboard animation speed", pageId: "interface", section: "Settings Panel", subsection: "", icon: "speed", type: "select", controlKey: "" },
         { kind: "option", path: "settings.borderSize", label: "Border width", pageId: "interface", section: "Settings Panel", subsection: "", icon: "border_style", type: "spin", controlKey: "interface:Border width" },
         { kind: "option", path: "settings.borderColor", label: "Border Color", pageId: "interface", section: "Settings Panel", subsection: "", icon: "format_paint", type: "select", controlKey: "" },
+        { kind: "option", path: "interactions.brightnessAllMonitors", label: "Adjust all monitors together", pageId: "interface", section: "Brightness", subsection: "", icon: "desktop_windows", type: "switch", controlKey: "" },
         { kind: "option", path: "sidebar.media.enable", label: "Enable", pageId: "interface", section: "Left Sidebar", subsection: "", icon: "check", type: "switch", controlKey: "interface:Left Sidebar/Enable" },
         { kind: "option", path: "sidebar.media.artColors", label: "Follow Album Colors", pageId: "interface", section: "Left Sidebar", subsection: "", icon: "radio_button_partial", type: "switch", controlKey: "interface:Follow Album Colors" },
         { kind: "option", path: "sidebar.translator.enable", label: "Enable Translator", pageId: "interface", section: "Left Sidebar", subsection: "", icon: "translate", type: "switch", controlKey: "interface:Enable Translator" },

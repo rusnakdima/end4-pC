@@ -22,9 +22,14 @@ class BacklightDeviceWiringTest(unittest.TestCase):
     def test_init_and_write_select_device_per_screen(self):
         self.assertGreaterEqual(
             len(re.findall(r"root\.backlightDevices\[screen\.name\]", self.text)), 2)
-        self.assertIn('["brightnessctl", "-d", device, "s", valuePercent, "--quiet"]',
+        # The per-screen write uses the mapped device and a per-monitor
+        # Process; the old global `--class backlight` fallback wrote the
+        # internal panel when an external screen was focused.
+        self.assertIn('["brightnessctl", "-d", monitor.backlightDevice, "s", valuePercent, "--quiet"]',
                       self.text)
-        self.assertIn("--class backlight", self.text)  # fallback when unmapped
+        self.assertIn("readonly property Process writeProc", self.text)
+        self.assertIn("property bool isSoftware", self.text)
+        self.assertNotIn("brightnessctl --class backlight", self.text)
 
 
 if __name__ == "__main__":

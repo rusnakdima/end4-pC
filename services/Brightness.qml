@@ -9,6 +9,7 @@ import qs.modules.common.functions
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import QtQuick
 
 /**
@@ -39,19 +40,29 @@ Singleton {
             return;
         }
 
-        const monitor = getMonitorForScreen(WM.focusedScreen);
-        if (monitor)
-            monitor.setBrightness(monitor.brightness + root.valueScrollStepFraction);
+        const focused = getMonitorForScreen(WM.focusedScreen);
+        if (Config.options.interactions.brightnessAllMonitors) {
+            for (const monitor of root.monitors)
+                monitor.setBrightness(monitor.brightness + root.valueScrollStepFraction);
+        } else if (focused) {
+            focused.setBrightness(focused.brightness + root.valueScrollStepFraction);
+        }
     }
 
     function decreaseBrightness(): void {
-        const monitor = getMonitorForScreen(WM.focusedScreen);
-        if (monitor && monitor.brightness > 0)
+        const focused = getMonitorForScreen(WM.focusedScreen);
+        const targets = Config.options.interactions.brightnessAllMonitors
+            ? root.monitors
+            : (focused ? [focused] : []);
+        let changed = false;
+        for (const monitor of targets) {
+            if (monitor.brightness <= 0) continue;
             monitor.setBrightness(monitor.brightness - root.valueScrollStepFraction);
-        // if brightness is 0, then decrease gamma
-        else {
-            Hyprsunset.setGamma(Hyprsunset.gamma - root.valueScrollStepPercent);
+            changed = true;
         }
+        // only fall back to global gamma when every target is already black
+        if (!changed)
+            Hyprsunset.setGamma(Hyprsunset.gamma - root.valueScrollStepPercent);
     }
 
     function increaseKeyboardBrightness(): void {
@@ -123,18 +134,17 @@ Singleton {
             onRead: data => {
                 if (data.startsWith("Display ")) {
                     const lines = data.split("\n").map(l => l.trim());
-                    root.ddcMonitors.push({
-                        name: lines.find(l => l.startsWith("DRM connector:")).split("-").slice(1).join('-'),
-                        busNum: lines.find(l => l.startsWith("I2C bus:")).split("/dev/i2c-")[1]
-                    });
+                    const connector = lines.find(l => l.startsWith("DRM connector:"));
+                    const bus = lines.find(l => l.startsWith("I2C bus:"));
+                    if (!connector || !bus) return;
+                    const name = connector.split("-").slice(1).join("-");
+                    const busNum = bus.split("/dev/i2c-")[1];
+                    if (!name || !busNum) return;
+                    root.ddcMonitors.push({ name, busNum });
                 }
             }
         }
         onExited: root.ddcDetectFinished()
-    }
-
-    Process {
-        id: setProc
     }
 
     component BrightnessMonitor: QtObject {
@@ -142,7 +152,12 @@ Singleton {
 
         required property ShellScreen screen
         property bool isDdc
+        // Neither DDC/CI nor a sysfs backlight: the screen is dimmed by a
+        // click-through black layer. The external ARZOPA is this case; the
+        // old global brightnessctl fallback wrongly wrote the laptop panel.
+        property bool isSoftware: false
         property string busNum
+        property string backlightDevice: ""
         property int rawMaxBrightness: 100
         property real brightness
         property real brightnessMultiplier: 1.0
@@ -152,7 +167,26 @@ Singleton {
 
         onBrightnessChanged: {
             if (!monitor.ready) return;
+            if (monitor.isSoftware) saveTimer.restart();
             root.brightnessChanged();
+        }
+
+        // Software dimming has no hardware to remember its level, so keep
+        // the last value in the shell's state file. Hardware panels retain
+        // their own brightness across shell reloads already.
+        function savedSoftwareLevel(): real {
+            const entries = Persistent.states?.brightness?.software ?? [];
+            const entry = entries.find(e => e.name === monitor.screen.name);
+            if (!entry) return 1.0;
+            return Math.max(0, Math.min(1, Number(entry.value)));
+        }
+
+        function saveSoftwareLevel(): void {
+            if (!monitor.isSoftware) return;
+            const entries = (Persistent.states?.brightness?.software ?? [])
+                .filter(e => e.name !== monitor.screen.name);
+            entries.push({ name: monitor.screen.name, value: monitor.brightness });
+            Persistent.states.brightness.software = entries;
         }
 
         Behavior on multipliedBrightness {
@@ -171,14 +205,22 @@ Singleton {
         function initialize() {
             monitor.ready = false;
             const match = root.ddcMonitors.find(m => m.name === screen.name && !root.monitors.slice(0, root.monitors.indexOf(this)).some(mon => mon.busNum === m.busNum));
-            isDdc = !!match;
-            busNum = match?.busNum ?? "";
-            const device = root.backlightDevices[screen.name];
-            const read = device
-                ? `brightnessctl -d ${device}`
-                : "brightnessctl --class backlight";
-            initProc.command = isDdc
-                ? ["ddcutil", "-b", busNum, "getvcp", "10", "--brief"]
+            monitor.isDdc = !!match;
+            monitor.busNum = match?.busNum ?? "";
+            monitor.isSoftware = !monitor.isDdc && !root.backlightDevices[screen.name];
+            monitor.backlightDevice = root.backlightDevices[screen.name] ?? "";
+            if (monitor.isSoftware) {
+                monitor.rawMaxBrightness = 100;
+                monitor.brightness = monitor.savedSoftwareLevel();
+                monitor.ready = true;
+                initializeMonitor(root.monitors.indexOf(monitor) + 1);
+                return;
+            }
+            const read = monitor.isDdc
+                ? null
+                : `brightnessctl -d ${monitor.backlightDevice}`;
+            initProc.command = monitor.isDdc
+                ? ["ddcutil", "-b", monitor.busNum, "getvcp", "10", "--brief"]
                 : ["sh", "-c", `echo "a b c $(${read} g) $(${read} m)"`];
             initProc.running = true;
         }
@@ -187,15 +229,34 @@ Singleton {
             stdout: SplitParser {
                 onRead: data => {
                     const [, , , current, max] = data.split(" ");
-                    monitor.rawMaxBrightness = parseInt(max);
-                    monitor.brightness = parseInt(current) / monitor.rawMaxBrightness;
+                    const parsedMax = parseInt(max);
+                    const parsedCurrent = parseInt(current);
+                    if (!Number.isFinite(parsedMax) || parsedMax <= 0
+                            || !Number.isFinite(parsedCurrent)) return;
+                    monitor.rawMaxBrightness = parsedMax;
+                    monitor.brightness = parsedCurrent / parsedMax;
                     monitor.ready = true;
                 }
             }
             onExited: (exitCode, exitStatus) => {
+                if (!monitor.ready) {
+                    // A failed DDC or sysfs probe must not leave a screen
+                    // with no control at all; software dimming always works.
+                    monitor.isDdc = false;
+                    monitor.isSoftware = true;
+                    monitor.busNum = "";
+                    monitor.backlightDevice = "";
+                    monitor.rawMaxBrightness = 100;
+                    monitor.brightness = monitor.savedSoftwareLevel();
+                    monitor.ready = true;
+                }
                 initializeMonitor(root.monitors.indexOf(monitor) + 1);
             }
         }
+
+        // One process per screen: a shared Process would let a second
+        // monitor's write cancel the first one mid-exec.
+        readonly property Process writeProc: Process {}
 
         // We need a delay for DDC monitors because they can be quite slow and might act weird with rapid changes
         property var setTimer: Timer {
@@ -207,18 +268,17 @@ Singleton {
         }
 
         function syncBrightness() {
+            if (monitor.isSoftware) return; // the overlay follows multipliedBrightness
             const brightnessValue = Math.max(monitor.multipliedBrightness, 0);
-            if (isDdc) {
+            if (monitor.isDdc) {
                 const rawValueRounded = Math.max(Math.floor(brightnessValue * monitor.rawMaxBrightness), 1);
-                setProc.exec(["ddcutil", "-b", busNum, "setvcp", "10", rawValueRounded]);
+                writeProc.exec(["ddcutil", "-b", monitor.busNum, "setvcp", "10", rawValueRounded]);
             } else {
+                if (!monitor.backlightDevice) return;
                 const valuePercentNumber = Math.floor(brightnessValue * 100);
                 let valuePercent = `${valuePercentNumber}%`;
                 if (valuePercentNumber == 0) valuePercent = "1"; // Prevent fully black
-                const device = root.backlightDevices[screen.name];
-                setProc.exec(device
-                    ? ["brightnessctl", "-d", device, "s", valuePercent, "--quiet"]
-                    : ["brightnessctl", "--class", "backlight", "s", valuePercent, "--quiet"])
+                writeProc.exec(["brightnessctl", "-d", monitor.backlightDevice, "s", valuePercent, "--quiet"])
             }
         }
 
@@ -229,6 +289,21 @@ Singleton {
 
         function setBrightnessMultiplier(value: real): void {
             monitor.brightnessMultiplier = value;
+        }
+
+        readonly property Timer saveTimer: Timer {
+            interval: 250
+            onTriggered: monitor.saveSoftwareLevel()
+        }
+
+        // Persistent loads asynchronously; if the saved software level was
+        // not available during initialize(), apply it as soon as it is.
+        readonly property Connections persistentReady: Connections {
+            target: Persistent
+            function onReadyChanged() {
+                if (Persistent.ready && monitor.isSoftware && monitor.ready)
+                    monitor.brightness = monitor.savedSoftwareLevel();
+            }
         }
     }
     component KeyboardBrightnessMonitor: QtObject {
@@ -720,6 +795,35 @@ Singleton {
                     }
                 }
             }
+        }
+    }
+
+    // Software brightness layer: one click-through black surface per screen
+    // when the backend is software. Top layer keeps it over normal windows,
+    // and the empty input mask lets every click reach the desktop.
+    Variants {
+        model: Quickshell.screens
+
+        PanelWindow {
+            id: dimWindow
+            required property var modelData
+            readonly property var monitor: root.getMonitorForScreen(modelData)
+            readonly property real dimOpacity: monitor?.isSoftware ? 1 - monitor.multipliedBrightness : 0
+
+            screen: modelData
+            color: Qt.rgba(0, 0, 0, dimWindow.dimOpacity)
+            visible: dimWindow.dimOpacity > 0.001
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Top
+            WlrLayershell.namespace: "quickshell:brightness-dim"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            anchors {
+                top: true
+                bottom: true
+                left: true
+                right: true
+            }
+            mask: Region { item: null }
         }
     }
 

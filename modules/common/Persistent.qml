@@ -139,6 +139,14 @@ Singleton {
                 property bool inhibit: false
             }
 
+            // Software brightness levels for screens without DDC/CI or a
+            // sysfs backlight. Entries are {name, value}; they are saved so a
+            // shell/theme reload does not snap an external monitor back to
+            // 100% when its only brightness control is the shell's dim layer.
+            property JsonObject brightness: JsonObject {
+                property list<var> software: []
+            }
+
             // Addresses of the windows services/WindowMode.qml floated
             // itself while the stacking mode was on. They are tiled again
             // when the mode goes back to tiling, so windows that float

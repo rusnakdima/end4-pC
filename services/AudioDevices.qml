@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.modules.common
 
 /**
  * pavucontrol-style device data layer on top of pactl.
@@ -155,9 +156,47 @@ Singleton {
         return !d.flags || d.flags.includes("VOLUME");
     }
 
+    // A card profile the UI can offer: everything pactl says is usable, plus
+    // the currently active profile even if its port disappeared (otherwise
+    // the combo would blank out the card's actual state). Unavailable entries
+    // stay visible in the label so the user can tell why an HDMI output is
+    // missing instead of it silently vanishing.
+    function profileOptions(card) {
+        const options = [];
+        const active = card?.activeProfile ?? "";
+        for (const profile of (card?.profiles ?? [])) {
+            if (!profile.available && profile.name !== active) continue;
+            const suffix = profile.available ? "" : ` (${Translation.tr("unavailable")})`;
+            options.push({
+                displayName: profile.description + suffix,
+                value: profile.name,
+                available: profile.available
+            });
+        }
+        return options;
+    }
+
+    // Same rule for sink/source ports: offer the usable jacks and keep the
+    // active one visible while it is unplugged.
+    function portOptions(device) {
+        const options = [];
+        const active = device?.activePort ?? "";
+        for (const port of (device?.ports ?? [])) {
+            if (!port.available && port.name !== active) continue;
+            const suffix = port.available ? "" : ` (${Translation.tr("unavailable")})`;
+            options.push({
+                displayName: port.description + suffix,
+                value: port.name,
+                available: port.available
+            });
+        }
+        return options;
+    }
+
     function cardsKey(cards) {
         return cards.map(c => c.name + "|" + c.description + "|" + c.activeProfile + "|"
-            + c.profiles.map(p => p.name + ":" + p.available).join(",")).join(";");
+            + c.profiles.map(p => p.name + ":" + p.available).join(",") + "|"
+            + (c.ports ?? []).map(p => p.name + ":" + p.available).join(",")).join(";");
     }
 
     // -------------------------------------------------------------- refresh

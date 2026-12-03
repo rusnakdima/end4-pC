@@ -974,6 +974,9 @@ Singleton {
                 // Percent per wheel notch shared by brightness, keyboard
                 // backlight and volume value scrolling.
                 property real valueScrollStep: 5
+                // Brightness keys/IPC step every screen by the same amount.
+                // Each screen keeps its own backend (DDC, sysfs or software).
+                property bool brightnessAllMonitors: true
                 property JsonObject scrolling: JsonObject {
                     property bool fasterTouchpadScroll: true // Apply shared touchpad sensitivity to scrollable views
 

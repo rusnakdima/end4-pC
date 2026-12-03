@@ -75,6 +75,21 @@ ContentPage {
             }
         }
         ContentSection {
+            icon: "brightness_6"
+            shape: MaterialShape.Shape.Clover4Leaf
+            title: Translation.tr("Brightness")
+            GroupedList {
+                ConfigSwitch {
+                    buttonIcon: "desktop_windows"
+                    text: Translation.tr("Adjust all monitors together")
+                    checked: Config.options.interactions.brightnessAllMonitors
+                    onCheckedChanged: {
+                        Config.options.interactions.brightnessAllMonitors = checked;
+                    }
+                }
+            }
+        }
+        ContentSection {
             icon: "splitscreen_left"
             shape: MaterialShape.Shape.Clover4Leaf
             title: Translation.tr("Left Sidebar")
