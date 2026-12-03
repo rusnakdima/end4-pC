@@ -973,6 +973,7 @@
     "iconsPath": ""
   },
   "screenRecord": {
+    "savePath": "@runtime:Directories.videos",
     "systemAudio": false,
     "microphone": false
   },

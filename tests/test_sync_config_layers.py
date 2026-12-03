@@ -1,10 +1,25 @@
 #!/usr/bin/env python3
 """sync.sh and install.sh must keep system defaults and user choices separate."""
 
+import json
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+
+# Files the fake checkout needs so sync.sh can finish cleanly without any
+# installer/network side effects. Keybind generation only reads these.
+SYNC_HELPER_FILES = (
+    "defaults/hyprland/keybinds.json",
+    "scripts/hyprland/generate_keybinds.py",
+    "systemd/user/end4pc-keep-awake.service",
+    "systemd/user/end4pc-lock-guard.service",
+    "scripts/lock/end4pc-lock-guard",
+)
 
 
 class SyncConfigLayerTests(unittest.TestCase):
@@ -21,6 +36,59 @@ class SyncConfigLayerTests(unittest.TestCase):
         self.assertIn('user-overrides.json', self.install)
         self.assertIn('user-overrides.json exists', self.install)
         self.assertIn(r"printf '{}\n'", self.install)
+
+    def test_sync_preserves_user_value_and_deploys_new_system_default(self):
+        """Run the real sync.sh against a temp HOME/checkout, not the live tree."""
+        with tempfile.TemporaryDirectory(prefix="end4pc-sync-test-") as tmp:
+            base = Path(tmp)
+            checkout = base / "checkout"
+            home = base / "home"
+            qs_dir = home / ".config/quickshell/end4-pC"
+            for path in (checkout / "defaults", qs_dir / "defaults",
+                         qs_dir / ".sync/user/quickshell/defaults",
+                         home / ".config/hypr", home / ".config/illogical-impulse"):
+                path.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO / "sync.sh", checkout / "sync.sh")
+            for rel in SYNC_HELPER_FILES:
+                dest = checkout / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(REPO / rel, dest)
+
+            system_tree = {"search": {"prefix": {"clipboard": ";"}},
+                           "newDefault": "from-checkout"}
+            system_json = json.dumps(system_tree, indent=2) + "\n"
+            (checkout / "defaults/system-config.json").write_text(system_json)
+            # A stale user-layer copy of system defaults must never win after
+            # the fresh checkout defaults are deployed.
+            (qs_dir / ".sync/user/quickshell/defaults/system-config.json").write_text(
+                '{"staleLayer": true}')
+            (qs_dir / "defaults/system-config.json").write_text('{"stale": true}')
+
+            user_file = home / ".config/illogical-impulse/user-overrides.json"
+            user_text = '{"search":{"prefix":{"clipboard":"USER-VALUE"}}}\n'
+            user_file.write_text(user_text)
+
+            env = dict(os.environ)
+            env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+                       XDG_RUNTIME_DIR=str(base / "runtime"), SUDO_USER="")
+            proc = subprocess.run(
+                ["bash", str(checkout / "sync.sh"), "--no-reload",
+                 "--no-audio-restart", "--force", "--no-session-restore"],
+                env=env, capture_output=True, text=True, timeout=120)
+
+            self.assertEqual(proc.returncode, 0,
+                             "sync.sh failed:\n" + proc.stdout + "\n" + proc.stderr)
+            self.assertEqual(user_file.read_text(), user_text,
+                             "sync must never overwrite the user's override file")
+            self.assertEqual(json.loads(user_file.read_text())["search"]["prefix"]["clipboard"],
+                             "USER-VALUE")
+            live_system = (qs_dir / "defaults/system-config.json").read_text()
+            self.assertEqual(live_system, system_json,
+                             "live system defaults must match the checkout")
+            live_tree = json.loads(live_system)
+            self.assertEqual(live_tree["newDefault"], "from-checkout")
+            self.assertNotIn("staleLayer", live_tree,
+                             "a stale .sync/user defaults copy must be ignored")
 
 
 if __name__ == "__main__":

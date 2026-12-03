@@ -22,6 +22,9 @@ class SystemConfigSnapshotTests(unittest.TestCase):
         self.assertIn("adds", data["keybinds"])
         self.assertIn("seriesOverrides", data["keybinds"])
         self.assertIn("tool", data["ai"])
+        # Machine-derived defaults are stored as stable runtime markers, never
+        # as a machine-specific absolute path.
+        self.assertEqual(data["screenRecord"]["savePath"], "@runtime:Directories.videos")
         self.assertNotIn("adds", data)
         self.assertNotIn("tool", data)
 

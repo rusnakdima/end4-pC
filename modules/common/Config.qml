@@ -29,6 +29,10 @@ Singleton {
         for (const key of Object.keys(tree ?? {})) {
             const value = tree[key];
             const path = prefix ? `${prefix}.${key}` : key;
+            // A committed @runtime: marker stands for a typed QML default that
+            // is resolved at runtime; writing it would replace a live path with
+            // a literal marker string.
+            if (typeof value === "string" && value.startsWith("@runtime:")) continue;
             if (value !== null && typeof value === "object" && !Array.isArray(value))
                 applyValues(value, path);
             else
@@ -172,11 +176,25 @@ Singleton {
                 return;
             }
             try { root.userTree = JSON.parse(text() ?? "{}"); }
-            catch (e) { root.userTree = {}; }
+            catch (e) {
+                // Never silently discard the user's file: keep a raw copy so
+                // the values can be recovered, then fall back to no overrides.
+                const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+                const backupDir = `${FileUtils.trimFileProtocol(Directories.config)}/settings-backups`;
+                const corruptBackup = `${backupDir}/${stamp}-corrupt.json`;
+                const sourcePath = FileUtils.trimFileProtocol(Directories.userOverridePath);
+                Quickshell.execDetached([
+                    "bash", "-c", 'mkdir -p "$0" && cp "$1" "$2"',
+                    backupDir, sourcePath, corruptBackup
+                ]);
+                root.userTree = {};
+            }
             root.applyLayers();
         }
         onLoadFailed: error => {
             root.userReady = true;
+            // A suppressed write that fails to load must not leave reloads off.
+            root.suppressUserReload = false;
             if (error == FileViewError.FileNotFound) {
                 root.needMigration = true;
                 root.migrateLegacy();

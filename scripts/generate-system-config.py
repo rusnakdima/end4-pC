@@ -20,6 +20,14 @@ OUTPUT = ROOT / "defaults/system-config.json"
 PROP = re.compile(r"^\s*property\s+(?:list<[^>]+>|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*:\s*(.*)$")
 JSON_OBJECT = re.compile(r"^\s*property\s+JsonObject\s+([A-Za-z_]\w*)\s*:\s*JsonObject\s*\{")
 
+# Typed defaults whose value comes from the machine (e.g. XDG directories)
+# cannot be committed as a literal: the user file would replay that machine's
+# path forever. Store a stable marker instead; Config.applyValues() ignores it
+# so the typed QML default stays authoritative at runtime.
+RUNTIME_MARKERS = {
+    'Directories.videos.replace("file://","")': "@runtime:Directories.videos",
+}
+
 
 def strip_comment(text):
     out, quote = [], None
@@ -91,6 +99,8 @@ def parse(source):
         match = PROP.match(line)
         if match and not match.group(2).endswith("{"):
             expr = strip_comment(match.group(2))
+            if expr in RUNTIME_MARKERS:
+                expr = json.dumps(RUNTIME_MARKERS[expr])
             if expr:
                 index = str(len(pending))
                 pending.append((stack[-1], match.group(1), expr))

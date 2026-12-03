@@ -25,6 +25,10 @@ console.log(JSON.stringify({
   merge: ctx.deepMerge(system, user),
   diff: ctx.diffFromSystem(system, ctx.deepMerge(system, user)),
   same: ctx.diffFromSystem(system, system),
+  runtimeDiff: ctx.diffFromSystem({ a: '@runtime:X' }, { a: '/home/u/Videos' }),
+  runtimeNested: ctx.diffFromSystem(
+    { g: { a: '@runtime:X', b: 1 } },
+    { g: { a: '/home/u/Videos', b: 2 } }),
   has: ctx.hasPath(system, 'search.prefix.clipboard'),
   missing: ctx.hasPath(system, 'search.prefix.nope')
 }));
@@ -55,6 +59,13 @@ class ConfigLayersTests(unittest.TestCase):
             "nested": {"change": 2},
         })
         self.assertEqual(self.data["same"], {})
+
+    def test_runtime_marker_defaults_are_never_diffed(self):
+        # A typed QML default represented by an @runtime: marker must not turn
+        # into a stale absolute-path override in the user file.
+        self.assertEqual(self.data["runtimeDiff"], {})
+        # Ordinary leaves next to a marker are still diffed normally.
+        self.assertEqual(self.data["runtimeNested"], {"g": {"b": 2}})
 
     def test_has_path(self):
         self.assertTrue(self.data["has"])

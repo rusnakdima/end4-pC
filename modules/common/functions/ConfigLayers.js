@@ -27,6 +27,9 @@ function diffFromSystem(system, current) {
         for (const key of Object.keys(cur ?? {})) {
             const old = base ? base[key] : undefined;
             const value = cur[key];
+            // @runtime: defaults are typed QML values resolved on this machine,
+            // not committed literals. Never turn them into stale user overrides.
+            if (typeof old === "string" && old.startsWith("@runtime:")) continue;
             if (JSON.stringify(old) === JSON.stringify(value)) continue;
             if (old !== null && value !== null
                 && typeof old === "object" && typeof value === "object"
