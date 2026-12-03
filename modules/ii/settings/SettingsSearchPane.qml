@@ -64,7 +64,12 @@ Rectangle {
         // filter has hidden.
         if (result.kind === "keybind")
             GlobalStates.keybindFilter = "";
-        GlobalStates.openSettingsAt(result.pageId, result.kind === "page" ? "" : result.label, result.section, result.subsection);
+        // goTo() matches the raw QML title/text literals, so hand it the raw
+        // catalog values rather than the translated labels shown in the row.
+        GlobalStates.openSettingsAt(result.pageId,
+            result.kind === "page" ? "" : (result.rawLabel ?? result.label),
+            result.rawSection ?? result.section,
+            result.rawSubsection ?? result.subsection);
         pane.dismissed();
         return true;
     }

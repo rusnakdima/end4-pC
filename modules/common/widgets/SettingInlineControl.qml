@@ -14,10 +14,10 @@ Item {
     readonly property bool hasControl: control !== null
         && (control.type !== "select" || control.options.length < 5)
 
-    implicitWidth: loader.item?.implicitWidth ?? (control?.type === "slider" ? 180 : 0)
+    implicitWidth: loader.item?.implicitWidth ?? ((control?.type === "slider" || control?.type === "text") ? 180 : 0)
     implicitHeight: loader.item?.implicitHeight ?? 0
     Layout.alignment: Qt.AlignVCenter
-    Layout.preferredWidth: control?.type === "slider" ? 180 : implicitWidth
+    Layout.preferredWidth: (control?.type === "slider" || control?.type === "text") ? 180 : implicitWidth
 
     Loader {
         id: loader
@@ -29,6 +29,7 @@ Item {
             case "spin": return spinControl
             case "select": return selectControl
             case "slider": return sliderControl
+            case "text": return textControl
             default: return null
         }
     }
@@ -78,6 +79,25 @@ Item {
                 target: sliderWidget
                 property: "value"
                 value: root.control.get()
+            }
+        }
+    }
+
+    Component {
+        id: textControl
+        MaterialTextField {
+            id: textField
+            objectName: "inlineText"
+            implicitWidth: 180
+            implicitHeight: 34
+            topPadding: 4
+            bottomPadding: 4
+            placeholderText: root.control.placeholder ?? ""
+            onEditingFinished: root.control.set(text)
+            Binding {
+                target: textField
+                property: "text"
+                value: String(root.control.get() ?? "")
             }
         }
     }

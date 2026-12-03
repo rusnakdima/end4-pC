@@ -272,7 +272,7 @@ Singleton {
         else if (kind === "folder" || kind === "folders") key = "folders";
         let command = String(Config.options.search.openWith?.[key] ?? "").trim();
         if (command === "" && key === "folders")
-            command = defaultAppCommand("filemanager", "apps-4");
+            command = String(DefaultApps.commandFor("apps-4") ?? "").trim();
         return command;
     }
 
@@ -1115,7 +1115,10 @@ Singleton {
                 execute: () => {
                     root.query = "";
                     root.resultQuery = "";
-                    GlobalStates.openSettingsAt(entry.pageId, entry.kind === "page" ? "" : entry.label, entry.section, entry.subsection);
+                    GlobalStates.openSettingsAt(entry.pageId,
+                        entry.kind === "page" ? "" : (entry.rawLabel ?? entry.label),
+                        entry.rawSection ?? entry.section,
+                        entry.rawSubsection ?? entry.subsection);
                 }
             });
         });

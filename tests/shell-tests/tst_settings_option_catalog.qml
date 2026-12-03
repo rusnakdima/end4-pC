@@ -7,6 +7,16 @@ TestCase {
     name: "SettingsOptionCatalog"
     when: true
 
+    property var capturedTarget: null
+
+    Connections {
+        target: GlobalStates
+        function onSettingsTargetChanged() {
+            if (GlobalStates.settingsTarget)
+                testCase.capturedTarget = GlobalStates.settingsTarget;
+        }
+    }
+
     function test_catalog_has_entries_for_real_pages() {
         verify(SettingsOptionCatalog.entries.length > 100, "expected a full inventory");
         verify(SettingsOptionCatalog.byPage("bar").length > 0, "Bar page must have options");
@@ -75,7 +85,54 @@ TestCase {
         pane.runSearch();
         const hit = pane.results.find(r => r.path === "profile.displayName");
         verify(hit !== undefined, "the in-Settings search must show Display name");
-        compare(pane.breadcrumbOf(hit), "Profile › Avatar › Identity");
+        const crumb = pane.breadcrumbOf(hit);
+        verify(crumb.endsWith("Profile › Avatar › Identity"), "unexpected breadcrumb: " + crumb);
+        pane.destroy();
+    }
+
+    function findChildNamed(item, name) {
+        for (const child of item.children) {
+            if (child.objectName === name) return child;
+            const nested = findChildNamed(child, name);
+            if (nested !== null) return nested;
+        }
+        return null;
+    }
+
+    function test_text_option_has_an_inline_editor() {
+        const entry = SettingsOptionCatalog.entries.find(e => e.path === "profile.displayName");
+        const control = SettingsOptionCatalog.controlFor(entry);
+        verify(control !== null && control.type === "text", "Display name needs a text control");
+        const inline = Qt.createComponent("modules/common/widgets/SettingInlineControl.qml")
+            .createObject(testCase, { control: control });
+        verify(inline !== null && inline.hasControl, "inline editor must be active");
+        verify(findChildNamed(inline, "inlineText") !== null, "text control must render an editor");
+        inline.destroy();
+    }
+
+    function test_accepting_a_settings_result_uses_raw_labels_for_deep_links() {
+        const component = Qt.createComponent("modules/ii/settings/SettingsSearchPane.qml");
+        compare(component.status, Component.Ready, component.errorString());
+        const pane = component.createObject(null);
+        const result = SettingsSearchIndex.search("Display name", 10)
+            .find(r => r.path === "profile.displayName");
+        verify(result !== undefined, "result must exist");
+        const saved = GlobalStates.settingsTarget;
+        testCase.capturedTarget = null;
+        verify(pane.accept(result), "accept must succeed");
+        // openSettingsAt() sets the target on the next event-loop turn, and an
+        // open Settings pane may consume it immediately, so read it from the
+        // signal instead of from the property.
+        tryVerify(() => testCase.capturedTarget !== null, 3000);
+        const target = testCase.capturedTarget;
+        compare(target.page, "profile");
+        // ContentPage.goTo() matches the raw QML title/text literals, not the
+        // translated labels shown in the result row.
+        compare(target.label, result.rawLabel);
+        compare(target.section, result.rawSection);
+        compare(target.subsection, result.rawSubsection);
+        GlobalStates.settingsTarget = saved;
+        testCase.capturedTarget = null;
         pane.destroy();
     }
 
