@@ -2,16 +2,16 @@
 # Seeded once by install.sh — safe to edit; reinstalls never overwrite it.
 [general]
 save_interval = 60            # seconds between auto-saves
-settle_delay = 10             # extra seconds to wait when windows are closing
 session_dir = "~/.local/share/hypr-persist"
-restore_on_start = true       # reopen the last session on login
-max_preexisting_windows = 10  # tolerate apps launched by exec-once at login
-notify = true
-per_window_launch = true
-restore_geometry = true
+restore_on_start = true       # reopen the last saved session at login
+per_window_launch = true      # one process per window, not per unique app
+restore_geometry = true       # restore floating window position/size
 restore_layout = true         # dwindle + master tiling reconstruction
 
 [rules]
+# These are transient system dialogs, not user apps. Restoring them creates
+# duplicate portal/polkit prompts. Remove an entry only if you really want
+# that dialog reopened.
 exclude = [
     "^xdg-desktop-portal.*",
     "^org\\.kde\\.polkit.*",

@@ -80,8 +80,11 @@ Item {
 
         Loader {
             active: Config.options.bar.utilButtons.showSessionRestore
+                && WM.compositor === "hyprland"
             visible: active
-            sourceComponent: SessionRestoreButton {}
+            sourceComponent: SessionRestoreButton {
+                contentColor: root.contentColor
+            }
         }
 
         Loader {

@@ -2021,6 +2021,8 @@
     "Save session": "Save session",
     "Restore session": "Restore session",
     "Session saved": "Session saved",
+    "Restoring session…": "Restoring session…",
+    "Restoring reopens the saved apps.": "Restoring reopens the saved apps.",
     "Session restored to its workspaces": "Session restored to its workspaces",
     "Session deleted": "Session deleted",
     "Session restore action failed": "Session restore action failed",

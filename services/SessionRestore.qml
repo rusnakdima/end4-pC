@@ -54,6 +54,11 @@ Singleton {
 
     function restore(name): void {
         const n = (name ?? "").trim();
+        if (root.busy) return;
+        // hypr-persist waits for slow-starting apps before it exits. Tell the
+        // user immediately instead of leaving the menu closed and silent for
+        // up to a minute.
+        if (root.available) root.notify(Translation.tr("Restoring session…"));
         root.runAction(n ? ["restore", n] : ["restore"], "restore");
     }
 
@@ -76,7 +81,7 @@ Singleton {
                 const d = root.parse(text);
                 if (!d) return;
                 root.available = d.available === true;
-                if (d.error) root.error = d.error;
+                root.error = d.error || "";
             }
         }
     }
@@ -125,6 +130,7 @@ Singleton {
             });
         }
         function list(): string { return JSON.stringify(root.sessions); }
+        function refresh(): string { root.refresh(); return "ok"; }
         function save(name: string): string { root.save(name); return "ok"; }
         function restore(name: string): string { root.restore(name); return "ok"; }
         function remove(name: string): string { root.remove(name); return "ok"; }

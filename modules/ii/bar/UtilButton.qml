@@ -9,7 +9,6 @@ Item {
     id: root
     signal clicked(event: var)
     property alias iconText: symbol.text
-    property bool isActive: false
     property bool forceHovered: false
 
     implicitWidth: vertical ? 26 : (hovered ? 54 : 26)

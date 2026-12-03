@@ -43,6 +43,7 @@ class SessionRestoreWiringTests(unittest.TestCase):
         self.assertIn("sessionctl.sh", service)
         for action in ("list", "status", "save", "restore", "delete"):
             self.assertIn('"%s"' % action, service)
+        self.assertIn("function refresh(): string", service)
 
     def test_bar_widget_uses_the_themed_button_and_popup(self):
         bar = self.text["bar"]
@@ -71,11 +72,30 @@ class SessionRestoreWiringTests(unittest.TestCase):
         end = shell.index("// Panel families")
         self.assertIn("SessionRestore.refresh()", shell[start:end])
 
-    def test_material_hover_does_not_expand_the_row(self):
-        # UtilButton expands 26 -> 54 on hover. Our button must keep a fixed
-        # width so hovering it cannot slide the other icons under the cursor.
+    def test_material_button_follows_the_sibling_util_button_hover_size(self):
+        # Session restore sits in the same util row as plain UtilButtons. It
+        # must expand on hover like they do, not stay pinned at 26 px.
         bar = self.text["bar"]
-        self.assertIn("implicitWidth: 26", bar)
+        self.assertIn("readonly property Item activeButton", bar)
+        self.assertIn("implicitWidth: root.activeButton?.implicitWidth", bar)
+        self.assertIn("implicitHeight: root.activeButton?.implicitHeight", bar)
+        self.assertNotIn("implicitWidth: 26", bar)
+        self.assertIn("forceHovered: menuLoader.active", bar)
+
+    def test_session_restore_is_hidden_on_non_hyprland_compositors(self):
+        util = self.text["util"]
+        waffle_bar = self.text["waffle_bar"]
+        self.assertIn('WM.compositor === "hyprland"', util)
+        self.assertIn('WM.compositor === "hyprland"', waffle_bar)
+
+    def test_unavailable_backend_hides_save_controls(self):
+        menu = self.text["menu"]
+        self.assertIn("visible: SessionRestore.available", menu)
+        self.assertIn("enabled: !SessionRestore.busy", menu)
+
+    def test_successful_status_clears_a_stale_error(self):
+        service = self.text["service"]
+        self.assertIn('root.error = d.error || ""', service)
 
     def test_waffle_bar_has_a_gated_session_restore_button(self):
         button = self.text["waffle_button"]

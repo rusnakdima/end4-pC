@@ -13,13 +13,17 @@ import qs.modules.common.widgets
  */
 Item {
     id: root
-    property color contentColor: Appearance.colors.colOnLayer1
-    property bool contentColorOverridden: false
+    property color contentColor: Appearance.colors.colOnLayer2
     property bool vertical: Config.options.bar.vertical
     readonly property bool isMaterial: Config.options.bar.cornerStyle === 3 || Config.options.bar.cornerStyle === 4
 
-    implicitWidth: root.vertical ? Appearance.sizes.verticalBarWidth - 14 : 26
-    implicitHeight: root.isMaterial && root.vertical ? 26 : (root.isMaterial ? 26 : Appearance.sizes.barHeight)
+    // The wrapper follows whichever button is active. UtilButton grows from
+    // 26 to 54 on hover; keeping the wrapper fixed would make this button the
+    // only one in the util row that does not expand.
+    readonly property Item activeButton: materialLoader.active ? materialLoader.item : legacyLoader.item
+    implicitWidth: root.activeButton?.implicitWidth
+        ?? (root.vertical ? Appearance.sizes.verticalBarWidth - 14 : 26)
+    implicitHeight: root.activeButton?.implicitHeight ?? 26
 
     function toggleMenu() { menuLoader.active = !menuLoader.active }
     function closeMenu() { menuLoader.active = false }
@@ -27,11 +31,9 @@ Item {
     Component {
         id: materialButton
         UtilButton {
-            // UtilButton normally grows 26 -> 54 on hover, which slides the
-            // whole util row under the cursor. Keep this one fixed.
-            implicitWidth: 26
             iconText: "settings_backup_restore"
-            isActive: menuLoader.active
+            // Keep the open-menu state visible after the pointer leaves.
+            forceHovered: menuLoader.active
             onClicked: (event) => root.toggleMenu()
         }
     }
@@ -45,12 +47,13 @@ Item {
                 fill: 1
                 text: "settings_backup_restore"
                 iconSize: Appearance.font.pixelSize.large
-                color: root.contentColorOverridden ? root.contentColor : Appearance.colors.colOnLayer1
+                color: root.contentColor
             }
         }
     }
 
     Loader {
+        id: materialLoader
         active: root.isMaterial
         visible: active
         sourceComponent: materialButton
@@ -58,6 +61,7 @@ Item {
     }
 
     Loader {
+        id: legacyLoader
         active: !root.isMaterial
         visible: active
         sourceComponent: legacyButton

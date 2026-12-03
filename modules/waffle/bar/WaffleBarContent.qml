@@ -79,6 +79,7 @@ Rectangle {
         FadeLoader {
             Layout.fillHeight: true
             shown: Config.options.bar.utilButtons.showSessionRestore
+                && WM.compositor === "hyprland"
             sourceComponent: SessionRestoreButton {}
         }
         SystemButton {}

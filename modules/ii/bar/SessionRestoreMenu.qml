@@ -18,6 +18,7 @@ PopupWindow {
     implicitHeight: menuBackground.implicitHeight + Appearance.sizes.elevationMargin * 2
 
     function saveCurrent() {
+        if (!SessionRestore.available || SessionRestore.busy) return;
         if (nameField.text.trim() === "") return;
         SessionRestore.save(nameField.text);
         root.menuClosed();
@@ -81,6 +82,25 @@ PopupWindow {
                 wrapMode: Text.WordWrap
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+                visible: SessionRestore.busy
+                spacing: 8
+
+                MaterialLoadingIndicator {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitSize: 18
+                    loading: SessionRestore.busy
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: Translation.tr("Working…")
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: Appearance.colors.colSubtext
+                }
+            }
+
             Repeater {
                 model: SessionRestore.sessions
                 delegate: RippleButton {
@@ -90,6 +110,7 @@ PopupWindow {
                     implicitWidth: 240
                     implicitHeight: 34
                     buttonRadius: Appearance.rounding.small
+                    enabled: !SessionRestore.busy && SessionRestore.available
 
                     contentItem: RowLayout {
                         spacing: 8
@@ -113,6 +134,7 @@ PopupWindow {
                             implicitWidth: 28
                             implicitHeight: 28
                             buttonRadius: Appearance.rounding.small
+                            enabled: !SessionRestore.busy && SessionRestore.available
                             contentItem: MaterialSymbol {
                                 text: "delete"
                                 iconSize: Appearance.font.pixelSize.small
@@ -140,14 +162,26 @@ PopupWindow {
                 color: Appearance.colors.colSubtext
             }
 
+            StyledText {
+                Layout.fillWidth: true
+                Layout.maximumWidth: 320
+                visible: SessionRestore.available && SessionRestore.sessions.length > 0
+                text: Translation.tr("Restoring reopens the saved apps.")
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: Appearance.colors.colSubtext
+                wrapMode: Text.WordWrap
+            }
+
             RowLayout {
                 Layout.fillWidth: true
+                visible: SessionRestore.available
                 spacing: 6
 
                 MaterialTextField {
                     id: nameField
                     Layout.fillWidth: true
                     implicitWidth: 150
+                    enabled: !SessionRestore.busy
                     placeholderText: Translation.tr("New session name")
                     onAccepted: root.saveCurrent()
                 }

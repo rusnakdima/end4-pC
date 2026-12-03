@@ -1,50 +1,91 @@
 #!/usr/bin/env python3
-"""Start hypr-persist from Hyprland's execs.lua, exactly once.
+"""Start hypr-persist from Hyprland's execs.lua, once per Hyprland start.
 
-end4-pC owns the autostart fragment but the upstream Hyprland config is the
-user's: this patch is additive and idempotent. A commented-out or missing
-daemon line is enabled; an active line (including one with custom arguments)
-is left alone so a user-tuned invocation survives reinstalls.
+A top-level ``hl.exec_cmd`` runs on every Hyprland config reload. That would
+spawn a second hypr-persist daemon every time sync.sh or a settings change
+runs ``hyprctl reload``, and each daemon can restore the saved session again.
+The daemon therefore belongs inside ``hl.on("hyprland.start", ...)``.
+
+end4-pC owns the managed block below; the upstream Hyprland config is the
+user's. An active custom invocation (for example one with ``--config``) is
+left untouched so a user-tuned command survives reinstalls.
 """
 
 import argparse
 import re
 from pathlib import Path
 
-LINE = 'hl.exec_cmd("hypr-persist")'
+START = "-- >>> end4-pC session restore"
+END = "-- <<< end4-pC session restore"
 COMMENT = "-- end4-pC: session restore — reopen the last workspace layout on login."
-EXEC_LINE = re.compile(r"^\s*(?:--\s*)?hl\.exec_cmd\s*\(")
+DAEMON_LINE = 'hl.exec_cmd("hypr-persist")'
+
+MANAGED_BLOCK = "\n".join((
+    START,
+    COMMENT,
+    'hl.on("hyprland.start", function()',
+    "    " + DAEMON_LINE,
+    "end)",
+    END,
+    "",
+))
+
+# The exact line the old installer added, with or without the comment marker.
+LEGACY_ACTIVE = re.compile(
+    r'^\s*hl\.exec_cmd\s*\(\s*["\']hypr-persist["\']\s*\)\s*$'
+)
+LEGACY_COMMENTED = re.compile(
+    r'^\s*--\s*hl\.exec_cmd\s*\(\s*["\']hypr-persist["\']\s*\)\s*$'
+)
+# Any other active hypr-persist invocation. It may carry user arguments.
+CUSTOM_ACTIVE = re.compile(
+    r'^\s*hl\.exec_cmd\s*\(.*hypr-persist.*\)'
+)
+
+
+def has_managed_block(text: str) -> bool:
+    """True when our start-handler block is already present."""
+    if START not in text or END not in text:
+        return False
+    block = text[text.index(START):text.index(END)]
+    return "hyprland.start" in block and DAEMON_LINE in block
 
 
 def patch(text: str) -> tuple[str, int]:
     """Return (new text, number of lines changed)."""
+    if has_managed_block(text):
+        return text, 0
+
     out: list[str] = []
-    active = False
-    changes = 0
+    removed_legacy = False
+    custom_active = False
 
     for line in text.splitlines(keepends=True):
-        newline = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
-        content = line[: -len(newline)] if newline else line
-        indent = content[: len(content) - len(content.lstrip())]
-
-        if "hypr-persist" in content and EXEC_LINE.match(content):
-            active = True
-            if content.lstrip().startswith("--"):
-                out.append(indent + LINE + newline)
-                changes += 1
-            else:
-                out.append(line)
+        stripped = line.strip()
+        if stripped == COMMENT:
+            removed_legacy = True
             continue
-
+        if LEGACY_ACTIVE.match(line) or LEGACY_COMMENTED.match(line):
+            removed_legacy = True
+            continue
+        if CUSTOM_ACTIVE.match(line):
+            custom_active = True
         out.append(line)
 
-    if not active:
-        if out and not out[-1].endswith("\n"):
-            out[-1] = out[-1] + "\n"
-        out.append(COMMENT + "\n" + LINE + "\n")
-        changes += 1
+    # A custom invocation (with arguments) is the user's. Remove an old
+    # end4-pC line if one is also present, but never add a second daemon.
+    if custom_active:
+        if not removed_legacy:
+            return text, 0
+        return "".join(out), 1
 
-    return "".join(out), changes
+    result = "".join(out)
+    if result and not result.endswith("\n"):
+        result += "\n"
+    if result.strip():
+        result += "\n"
+    result += MANAGED_BLOCK
+    return result, 1
 
 
 def main() -> None:
@@ -56,7 +97,7 @@ def main() -> None:
     patched, count = patch(original)
     if count:
         args.file.write_text(patched)
-        print("[install] session restore: added hypr-persist autostart")
+        print("[install] session restore: added hypr-persist to the Hyprland start handler")
     else:
         print("[install] session restore: hypr-persist autostart already configured")
 

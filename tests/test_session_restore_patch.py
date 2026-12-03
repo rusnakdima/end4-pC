@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Hyprland execs.lua must start hypr-persist exactly once, idempotently."""
+"""Hyprland execs.lua must start hypr-persist once per Hyprland start.
+
+The daemon must live inside `hl.on("hyprland.start", ...)`. A top-level
+`hl.exec_cmd` runs on every Hyprland config reload, which would spawn a new
+hypr-persist daemon every time the theme reloads the config.
+"""
 
 import importlib.machinery
 import importlib.util
@@ -10,6 +15,8 @@ import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "hyprland" / "patch-session-restore.py"
+
+DAEMON_LINE = 'hl.exec_cmd("hypr-persist")'
 
 
 def load_patch():
@@ -26,12 +33,35 @@ class ExecsPatchTests(unittest.TestCase):
             self.fail("session restore patch script is missing: %s" % SCRIPT)
         self.patch = load_patch()
 
-    def test_adds_the_daemon_exec_to_a_plain_config(self):
-        original = 'hl.exec_cmd("some-app")\n'
+    def assert_started_once_in_start_handler(self, text):
+        self.assertEqual(text.count(DAEMON_LINE), 1, text)
+        start = text.find('hl.on("hyprland.start", function()')
+        self.assertNotEqual(start, -1, "the daemon must be registered at Hyprland start")
+
+        # Find the matching end of the start handler. The generated block has
+        # no nested function; scanning for the first `end)` after the handler
+        # is enough for both the generated block and the theme's execs.lua.
+        end = text.find("end)", start)
+        self.assertNotEqual(end, -1, text)
+        self.assertIn(DAEMON_LINE, text[start:end])
+
+    def test_adds_the_daemon_inside_a_start_handler(self):
+        patched, changes = self.patch.patch('hl.exec_cmd("some-app")\n')
+        self.assertEqual(changes, 1)
+        self.assert_started_once_in_start_handler(patched)
+        self.assertIn('hl.exec_cmd("some-app")', patched)
+
+    def test_migrates_the_legacy_top_level_line_into_a_start_handler(self):
+        original = (
+            "-- end4-pC: session restore — reopen the last workspace layout on login.\n"
+            'hl.exec_cmd("hypr-persist")\n'
+        )
         patched, changes = self.patch.patch(original)
         self.assertEqual(changes, 1)
-        self.assertIn('hl.exec_cmd("hypr-persist")', patched)
-        self.assertIn('hl.exec_cmd("some-app")', patched)
+        self.assert_started_once_in_start_handler(patched)
+        # The old top-level invocation must not survive next to the new one.
+        after_block = patched.split("end)", 1)[1]
+        self.assertNotIn(DAEMON_LINE, after_block)
 
     def test_second_apply_changes_nothing(self):
         patched, _ = self.patch.patch('hl.exec_cmd("some-app")\n')
@@ -39,10 +69,10 @@ class ExecsPatchTests(unittest.TestCase):
         self.assertEqual(changes, 0)
         self.assertEqual(again, patched)
 
-    def test_enables_a_commented_out_daemon_line(self):
+    def test_enables_a_commented_out_daemon_line_inside_the_start_handler(self):
         patched, changes = self.patch.patch('-- hl.exec_cmd("hypr-persist")\n')
         self.assertEqual(changes, 1)
-        self.assertIn('hl.exec_cmd("hypr-persist")', patched)
+        self.assert_started_once_in_start_handler(patched)
         self.assertNotIn('-- hl.exec_cmd("hypr-persist")', patched)
 
     def test_existing_active_line_with_arguments_is_not_duplicated(self):

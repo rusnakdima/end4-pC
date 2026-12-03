@@ -15,9 +15,11 @@ their original workspaces at login.
    when it is itself invoked with sudo; if `yay` is missing it bootstraps
    `yay-bin` as that user first. A failure here only warns — it never aborts
    the desktop install.
-2. Adds `hl.exec_cmd("hypr-persist")` to
-   `~/.config/hypr/hyprland/execs.lua` via an idempotent patch. An existing
-   active line (even with custom arguments) is left untouched.
+2. Adds a managed `hl.on("hyprland.start", ...)` block that starts
+   `hypr-persist` once per Hyprland session. The patch is idempotent, and a
+   top-level line from older versions is migrated into the start handler so a
+   config reload cannot spawn a second daemon. An existing custom invocation
+   (for example one with `--config`) is left untouched.
 3. Seeds `~/.config/hypr/hypr-persist.toml` once if it does not exist. It is
    user-owned after that; reinstalls never overwrite edits.
 
@@ -54,13 +56,16 @@ the offline tests).
 
 ## Configuration notes
 
-- `restore_on_start = true` restores the newest (or pinned) session at login.
-- `max_preexisting_windows = 3` makes the daemon skip auto-restore when other
-  `exec-once` apps have already opened windows. Increase it if you launch many
-  apps at startup and still want the snapshot restored.
+- `restore_on_start = true` restores the `last` session saved by the daemon at
+  login.
 - `per_window_launch = true` launches one process per window.
+- `save_interval` controls how often the daemon writes `last.toml`.
 - Add window classes to `[rules] exclude` for transient windows you never want
   to restore (portals, polkit prompts are excluded by default).
+
+Only the keys in `defaults/hypr/hypr-persist.toml` are read by upstream
+`hypr-persist`; an older seeded file may contain extra keys, and those are
+ignored.
 
 ## Limitations
 
@@ -78,4 +83,12 @@ the offline tests).
 python3 -m unittest tests.test_session_restore_helper tests.test_session_restore_patch \
     tests.test_session_restore_wiring -v
 bash tests/test-session-restore-install.sh
+bash tests/integration-session-restore.sh
 ```
+
+`tests/integration-session-restore.sh` starts a nested Hyprland inside the
+current Wayland session, opens two windows on workspaces 2 and 3, saves the
+session, exits that compositor, then starts a second instance with no app
+autostart entries. The only way both windows can reappear is the saved-session
+restore. It needs `Hyprland`, `hyprctl`, `hypr-persist`, `kitty`, `jq`, and a
+Wayland session to nest inside; otherwise it exits 77 (skipped).

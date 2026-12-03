@@ -953,6 +953,10 @@ sync_session_restore() {
         --target-home "$TARGET_HOME" \
         --target-user "$TARGET_USER" \
         ${dry_run:+--dry-run}
+    if [[ $dry_run -eq 0 ]] && ! command -v hypr-persist >/dev/null 2>&1; then
+        echo "  !! hypr-persist is not installed; session restore stays unavailable" >&2
+        echo "     install it with: yay -S hypr-persist" >&2
+    fi
 }
 
 # ---------------------------------------------------------------------------
