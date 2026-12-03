@@ -60,6 +60,24 @@ class SessionCtlTests(unittest.TestCase):
         self.assertIs(payload["ok"], True)
         self.assertEqual([s["name"] for s in payload["sessions"]], ["alpha", "work"])
 
+    def test_default_session_dir_is_the_sessions_subdirectory(self):
+        # hypr-persist writes to ~/.local/share/hypr-persist/sessions, not to
+        # the parent directory. The shell menu must find those files by default.
+        env = dict(self.env)
+        env.pop("HYPERSIST_SESSION_DIR", None)
+        env["HOME"] = str(self.root)
+        default_dir = self.root / ".local/share/hypr-persist/sessions"
+        default_dir.mkdir(parents=True)
+        (default_dir / "work.toml").write_text("[general]\n")
+
+        result = subprocess.run(
+            [str(HELPER), "list"], env=env, text=True, capture_output=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            [s["name"] for s in json.loads(result.stdout)["sessions"]], ["work"]
+        )
+
     def test_list_of_empty_directory_is_empty(self):
         result = self.run_helper("list")
         self.assertEqual(result.returncode, 0, result.stderr)

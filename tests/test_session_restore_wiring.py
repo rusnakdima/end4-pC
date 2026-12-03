@@ -19,6 +19,8 @@ FILES = {
     "shell": "shell.qml",
     "waffle_button": "modules/waffle/bar/SessionRestoreButton.qml",
     "waffle_bar": "modules/waffle/bar/WaffleBarContent.qml",
+    "install": "install.sh",
+    "sync": "sync.sh",
 }
 
 
@@ -69,6 +71,12 @@ class SessionRestoreWiringTests(unittest.TestCase):
         end = shell.index("// Panel families")
         self.assertIn("SessionRestore.refresh()", shell[start:end])
 
+    def test_material_hover_does_not_expand_the_row(self):
+        # UtilButton expands 26 -> 54 on hover. Our button must keep a fixed
+        # width so hovering it cannot slide the other icons under the cursor.
+        bar = self.text["bar"]
+        self.assertIn("implicitWidth: 26", bar)
+
     def test_waffle_bar_has_a_gated_session_restore_button(self):
         button = self.text["waffle_button"]
         self.assertIn("BarIconButton", button)
@@ -77,6 +85,12 @@ class SessionRestoreWiringTests(unittest.TestCase):
         bar = self.text["waffle_bar"]
         self.assertIn("SessionRestoreButton", bar)
         self.assertIn("showSessionRestore", bar)
+
+    def test_both_installers_use_the_shared_deploy_helper(self):
+        helper = "scripts/hypr-session-restore/deploy.sh"
+        self.assertIn(helper, self.text["install"])
+        self.assertIn(helper, self.text["sync"])
+        self.assertIn("SESSION_RESTORE", self.text["sync"])
 
     def test_english_strings_exist(self):
         strings = json.loads(self.text["locale"])

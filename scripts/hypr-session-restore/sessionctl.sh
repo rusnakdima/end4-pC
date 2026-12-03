@@ -21,7 +21,7 @@
 set -uo pipefail
 
 BIN="${HYPERSIST_BIN:-hypr-persist}"
-SESSION_DIR="${HYPERSIST_SESSION_DIR:-${HOME:-/tmp}/.local/share/hypr-persist}"
+SESSION_DIR="${HYPERSIST_SESSION_DIR:-${HOME:-/tmp}/.local/share/hypr-persist/sessions}"
 
 emit() { printf '%s\n' "$1"; }
 

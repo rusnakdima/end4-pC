@@ -49,6 +49,8 @@ Options:
   --check              Run tests/qml-compile-check.sh first; abort on failure.
   --force              Sync even while the session is locked (dangerous: a
                        hot-reload can kill the lock screen).
+  --no-session-restore Skip the hypr-persist autostart/config deploy (env:
+                       SESSION_RESTORE=0).
   --keybinds-only      Skip the tree sync; only regenerate the keybind Lua
                        files and the command bridge, then reload.
   --user NAME          Target NAME's config instead of the detected user.
@@ -77,6 +79,7 @@ do_reload=1
 audio_restart=1
 do_check=0
 force=0
+SESSION_RESTORE="${SESSION_RESTORE:-1}"
 keybinds_only=0
 do_sddm=0
 reload_sddm=0
@@ -90,6 +93,7 @@ while (($#)); do
         --no-audio-restart) audio_restart=0 ;;
         --check)      do_check=1 ;;
         --force)      force=1 ;;
+        --no-session-restore) SESSION_RESTORE=0 ;;
         --keybinds-only) keybinds_only=1 ;;
         --sddm) do_sddm=1 ;;
         --reload-sddm) reload_sddm=1 ;;
@@ -926,6 +930,25 @@ generate_keybind_lua() {
 }
 
 # ---------------------------------------------------------------------------
+# Session restore (hypr-persist): same helper install.sh uses, so a re-sync
+# can enable restore without a full reinstall. Live-only Hyprland files are
+# deliberately not part of the rsync trees, hence this explicit step.
+# ---------------------------------------------------------------------------
+sync_session_restore() {
+    [[ $SESSION_RESTORE -eq 1 ]] || {
+        echo "== session restore =="
+        echo "       skipped: SESSION_RESTORE=0"
+        return 0
+    }
+    echo "== session restore =="
+    bash "$src/scripts/hypr-session-restore/deploy.sh" \
+        --source-dir "$src" \
+        --target-home "$TARGET_HOME" \
+        --target-user "$TARGET_USER" \
+        ${dry_run:+--dry-run}
+}
+
+# ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
 
@@ -1035,6 +1058,9 @@ if [[ $keybinds_only -eq 0 ]]; then
     if [[ $dry_run -eq 0 ]]; then
         deploy_patches
     fi
+
+    # After user edits are restored: this touches a live-only Hyprland file.
+    sync_session_restore
 
     # Files restored from the user layer are expected to differ from the
     # checkout, so exclude them from the drift check (they were reported above).

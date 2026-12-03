@@ -21,6 +21,12 @@ their original workspaces at login.
 3. Seeds `~/.config/hypr/hypr-persist.toml` once if it does not exist. It is
    user-owned after that; reinstalls never overwrite edits.
 
+Steps 2 and 3 are in `scripts/hypr-session-restore/deploy.sh`, shared with
+`sync.sh`. A plain `./sync.sh` (not keybinds-only) therefore keeps them in place
+after a full re-sync; `--no-session-restore` / `SESSION_RESTORE=0` skips it.
+The AUR package itself is only installed by `install.sh` (or manually with
+`yay -S hypr-persist`) — syncing alone cannot install packages.
+
 Opt out with `./install.sh --no-session-restore` or `SESSION_RESTORE=0`.
 
 ## Using it

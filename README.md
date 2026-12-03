@@ -125,8 +125,11 @@ macOS-style behaviour a plain window manager does not provide by itself.
 - Command line (or a keybind): `qs -c end4-pC ipc call sessionRestore save work`,
   `... restore work`, `... remove work`, `... list`, `... status`.
 - Config lives at `~/.config/hypr/hypr-persist.toml` (seeded once, never
-  overwritten). `restore_on_start = true` is on by default; lower
-  `max_preexisting_windows` if other `exec-once` apps already open at login.
+  overwritten). `restore_on_start = true` is on by default;
+  `max_preexisting_windows = 10` tolerates apps launched by `exec-once`.
+- A full `./sync.sh` now runs the same deploy helper as the installer, so the
+  autostart line and config survive re-syncs. The `hypr-persist` package itself
+  still needs one install (`./install.sh`, or `yay -S hypr-persist`).
 
 See [`docs/session-restore.md`](docs/session-restore.md) for setup details,
 root/AUR notes and limitations (tiling trees and app-internal state are

@@ -512,24 +512,12 @@ install_session_restore_config() {
         return 0
     }
 
-    local execs="$TARGET_HOME/.config/hypr/hyprland/execs.lua"
-    if [[ -f "$execs" ]]; then
-        python3 "$SOURCE_DIR/scripts/hyprland/patch-session-restore.py" --file "$execs" \
-            || echo "[install] WARN: could not patch $execs" >&2
-    else
-        echo "[install] WARN: $execs not found — hypr-persist autostart not added" >&2
-    fi
-
-    local src="$SOURCE_DIR/defaults/hypr/hypr-persist.toml"
-    local dest="$TARGET_HOME/.config/hypr/hypr-persist.toml"
-    if [[ -f "$src" && ! -f "$dest" ]]; then
-        mkdir -p "$(dirname "$dest")"
-        install -Dm644 "$src" "$dest"
-        if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" ]]; then
-            chown "$TARGET_USER:" "$dest" 2>/dev/null || true
-        fi
-        echo "[install] Seeded $dest"
-    fi
+    # One shared helper with sync.sh, so a fresh install and a full re-sync
+    # deploy exactly the same autostart line and config.
+    bash "$SOURCE_DIR/scripts/hypr-session-restore/deploy.sh" \
+        --source-dir "$SOURCE_DIR" \
+        --target-home "$TARGET_HOME" \
+        --target-user "${TARGET_USER:-}"
 }
 
 # ---------------------------------------------------------------------------

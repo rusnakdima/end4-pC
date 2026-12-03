@@ -27,6 +27,9 @@ Item {
     Component {
         id: materialButton
         UtilButton {
+            // UtilButton normally grows 26 -> 54 on hover, which slides the
+            // whole util row under the cursor. Keep this one fixed.
+            implicitWidth: 26
             iconText: "settings_backup_restore"
             isActive: menuLoader.active
             onClicked: (event) => root.toggleMenu()
