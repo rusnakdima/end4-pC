@@ -715,6 +715,19 @@ TestCase {
         field.text = "";
     }
 
+    function test_search_tree_accepts_a_metadata_page_node() {
+        const sidebar = testCase.content.sidebarItem;
+        const field = testCase.content.searchFieldItem;
+        field.text = "calendar";
+        tryVerify(() => sidebar.searchTree.length > 0, 2000);
+        const page = sidebar.searchTree.find(node => node.nodeId === "page:date-time");
+        verify(page !== undefined, "calendar must find the Date & time page node");
+        sidebar.acceptTreeNode(page);
+        compare(testCase.content.selectedPageId, "date-time",
+            "activating a page node must select its page");
+        field.text = "";
+    }
+
     function test_search_tree_rows_render_and_deep_link_the_option() {
         const sidebar = testCase.content.sidebarItem;
         const field = testCase.content.searchFieldItem;

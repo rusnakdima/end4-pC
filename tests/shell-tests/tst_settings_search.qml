@@ -7,7 +7,7 @@ import qs.modules.common
  * Tests for the settings search index.
  *
  * The index reads the authoritative SettingsOptionCatalog and answers a query
- * with matching pages, sections and options, ranked by label and config path.
+ * with matching pages, sections and options, ranked by visible label words.
  */
 TestCase {
     id: testCase
@@ -77,10 +77,16 @@ TestCase {
     function test_translated_label_words_still_match() {
         const saved = Translation.translations;
         Translation.isLoading = false;
-        Translation.translations = Object.assign({}, saved, { "Card width": "Zqtranslated width" });
+        Translation.translations = Object.assign({}, saved, {
+            "Card width": "Zqtranslated width",
+            "Transparency": "Zqtransparenz"
+        });
         const results = SettingsSearchIndex.search("zqtranslated", 10);
         verify(results.some(result => result.path === "windowSwitcher.cardWidth"),
             "translated labels must match even though searchTerms is English");
+        const sections = SettingsSearchIndex.search("zqtransparenz", 10);
+        verify(sections.some(result => result.rawSection === "Transparency"),
+            "translated sections must match even though searchTerms is English");
         Translation.translations = saved;
     }
 
@@ -144,6 +150,7 @@ TestCase {
         SettingsSearchIndex.entriesByPage = patched;
 
         compare(SettingsSearchIndex.search("zqalpha", 1).length, 1);
+        compare(SettingsSearchIndex.search("e", 20, true).length, 20);
 
         SettingsSearchIndex.entriesByPage = saved;
     }
@@ -191,11 +198,11 @@ TestCase {
 
     function test_controls_are_built_only_for_limited_hits() {
         SettingsOptionCatalog.controlBuildStats.builds = 0;
-        const results = SettingsSearchIndex.search("a", 2);
+        const results = SettingsSearchIndex.search("card width", 2);
         verify(results.length > 0);
-        verify(SettingsOptionCatalog.controlBuildStats.builds <= 2,
-            "built " + SettingsOptionCatalog.controlBuildStats.builds + " controls for "
-            + results.length + " limited hits");
+        compare(SettingsOptionCatalog.controlBuildStats.builds, results.length,
+            "one control per limited option hit, not per discarded match");
+        verify(results.every(result => result.control !== null), "limited hits keep their controls");
         for (const result of results)
             verify(!("entry" in result), "internal catalog entry leaked into a result");
     }
@@ -228,11 +235,15 @@ TestCase {
     }
 
     function test_search_tree_finds_pages_by_summary_and_keywords() {
-        const tree = SettingsSearchIndex.searchTree("clock", 20, false);
-        const hits = [];
-        testCase.collectTreeHits(tree, hits);
-        verify(hits.some(hit => hit.kind === "page" && hit.pageId === "date-time"),
-            "sidebar page discoverability by metadata must survive the unified index");
+        for (const query of ["clock", "calendar", "timezone"]) {
+            const tree = SettingsSearchIndex.searchTree(query, 20, false);
+            const hits = [];
+            testCase.collectTreeHits(tree, hits);
+            verify(hits.some(hit => hit.kind === "page" && hit.pageId === "date-time"),
+                "sidebar page discoverability by metadata must survive for: " + query);
+            const page = tree.find(node => node.nodeId === "page:date-time");
+            verify(page !== undefined && page.depth === 0, "metadata-only hit must be a page node");
+        }
     }
 
     function test_search_tree_is_empty_for_an_empty_query() {

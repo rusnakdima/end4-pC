@@ -368,6 +368,21 @@ TestCase {
         verify(count >= 10 && count <= 15, "All tab should show 10-15 results, got " + count);
     }
 
+    function test_all_tab_includes_settings_hits() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.query = "transparency";
+        tryCompare(LauncherSearch, "resultQuery", "transparency", 1000);
+        wait(150);
+        const hits = LauncherSearch.tabResults.filter(
+            entry => String(entry.type).startsWith(Translation.tr("Settings")));
+        verify(hits.length > 0,
+            "All tab must include settings hits: " + JSON.stringify(LauncherSearch.tabResults.map(e => e.type)));
+        verify(hits.some(entry => entry.control !== null),
+            "settings hits must keep at least one inline control");
+        resetTabs();
+    }
+
     function test_empty_clipboard_prefix_does_not_capture_every_query() {
         resetTabs();
         const savedPrefix = Config.options.search.prefix.clipboard;

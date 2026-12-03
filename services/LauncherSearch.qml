@@ -44,9 +44,9 @@ Singleton {
     property var mediaSearchResults: []
     property string lastMediaQuery: ""
     property var categoryCaps: ({
-        // Fill the visible slice with apps before the smaller source caps.
-        // Explicit-prefix results bypass these caps entirely.
-        apps: 12, commands: 0, folders: 3, media: 3, math: 1,
+        // Leave room for Settings/command hits; apps alone used to consume
+        // the whole All-tab slice, which hid every Settings result.
+        apps: 8, commands: 4, folders: 3, media: 3, math: 1,
         links: Config.options.search.tabs.linksInAll ? 2 : 0
     })
 
@@ -1105,7 +1105,7 @@ Singleton {
         const settingsFactories = settingsEntries.map(entry => {
             const breadcrumb = entry.kind === "page" ? Translation.tr("Settings") : [entry.pageName, entry.kind === "option" ? entry.section : "", entry.kind === "option" ? entry.subsection : ""].filter(part => part).join(" › ");
             return () => resultComp.createObject(null, {
-                control: entry.kind === "option" ? SettingsQuickControls.find(entry.pageId, entry.rawSection, entry.rawSubsection, entry.rawLabel) : null,
+                control: entry.kind === "option" ? (entry.control ?? null) : null,
                 name: entry.label,
                 comment: breadcrumb,
                 verb: Translation.tr("Go"),

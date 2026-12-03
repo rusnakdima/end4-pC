@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Settings search must rank exact config-path matches above labels."""
+"""Settings search must match visible words, never config paths."""
 
 import re
 import unittest
@@ -53,7 +53,7 @@ class SettingsSearchPathTests(unittest.TestCase):
 
     def test_tree_uses_the_flat_search_as_its_only_hit_source(self):
         self.assertIn("function searchTree(", self.index)
-        self.assertIn("root.search(query, limit, includeKeybinds)", self.index)
+        self.assertIn("root.search(query, limit, includeKeybinds, false)", self.index)
 
 
 if __name__ == "__main__":

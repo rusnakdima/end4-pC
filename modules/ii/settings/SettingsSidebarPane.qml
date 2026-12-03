@@ -317,9 +317,8 @@ Rectangle {
                 continue;
             total += 34; // section heading
             for (const page of root.pagesInSection(section.id)) {
-                if (!root.pageVisible(page.id))
-                    continue;
-                total += 48; // 42px page row + spacing
+                if (root.pageVisible(page.id))
+                    total += 48; // 42px page row + spacing
                 for (const child of SettingsPages.childrenOf(page.id)) {
                     if (root.pageVisible(child.id))
                         total += 44; // 38px child row + spacing
@@ -347,10 +346,10 @@ Rectangle {
 
     // The nav is a Flickable over Repeaters rather than a ListView (no
     // positionViewAtIndex) and the positioner Columns report zero geometry in
-    // this shell, so measure the delegates exactly the way navContentHeight()
-    // does: walk the visible settingsNav* items in visual order and add their
-    // height plus the 6px column spacing. This includes 42px parent rows,
-    // 38px children and the section headers, which a flat rowStride misses.
+    // this shell, so walk the visible settingsNav* delegates in visual order
+    // and add their real heights. navContentHeight() deliberately estimates
+    // from row data instead; this measurement is only used for keyboard
+    // scroll-into-view.
     function navRowGeometry(pageId) {
         const names = ["settingsNavRow-" + pageId, "settingsNavChild-" + pageId,
             "settingsNavResult-" + pageId];

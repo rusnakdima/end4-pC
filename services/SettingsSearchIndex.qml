@@ -8,8 +8,8 @@ import "../modules/common/functions/KeybindLabels.js" as KeybindLabels
 
 /*
  * Search over the authoritative SettingsOptionCatalog. Pages are ranked by
- * name, options by label and config path. The result shape is shared by the
- * launcher and the in-Settings search pane.
+ * name, options by visible label/section words. Config paths stay available as
+ * navigation metadata but are never searched.
  */
 Singleton {
     id: root
@@ -48,7 +48,7 @@ Singleton {
         return entries;
     }
 
-    function search(query, limit, includeKeybinds) {
+    function search(query, limit, includeKeybinds, withControls = true) {
         const tokens = String(query ?? "").toLowerCase().trim().split(/\s+/).filter(t => t.length > 0);
         if (tokens.length === 0) return [];
 
@@ -121,7 +121,8 @@ Singleton {
         for (const result of limited) {
             const entry = result.entry;
             delete result.entry;
-            result.control = entry ? SettingsOptionCatalog.controlFor(entry) : null;
+            result.control = entry && withControls !== false
+                ? SettingsOptionCatalog.controlFor(entry) : null;
         }
         return limited;
     }
@@ -133,8 +134,7 @@ Singleton {
      * exactly the same result shape.
      */
     function searchTree(query, limit, includeKeybinds) {
-        const hits = root.search(query, limit, includeKeybinds);
-        if (hits.length === 0) return [];
+        const hits = root.search(query, limit, includeKeybinds, false);
 
         const tokens = String(query ?? "").toLowerCase().trim().split(/\s+/).filter(t => t.length > 0);
         const pagesById = {};
@@ -142,7 +142,8 @@ Singleton {
 
         // The sidebar used to find pages by summary/keywords as well as name.
         // Add those page hits here instead of changing search(), whose flat
-        // output and ranking are shared with the launcher.
+        // output and ranking are shared with the launcher. This must run even
+        // when search() has no hits: a query can match page metadata only.
         const allHits = hits.slice();
         for (const page of SettingsPages.pages) {
             if (allHits.some(hit => hit.kind === "page" && hit.pageId === page.id)) continue;
@@ -156,6 +157,7 @@ Singleton {
                 path: "", control: null
             });
         }
+        if (allHits.length === 0) return [];
 
         // Three levels only: page -> section -> option/keybind. Child pages
         // are their own page rows labelled "Parent › Child"; subsections are
