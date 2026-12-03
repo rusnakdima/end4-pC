@@ -1,0 +1,54 @@
+.pragma library
+
+// Pure helpers for the layered config system. Objects merge recursively;
+// arrays are replaced wholesale. No QML dependencies so Node can test them.
+
+function deepMerge(system, user) {
+    const result = JSON.parse(JSON.stringify(system ?? {}));
+    const mergeInto = (target, source) => {
+        for (const key of Object.keys(source ?? {})) {
+            const value = source[key];
+            const old = target[key];
+            if (value !== null && typeof value === "object" && !Array.isArray(value)
+                && old !== null && typeof old === "object" && !Array.isArray(old)) {
+                mergeInto(old, value);
+            } else {
+                target[key] = value;
+            }
+        }
+    };
+    mergeInto(result, user ?? {});
+    return result;
+}
+
+function diffFromSystem(system, current) {
+    const diff = {};
+    const walk = (base, cur, out) => {
+        for (const key of Object.keys(cur ?? {})) {
+            const old = base ? base[key] : undefined;
+            const value = cur[key];
+            if (JSON.stringify(old) === JSON.stringify(value)) continue;
+            if (old !== null && value !== null
+                && typeof old === "object" && typeof value === "object"
+                && !Array.isArray(old) && !Array.isArray(value)) {
+                const child = {};
+                walk(old, value, child);
+                if (Object.keys(child).length > 0) out[key] = child;
+            } else {
+                out[key] = value;
+            }
+        }
+    };
+    walk(system ?? {}, current ?? {}, diff);
+    return diff;
+}
+
+function hasPath(tree, path) {
+    let node = tree;
+    for (const part of String(path ?? "").split(".")) {
+        if (part === "" || node === null || typeof node !== "object" || !(part in node))
+            return false;
+        node = node[part];
+    }
+    return true;
+}
