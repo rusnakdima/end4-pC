@@ -98,11 +98,11 @@ Rectangle {
             active: Config.options.sidebar.quickSliders.showVolume
             sourceComponent: QuickSlider {
                 materialSymbol: "volume_up"
+                to: Audio.maxVolume
+                usePercentTooltip: false
+                tooltipContent: `${Math.round(value * 100)}%`
                 value: Audio.value
-                onMoved: {
-                    if (Audio.sink?.audio)
-                        Audio.setOutputVolume(value)
-                }
+                onMoved: Audio.setOutputVolume(value)
             }
         }
 
@@ -111,11 +111,11 @@ Rectangle {
             visible: active && !root.collapsed
             sourceComponent: QuickSlider {
                 materialSymbol: "mic"
+                to: Audio.maxVolume
+                usePercentTooltip: false
+                tooltipContent: `${Math.round(value * 100)}%`
                 value: Audio.inputValue
-                onMoved: {
-                    if (Audio.source?.audio)
-                        Audio.setInputVolume(value)
-                }
+                onMoved: Audio.setInputVolume(value)
             }
         }
 

@@ -11,14 +11,10 @@ import Quickshell.Services.Pipewire
 WindowDialog {
     id: root
     property bool isSink: true
-    // "Details" now flips this dialog to the built-in pavucontrol-style
-    // device panel instead of launching an external app.
-    property bool showingDevices: false
     backgroundHeight: 600
 
     WindowDialogTitle {
-        text: root.showingDevices ? Translation.tr("Audio devices")
-            : root.isSink ? Translation.tr("Audio output") : Translation.tr("Audio input")
+        text: root.isSink ? Translation.tr("Audio output") : Translation.tr("Audio input")
     }
 
     WindowDialogSeparator {
@@ -29,18 +25,16 @@ WindowDialog {
 
     VolumeDialogContent {
         isSink: root.isSink
-        visible: !root.showingDevices
-    }
-
-    AudioDevicesPanel {
-        visible: root.showingDevices
-        Layout.fillWidth: true
     }
 
     WindowDialogButtonRow {
         DialogButton {
-            buttonText: root.showingDevices ? Translation.tr("Back") : Translation.tr("Details")
-            onClicked: root.showingDevices = !root.showingDevices
+            buttonText: Translation.tr("Details")
+            onClicked: {
+                GlobalStates.openSettingsAt("sound", "", "", "");
+                GlobalStates.sidebarRightOpen = false;
+                root.dismiss();
+            }
         }
 
         Item {

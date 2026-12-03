@@ -54,6 +54,7 @@ ColumnLayout {
         
         WSlider {
             Layout.fillWidth: true
+            to: Audio.maxVolume
             value: Audio.value
             scrollable: true
             onMoved: {

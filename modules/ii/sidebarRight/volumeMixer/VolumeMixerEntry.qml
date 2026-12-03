@@ -125,6 +125,8 @@ Item {
                 id: slider
                 from: 0
                 to: Audio.maxVolume
+                usePercentTooltip: false
+                tooltipContent: `${Math.round(value * 100)}%`
                 value: Math.min(Audio.maxVolume, root.node?.audio.volume ?? 0)
                 onMoved: root.node.audio.volume = Math.min(Audio.maxVolume, Math.max(0, value))
                 configuration: StyledSlider.Configuration.S
