@@ -86,7 +86,7 @@ Singleton {
                 }
                 results.push({
                     pageId: page.id, pageName: page.name, icon: entry.icon ?? page.icon,
-                    kind: entry.kind, section: section, label: label,
+                    kind: entry.kind ?? "option", section: section, label: label,
                     rawLabel: rawLabel, rawSection: entry.section ?? "",
                     subsection: Translation.tr(entry.subsection ?? ""),
                     rawSubsection: entry.subsection ?? "",

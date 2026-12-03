@@ -282,8 +282,8 @@ def dashboard_entries(overrides):
 
 
 def qml_entry(entry):
-    fields = ["path", "label", "pageId", "section", "subsection", "icon", "type", "controlKey"]
-    parts = [f'{f}: {q(entry.get(f, ""))}' for f in fields]
+    fields = ["kind", "path", "label", "pageId", "section", "subsection", "icon", "type", "controlKey"]
+    parts = [f'{f}: {q(entry.get(f, "option" if f == "kind" else ""))}' for f in fields]
     for name in ("from", "to"):
         if name in entry:
             parts.append(f"{name}: {entry[name]}")

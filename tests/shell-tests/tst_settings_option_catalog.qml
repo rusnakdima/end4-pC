@@ -49,6 +49,43 @@ TestCase {
         compare(control.type, "spin");
     }
 
+    function test_profile_display_name_is_found_by_both_search_limits() {
+        // The launcher calls search() with two arguments, the in-Settings pane
+        // with three (keybinds included). Both must see the same option.
+        for (const limit of [8, 15]) {
+            for (const includeKeybinds of [false, true]) {
+                const results = SettingsSearchIndex.search("Display name", limit, includeKeybinds);
+                const hit = results.find(r => r.path === "profile.displayName");
+                verify(hit !== undefined, "Display name missing for limit=" + limit
+                    + " keybinds=" + includeKeybinds + ": "
+                    + JSON.stringify(results.map(r => r.label)));
+                compare(hit.pageId, "profile");
+                compare(hit.section, "Avatar");
+                compare(hit.subsection, "Identity");
+                compare(hit.kind, "option");
+            }
+        }
+    }
+
+    function test_settings_pane_shows_the_profile_option_with_breadcrumb() {
+        const component = Qt.createComponent("modules/ii/settings/SettingsSearchPane.qml");
+        compare(component.status, Component.Ready, component.errorString());
+        const pane = component.createObject(null);
+        pane.query = "Display name";
+        pane.runSearch();
+        const hit = pane.results.find(r => r.path === "profile.displayName");
+        verify(hit !== undefined, "the in-Settings search must show Display name");
+        compare(pane.breadcrumbOf(hit), "Profile › Avatar › Identity");
+        pane.destroy();
+    }
+
+    function test_profile_avatar_path_search_finds_the_expanded_option() {
+        const results = SettingsSearchIndex.search("profile.displayName", 15, true);
+        const hit = results.find(r => r.path === "profile.displayName");
+        verify(hit !== undefined, "config path must find the Profile option");
+        compare(hit.label, "Display name");
+    }
+
     function test_dashboard_section_target_can_be_opened() {
         const component = Qt.createComponent("modules/ii/settings/DashboardSettingsPage.qml");
         compare(component.status, Component.Ready, component.errorString());

@@ -13,7 +13,7 @@ def entries():
     text = DATA.read_text()
     result = []
     for line in text.splitlines():
-        if "{ path:" not in line:
+        if "{ " not in line or "pageId:" not in line:
             continue
         def field(name):
             m = re.search(rf'\b{name}:\s*"([^"]*)"', line)
