@@ -545,13 +545,6 @@ MouseArea {
             text: "dark_mode"
         }
 
-        IconToolbarButton {
-            id: switchUserButton
-            visible: Config.options.lock.showSwitchUser
-            text: "switch_account"
-            onClicked: userList.togglePopup()
-        }
-
         PasswordGuardedIconToolbarButton {
             id: powerButton
             text: "power_settings_new"

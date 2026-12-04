@@ -4,8 +4,9 @@ The themed lock screen shows a compact user picker above the password field,
 modelled on the ii SDDM theme's `UserButton`: a pill with your avatar and name.
 Clicking it opens a dropdown of accounts. Picking a user either activates their
 existing session or asks SDDM for its greeter, so you can log in as that user.
-Your locked session is never unlocked and its apps keep running. A **Switch
-user** button (`switch_account`) in the right toolbar toggles the same dropdown.
+Your locked session is never unlocked and its apps keep running. The pill in
+the left toolbar is the only control for the dropdown; the right toolbar has no
+switch-user button.
 
 ## Before you start
 
@@ -30,9 +31,8 @@ user** button (`switch_account`) in the right toolbar toggles the same dropdown.
 ## Test 1 — view the user list
 
 1. Lock the screen (Super+L, or the lock icon in the bar).
-2. Click the user pill above the password field (or the `switch_account` icon in
-   the right toolbar). The dropdown refreshes every 5 seconds while open and
-   shows:
+2. Click the user pill in the left toolbar. The dropdown refreshes every 5
+   seconds while open and shows:
    - accounts allowed by SDDM's rules, or all accounts if **Show all accounts**
      is enabled;
    - existing seat0 sessions, labelled with their TTY and
