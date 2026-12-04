@@ -429,7 +429,7 @@
     "showSnapLines": true,
     "screenList": [],
     "wallpaperPath": "",
-    "inShellVideo": true,
+    "inShellVideo": false,
     "centeredWallpaper": false,
     "centeredWallpaperShape": "Cookie7Sided",
     "centeredWallpaperSize": 400,

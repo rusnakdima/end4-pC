@@ -760,11 +760,13 @@ Singleton {
                 }
                 property list<string> screenList: [] 
                 property string wallpaperPath: ""
-                // Videos are decoded by the shell (WallpaperMedia) instead of
-                // by a separate mpvpaper process, so the applied clip can play
-                // on the desktop, in the banner and in the settings previews
-                // from the same source.
-                property bool inShellVideo: true
+                // Play the clip through the external mpvpaper supervisor by
+                // default: the shell keeps the poster and the player owns the
+                // decode, which keeps the QML main thread and the iGPU free
+                // for UI work. Set true to decode the clip inside the shell
+                // (WallpaperMedia) when a single shared video surface matters
+                // more than responsiveness.
+                property bool inShellVideo: false
                 property bool centeredWallpaper: false
                 property string centeredWallpaperShape: "Cookie7Sided"
                 property int centeredWallpaperSize: 400
