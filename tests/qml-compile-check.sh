@@ -86,9 +86,16 @@ hard_errors='is not a type|was not found|Duplicated signal name|Cannot assign to
 # but the type checker does not, so it reports them as missing. The names are
 # taken from the shipped type descriptions, so only names that really do not
 # exist anywhere are reported.
-find "$QML_IMPORTS/Quickshell" -name '*.qmltypes' -exec cat {} + 2>/dev/null \
-    | grep -ohE 'name: "[A-Z][A-Za-z0-9_]*"' \
-    | sed 's/name: "//;s/"$//' | sort -u > "$quickshell_types"
+# Quickshell names its C++ classes with a `name:` field but exports its QML
+# types through `exports: ["module/Type 0.0"]`. Read both, or compositor
+# submodules (HyprlandFocusGrab, GlobalShortcut, ...) look missing.
+{
+    find "$QML_IMPORTS/Quickshell" -name '*.qmltypes' -exec cat {} + 2>/dev/null \
+        | grep -ohE 'name: "[A-Z][A-Za-z0-9_]*"'
+    find "$QML_IMPORTS/Quickshell" -name '*.qmltypes' -exec cat {} + 2>/dev/null \
+        | grep -ohE '[A-Za-z0-9_.]+/[A-Z][A-Za-z0-9_]+ [0-9]+'
+} | sed -E 's/^name: "([A-Za-z0-9_]*)"$/\1/; s|^.*/([A-Za-z0-9_]*) [0-9]+$|\1|' \
+  | sort -u > "$quickshell_types"
 
 for target in "${targets[@]}"; do
     if [[ -d "$target" ]]; then

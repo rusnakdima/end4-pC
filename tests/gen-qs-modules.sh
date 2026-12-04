@@ -45,10 +45,12 @@ write_qmldir() {
             # The component files stay in the config, the generated tree only
             # links to them, so there is exactly one copy of the source.
             ln -sf "$file" "$target/$base.qml"
+            # qmldir entries need a version: qmllint rejects an unversioned
+            # module wholesale, which makes every local type look missing.
             if grep -q "pragma Singleton" "$file"; then
-                echo "singleton $base $base.qml"
+                echo "singleton $base 1.0 $base.qml"
             else
-                echo "$base $base.qml"
+                echo "$base 1.0 $base.qml"
             fi
         done
     } > "$target/qmldir"
