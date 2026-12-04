@@ -118,15 +118,18 @@ The installer adds the AUR package `hypr-persist` and starts it from Hyprland's
 relaunches them onto the workspaces they were on before shutdown/reboot — the
 macOS-style behaviour a plain window manager does not provide by itself.
 
-- The themed bar button is shown by default in both panel families (the ii
-  utility button group and the Waffle system bar); toggle it under
-  **Settings → Tools → Utility buttons → Session restore**. The menu can save
-  a session, restore one, or delete one (delete is in the ii menu / IPC).
-- Command line (or a keybind): `qs -c end4-pC ipc call sessionRestore save work`,
-  `... restore work`, `... remove work`, `... list`, `... status`.
-- Config lives at `~/.config/hypr/hypr-persist.toml` (seeded once, never
-  overwritten). `restore_on_start = true` is on by default and restores the
-  `last` session at login.
+- There is one session, not named ones. The ii **Session** screen (Super+X by
+  default) has a **Reopen windows at next login** checkbox: with it checked,
+  Shutdown, Reboot, Logout and Reboot to firmware settings save the open apps
+  before closing them, and the next login restores them. Unchecked, nothing is
+  saved and the next login starts empty.
+- The checkbox is `restore_on_start` in `~/.config/hypr/hypr-persist.toml`
+  (seeded once, never overwritten). The helper preserves any other keys you add
+  to that file.
+- There is no session-restore button in the bar. The IPC target remains for
+  scripts and keybinds: `qs -c end4-pC ipc call sessionRestore status`,
+  `... save`, `... restore`, `... setRestoreOnStart true|false`. Named arguments
+  still work for compatibility but are no longer shown in the UI.
 - A full `./sync.sh` now runs the same deploy helper as the installer, so the
   autostart block and config survive re-syncs. The `hypr-persist` package itself
   still needs one install (`./install.sh`, or `yay -S hypr-persist`).

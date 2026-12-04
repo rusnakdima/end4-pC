@@ -6,6 +6,9 @@ reboot. This feature adds that behaviour with
 that snapshots clients via `hyprctl`, stores them as TOML and relaunches them on
 their original workspaces at login.
 
+There is **one** session (`last`), like macOS's "reopen windows when logging
+back in" — no named profiles.
+
 ## What the installer does
 
 `./install.sh` (on Arch, with `yay` available):
@@ -29,43 +32,65 @@ after a full re-sync; `--no-session-restore` / `SESSION_RESTORE=0` skips it.
 The AUR package itself is only installed by `install.sh` (or manually with
 `yay -S hypr-persist`) — syncing alone cannot install packages.
 
-Opt out with `./install.sh --no-session-restore` or `SESSION_RESTORE=0`.
+Opt out of the daemon entirely with `./install.sh --no-session-restore` or
+`SESSION_RESTORE=0`.
+
+`sync.sh --check` still runs the QML compile gate on demand; the installer runs
+that same gate before deploying. The gate was fixed to give generated qmldir
+entries versions and to recognise Quickshell's exported QML type names.
 
 ## Using it
 
-The bar button is enabled by default in both panel families: the ii utility
-button group and the Waffle system bar (next to the keyboard/power buttons).
-It can be hidden under **Settings → Tools → Utility buttons → Session
-restore**. The ii menu can save, restore and delete named sessions; the Waffle
-menu offers save and restore (delete is available through IPC).
+Open the ii **Session** screen (Super+X by default, or `qs -c end4-pC ipc call
+session open`) and use the **Reopen windows at next login** checkbox.
 
-The shell also exposes an IPC target:
+- **Checked** (default): Shutdown, Reboot, Logout and Reboot to firmware
+  settings call `hypr-persist save` (unnamed → `last`) while the windows are
+  still open, then close them and exit. The next login restores them onto their
+  original workspaces.
+- **Unchecked**: the flag is written as `restore_on_start = false`, no snapshot
+  is taken, and the next login starts with an empty session.
+- Sleep and Hibernate do not change the flag or take a snapshot: the session
+  stays alive.
+
+The checkbox is the `restore_on_start` key in
+`~/.config/hypr/hypr-persist.toml`; writing it preserves every other key in the
+file, including keys added by hand.
+
+The daemon also saves periodically (`save_interval`, 60 s by default) and on
+exit, but it skips a final save when no windows are tracked, so the explicit
+pre-exit snapshot cannot be overwritten by an empty one.
+
+There is no session-restore control in either bar. The shell still exposes an
+IPC target for scripts and keybinds:
 
 ```bash
 qs -c end4-pC ipc call sessionRestore status
-qs -c end4-pC ipc call sessionRestore list
-qs -c end4-pC ipc call sessionRestore save work
-qs -c end4-pC ipc call sessionRestore restore work
-qs -c end4-pC ipc call sessionRestore remove work
+qs -c end4-pC ipc call sessionRestore restoreOnStart
+qs -c end4-pC ipc call sessionRestore setRestoreOnStart true
+qs -c end4-pC ipc call sessionRestore save
+qs -c end4-pC ipc call sessionRestore restore
 ```
 
 `services/SessionRestore.qml` talks to
 `scripts/hypr-session-restore/sessionctl.sh`, which prints one JSON object per
-call. It honours `HYPERSIST_BIN` and `HYPERSIST_SESSION_DIR` overrides (used by
-the offline tests).
+call. It honours `HYPERSIST_BIN`, `HYPERSIST_SESSION_DIR` and `HYPERSIST_CONFIG`
+overrides (used by the offline tests). The `list`, `remove` and named
+`save`/`restore` IPC forms still work for compatibility, but no UI surfaces
+them.
 
 ## Configuration notes
 
-- `restore_on_start = true` restores the `last` session saved by the daemon at
-  login.
+- `restore_on_start = true` restores the `last` session at login; the checkbox
+  flips it.
 - `per_window_launch = true` launches one process per window.
 - `save_interval` controls how often the daemon writes `last.toml`.
 - Add window classes to `[rules] exclude` for transient windows you never want
   to restore (portals, polkit prompts are excluded by default).
 
-Only the keys in `defaults/hypr/hypr-persist.toml` are read by upstream
-`hypr-persist`; an older seeded file may contain extra keys, and those are
-ignored.
+Only the keys read by upstream `hypr-persist` matter; an older seeded file may
+contain extra keys, and those are ignored by the daemon but preserved by the
+helper.
 
 ## Limitations
 
@@ -74,14 +99,19 @@ ignored.
   saved window positions.
 - Browser tabs, scroll positions and unsaved documents are application state:
   they restore only if the application itself persists them.
-- The bar button shows an "install hypr-persist" hint while the AUR package is
-  missing; the rest of the shell keeps working normally.
+- If `hypr-persist` is not installed, the checkbox has no effect on saving, but
+  the exit still proceeds normally.
+- Only the ii Session screen has the checkbox; the Waffle session screen is
+  unchanged.
 
 ## Tests
 
 ```bash
-python3 -m unittest tests.test_session_restore_helper tests.test_session_restore_patch \
-    tests.test_session_restore_wiring -v
+python3 -m unittest tests.test_session_restore_helper tests.test_session_restore_wiring -v
+bash tests/test-gen-qs-modules.sh
+bash tests/test_qml_compile_check.sh
+bash tests/test-lock-user-switch-layout.sh
+./tests/qml-compile-check.sh
 bash tests/test-session-restore-install.sh
 bash tests/integration-session-restore.sh
 ```
