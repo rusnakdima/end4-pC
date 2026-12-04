@@ -355,8 +355,8 @@ ButtonMouseArea {
     Connections {
         target: GlobalStates
         function onSuperDownChanged() {
-            if (!Config?.options.bar.autoHide.showWhenPressingSuper.enable)
-                return;
+            // The numbers follow the physical Super key even when the bar's
+            // auto-hide reveal is disabled; that toggle only controls the bar.
             if (GlobalStates.superDown)
                 superPressAndHeldTimer.restart();
             else {

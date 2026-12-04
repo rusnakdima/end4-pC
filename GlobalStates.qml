@@ -284,6 +284,15 @@ Singleton {
         onReleased: { root.superDown = false }
     }
 
+    // The Hyprland key hook dispatches this on Super release. It does not rely
+    // on GlobalShortcut.onReleased, which Hyprland's Lua release binds do not
+    // deliver reliably on 0.57.
+    CompositorGlobalShortcut {
+        name: "workspaceNumberRelease"
+        description: "Clears the Super-hold state"
+        onPressed: { root.superDown = false }
+    }
+
     IpcHandler {
         target: "background"
         function toggleCenteredWallpaper(): void {

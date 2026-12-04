@@ -67,6 +67,11 @@ hl.window_rule({ match = { title = "end4-pc-peek" }, float = true, size = { "mon
 -- is held is invisible to Lua, but holding Super to click takes much longer
 -- than a tap, so the duration gate suppresses the launcher in that case.
 --
+-- The same hook drives the Super-hold workspace numbers: press dispatches
+-- quickshell:workspaceNumber and release dispatches workspaceNumberRelease.
+-- That sees every press/release, including Super + <key> combos, and does
+-- not grab the key the way a bare SUPER_L bind would.
+--
 -- Unbind first so an inherited (possibly global) bind on the same key
 -- cannot double-toggle the launcher.
 hl.unbind("SUPER + SUPER_L")
@@ -83,11 +88,18 @@ end
 hl.on("input.keyboard.key", function(code, ts, state)
     if code == 133 or code == 134 then
         if state == 1 then
-            -- Super pressed: start timing a potential tap.
+            -- Super pressed: show the workspace numbers for the hold and
+            -- start timing a potential tap. Only the first Super down
+            -- dispatches, so pressing both Super keys cannot double-fire.
+            if end4pcSuperPressAt == 0 then
+                hl.dispatch(hl.dsp.global("quickshell:workspaceNumber"))
+            end
             end4pcSuperPressAt = ts
             end4pcSuperCombo = end4pcOtherKeyDown()
         elseif state == 0 and end4pcSuperPressAt ~= 0 then
-            -- Super released: commit only a short, uninterrupted tap.
+            -- Super released: drop the hold state, then commit only a
+            -- short, uninterrupted tap.
+            hl.dispatch(hl.dsp.global("quickshell:workspaceNumberRelease"))
             local held = ts - end4pcSuperPressAt
             if not end4pcSuperCombo and not end4pcOtherKeyDown() and held <= end4pcSuperTapMs then
                 hl.dispatch(hl.dsp.global("quickshell:searchToggle"))
