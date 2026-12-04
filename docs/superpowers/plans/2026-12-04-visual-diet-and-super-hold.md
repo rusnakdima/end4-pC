@@ -109,8 +109,8 @@ git commit -m "fix(bar): restore Super-hold workspace numbers"
 - Consumes: `scripts/colors/switchwall.sh` reads
   `.background.inShellVideo`; `services/LiveWallpaper.qml` switches to
   `mpvAvailable` when false.
-- Produces: default `inShellVideo = false`; the shell shows the poster and the
-  external player owns the clip.
+- Produces: default `inShellVideo = false`; the shell shows the poster when no
+  external player is running, and the external player (if used) owns the clip.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -166,17 +166,24 @@ mv /tmp/end4-overrides.json ~/.config/illogical-impulse/user-overrides.json
 Run: `./sync.sh`
 Expected: sync completes, keybind files regenerated, `hyprctl reload` runs.
 
-- [ ] **Step 3: Re-apply the current clip so the external player starts**
+- [ ] **Step 3: Use the generated poster instead of the live player**
 
-Run:
+`mpvpaper` was measured at 92-100% shell CPU because the transparent
+`quickshell:background` layer repaints at video rate; the poster idles at
+~1.7%. Set the live wallpaper to the generated still and leave the player
+stopped:
 
 ```bash
-WAYLAND_DISPLAY=wayland-1 qs -c end4-pC ipc call wallpapers apply \
-  "/home/dmitriy/Videos/Wallpapers/kurumi-goth-girl-date-a-live-moewalls-com.mp4"
+jq '.background.wallpaperPath = "/home/dmitriy/.config/hypr/custom/scripts/mpvpaper_thumbnails/kurumi-goth-girl-date-a-live-moewalls-com.mp4.jpg"
+  | .background.inShellVideo = false' \
+  ~/.config/illogical-impulse/user-overrides.json > /tmp/eo.json
+cat /tmp/eo.json > ~/.config/illogical-impulse/user-overrides.json
+pkill -x mpvpaper
+rm -f ~/.config/hypr/custom/scripts/.video_wallpaper.pid
 ```
 
-Expected: `__restore_video_wallpaper.sh` is regenerated for external mode and
-`mpvpaper` runs with a `mpvpaper-*.sock`.
+Expected: `livewallpaper status` reports `available: false`; the desktop shows
+the poster; the video remains selectable in the picker.
 
 - [ ] **Step 4: Verify the live state**
 
@@ -189,8 +196,8 @@ WAYLAND_DISPLAY=wayland-1 qs -c end4-pC ipc call wallpaperVideo status
 hyprctl getoption decoration:blur:enabled
 ```
 
-Expected: one `mpvpaper` process, `available: true`, video clock advancing,
-poster shown only before the player answers.
+Expected: no `mpvpaper` process, `available: false`, the poster on screen, and
+`wallpaperVideo` still reporting the clip for the picker.
 
 - [ ] **Step 5: Commit** — no repo files change in this task.
 
@@ -216,7 +223,8 @@ be the same count as before the change).
 - Super+drag a window: window moves/resizes; no launcher.
 - Launcher with windows: opens without the previous stall.
 - Ring visualizer is gone; cava stops while no panel needs it.
-- Wallpaper plays through mpvpaper; lock screen and fullscreen still hide it.
+- The poster is shown; lock screen and fullscreen still hide it. The video is
+  still selectable in the picker (selecting it restarts the repaint cost).
 
 - [ ] **Step 3: Measure**
 

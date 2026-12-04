@@ -36,11 +36,17 @@ when the old `SUPER_L`/`SUPER_R` binds were replaced by the Lua tap detector.
 
 ## Decisions
 
-- Keep the clip animated via `mpvpaper` on the existing 2134x1200@30 proxy;
-  the shell keeps the poster as a fallback. A static poster remains a one-line
-  config fallback if mpvpaper is unstable.
+- `mpvpaper` was tried first, on the existing 2134x1200@30 proxy. It exposed a
+  Quickshell/Hyprland repaint loop: while the external player updates, the
+  shell's transparent `quickshell:background` (Bottom layer) repaints at video
+  rate and the QML main thread sits at 92-100%. With the poster shown and no
+  player, the same shell idles at ~1.7%.
+- Final live choice: point `background.wallpaperPath` at the generated still
+  poster and leave the external player stopped. The video stays available in
+  the picker; choosing it restarts `mpvpaper` and the repaint cost.
 - `background.inShellVideo` defaults to `false` in the project and in the live
   user overlay, so fresh installs, re-syncs, and the running session agree.
+  The shell-side `false` path is what makes the poster fallback work.
 - `background.widgets.visualizer.enable` stays `false` in the project default
   (it already is); the live user overlay is changed from `true` to `false`.
 - The Super-hold state is driven from the existing `input.keyboard.key` Lua
