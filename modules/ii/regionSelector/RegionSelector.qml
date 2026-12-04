@@ -16,6 +16,10 @@ Scope {
 
     property var action: RegionSelection.SnipAction.Copy
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
+    // Captured once when the selector opens. Binding screen to
+    // focusedScreen() made the overlay move to whichever monitor the mouse
+    // entered next.
+    property var targetScreen: null
 
     // One overlay on the monitor the action started on. Creating a selector
     // per screen dimmed/froze every monitor and made the inactive copies run
@@ -29,11 +33,16 @@ Scope {
         return screens[0];
     }
 
+    function openSelector() {
+        root.targetScreen = root.focusedScreen();
+        GlobalStates.regionSelectorOpen = true;
+    }
+
     Loader {
         id: regionSelectorLoader
         active: GlobalStates.regionSelectorOpen
         sourceComponent: RegionSelection {
-            screen: root.focusedScreen()
+            screen: root.targetScreen
             onDismiss: root.dismiss()
             action: root.action
             selectionMode: root.selectionMode
@@ -54,7 +63,7 @@ Scope {
         }
         root.action = RegionSelection.SnipAction.Copy
         root.selectionMode = RegionSelection.SelectionMode.RectCorners
-        GlobalStates.regionSelectorOpen = true
+        root.openSelector()
     }
 
     function search() {
@@ -64,19 +73,19 @@ Scope {
         } else {
             root.selectionMode = RegionSelection.SelectionMode.RectCorners
         }
-        GlobalStates.regionSelectorOpen = true
+        root.openSelector()
     }
 
     function ocr() {
         root.action = RegionSelection.SnipAction.CharRecognition
         root.selectionMode = RegionSelection.SelectionMode.RectCorners
-        GlobalStates.regionSelectorOpen = true
+        root.openSelector()
     }
 
     function qr() {
         root.action = RegionSelection.SnipAction.QrCode
         root.selectionMode = RegionSelection.SelectionMode.RectCorners
-        GlobalStates.regionSelectorOpen = true
+        root.openSelector()
     }
 
     function record() {
@@ -86,7 +95,7 @@ Scope {
         }
         root.action = RegionSelection.SnipAction.Record
         root.selectionMode = RegionSelection.SelectionMode.RectCorners
-        GlobalStates.regionSelectorOpen = true
+        root.openSelector()
     }
 
     function recordWithSound() {
@@ -97,7 +106,7 @@ Scope {
         Config.options.screenRecord.systemAudio = true
         root.action = RegionSelection.SnipAction.Record
         root.selectionMode = RegionSelection.SelectionMode.RectCorners
-        GlobalStates.regionSelectorOpen = true
+        root.openSelector()
     }
 
     IpcHandler {

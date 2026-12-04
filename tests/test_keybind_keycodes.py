@@ -90,6 +90,12 @@ class GeneratedLuaTests(unittest.TestCase):
         self.assertIn('hl.bind("SUPER + code:" .. 10', lua)
         self.assertIn('hl.bind("SUPER + ALT + code:10"', lua)
 
+    def test_workspace_focus_uses_physical_digit_keycodes(self):
+        lua = generated_lua()
+        for keycode in range(10, 20):
+            self.assertIn(f'hl.bind("SUPER + code:{keycode}", function()', lua)
+        self.assertNotIn('hl.bind("SUPER + " .. (1 % 10)', lua)
+
     def test_no_layout_dependent_keysyms_remain_in_generated_binds(self):
         lua = generated_lua()
         offenders = []

@@ -257,6 +257,12 @@ def check_code(binds, errors):
             if LOOP_LOCAL_RE.search(code):
                 fail(errors, f'{bid}: raw code has unresolved loop local: {code[:90]!r}')
             first = raw_first_arg(code)
+            first_value = first.strip('"') if isinstance(first, str) else first
+            # Raw binds may already have been rewritten to a physical keycode
+            # (workspace 1-0); accept that form without forcing the catalog's
+            # friendly combo to spell `code:N`.
+            if first_value == gen.keycode_combo(b.get('combo', '')):
+                continue
             missing = sorted(t for t in combo_tokens(b.get('combo', '')) if t not in first)
             if missing:
                 fail(errors, f'{bid}: raw code first arg {first!r} does not contain '
