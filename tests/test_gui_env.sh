@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regression test for scripts/gui-env.sh: X11 viewers must get a DISPLAY
-# even when the invoking shell did not inherit one.
+# Regression test for scripts/gui-env.sh: X11 clients must get a usable
+# DISPLAY even when the invoking shell inherited a stale one.
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -17,14 +17,55 @@ else
     echo "PASS: DISPLAY fallback = $out"
 fi
 
-# 2. An existing DISPLAY must be left untouched.
-out=$(env DISPLAY=:7 bash -c \
+# 2. A stale DISPLAY (no user-owned socket) must be replaced, not trusted.
+#    :99 is used because :0 is a live socket on this machine.
+out=$(env DISPLAY=:99 bash -c \
     'source scripts/gui-env.sh >/dev/null 2>&1; printf "%s" "${DISPLAY:-}"')
-if [[ "$out" != ":7" ]]; then
-    echo "FAIL: existing DISPLAY was overwritten: '$out'" >&2
+if [[ ! "$out" =~ ^:[0-9]+$ ]] || [[ "$out" == ":99" ]]; then
+    echo "FAIL: stale DISPLAY was not replaced: '${out}'" >&2
     fail=1
 else
-    echo "PASS: existing DISPLAY preserved"
+    echo "PASS: stale DISPLAY replaced with $out"
+fi
+
+# 2b. A host-qualified DISPLAY (remote X server) must be left alone.
+out=$(env DISPLAY=remote-host:0 bash -c \
+    'source scripts/gui-env.sh >/dev/null 2>&1; printf "%s" "${DISPLAY:-}"')
+if [[ "$out" != "remote-host:0" ]]; then
+    echo "FAIL: remote DISPLAY was overwritten: '${out}'" >&2
+    fail=1
+else
+    echo "PASS: remote DISPLAY preserved"
+fi
+
+# 3. Malformed D-Bus address must be repaired for Electron apps.
+out=$(env DBUS_SESSION_BUS_ADDRESS='garbage' bash -c \
+    'source scripts/gui-env.sh >/dev/null 2>&1; printf "%s" "${DBUS_SESSION_BUS_ADDRESS:-}"')
+if [[ "$out" != unix:path=/run/user/*/bus ]]; then
+    echo "FAIL: expected a unix:path session bus, got '${out}'" >&2
+    fail=1
+else
+    echo "PASS: DBUS address = $out"
+fi
+
+# 3b. A unix:path address pointing at a missing socket must be repaired.
+out=$(env DBUS_SESSION_BUS_ADDRESS='unix:path=/tmp/nonexistent-pixl-bus-test' bash -c \
+    'source scripts/gui-env.sh >/dev/null 2>&1; printf "%s" "${DBUS_SESSION_BUS_ADDRESS:-}"')
+if [[ "$out" != unix:path=/run/user/*/bus ]]; then
+    echo "FAIL: dead unix:path bus was kept: '${out}'" >&2
+    fail=1
+else
+    echo "PASS: dead unix:path bus replaced with $out"
+fi
+
+# 3c. A live unix:path address must be left alone.
+out=$(env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus" bash -c \
+    'source scripts/gui-env.sh >/dev/null 2>&1; printf "%s" "${DBUS_SESSION_BUS_ADDRESS:-}"')
+if [[ "$out" != "unix:path=/run/user/$(id -u)/bus" ]]; then
+    echo "FAIL: live unix:path bus was overwritten: '${out}'" >&2
+    fail=1
+else
+    echo "PASS: live unix:path bus preserved"
 fi
 
 exit "$fail"
