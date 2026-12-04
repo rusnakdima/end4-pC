@@ -129,7 +129,10 @@ Item { // Window
         SmoothScreencopyView {
             anchors.fill: parent
             captureSource: GlobalStates.overviewOpen ? root.toplevel : null
-            live: true
+            // One frame per open. A live capture per window kept the QML main
+            // thread near 100% for as long as the launcher was up; a still is
+            // all the preview needs and the next open captures again.
+            live: false
         }
 
         // Color overlay for interactions

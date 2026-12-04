@@ -60,7 +60,9 @@ Item {
         id: viewTexture
         sourceItem: root.filtered ? view : null
         hideSource: root.filtered
-        live: true
+        // A static ScreencopyView (live: false) already holds one frame, so
+        // re-rendering the texture every frame only burned the main thread.
+        live: view.live
         smooth: true
         visible: false
         textureSize: Qt.size(Math.max(1, Math.round(view.width / root.prescale)),
