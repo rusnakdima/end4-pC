@@ -26,6 +26,10 @@ Singleton {
     property string error: ""
     property string lastAction: ""
     property list<var> sessions: []
+    // The checkbox mirrors hypr-persist's own restore_on_start setting.
+    property bool restoreOnStart: true
+    // Exit callback queued until the prepare action has finished.
+    property var pendingExitCallback: null
 
     function parse(raw): var {
         try { return JSON.parse(raw) } catch (e) { return null }
@@ -67,6 +71,25 @@ Singleton {
         if (n) root.runAction(["delete", n], "delete");
     }
 
+    function setRestoreOnStart(value: bool): void {
+        // Reflect the click immediately; statusProc confirms it afterwards.
+        root.restoreOnStart = value;
+        root.runAction(["set-restore", value ? "on" : "off"], "set-restore");
+    }
+
+    function prepareExit(enabled: bool, callback: var): void {
+        root.pendingExitCallback = callback;
+        // A checkbox click may still be in flight. Let that action finish;
+        // its completion handler runs the queued callback.
+        if (root.busy) return;
+        root.busy = true;
+        root.error = "";
+        root.lastAction = "prepare-exit";
+        root.actionProc.command = ["bash", root.helperPath,
+            "prepare-exit", enabled ? "on" : "off"];
+        root.actionProc.running = true;
+    }
+
     function notify(message): void {
         Quickshell.execDetached(["notify-send", "-a", "Shell", Translation.tr("Session restore"), message]);
     }
@@ -81,6 +104,8 @@ Singleton {
                 const d = root.parse(text);
                 if (!d) return;
                 root.available = d.available === true;
+                if (d.restoreOnStart !== undefined)
+                    root.restoreOnStart = d.restoreOnStart === true;
                 root.error = d.error || "";
             }
         }
@@ -108,6 +133,8 @@ Singleton {
                     root.error = (d && d.error) || Translation.tr("Session restore action failed");
                 } else {
                     root.error = "";
+                    if (d.restoreOnStart !== undefined)
+                        root.restoreOnStart = d.restoreOnStart === true;
                     switch (root.lastAction) {
                         case "save": root.notify(Translation.tr("Session saved")); break;
                         case "restore": root.notify(Translation.tr("Session restored to its workspaces")); break;
@@ -115,6 +142,10 @@ Singleton {
                     }
                 }
                 root.refresh();
+                // Shutdown must proceed even when the snapshot failed.
+                const exitCallback = root.pendingExitCallback;
+                root.pendingExitCallback = null;
+                if (exitCallback !== null && exitCallback !== undefined) exitCallback();
             }
         }
     }
@@ -130,6 +161,11 @@ Singleton {
             });
         }
         function list(): string { return JSON.stringify(root.sessions); }
+        function restoreOnStart(): string { return JSON.stringify(root.restoreOnStart); }
+        function setRestoreOnStart(value: bool): string {
+            root.setRestoreOnStart(value);
+            return "ok";
+        }
         function refresh(): string { root.refresh(); return "ok"; }
         function save(name: string): string { root.save(name); return "ok"; }
         function restore(name: string): string { root.restore(name); return "ok"; }

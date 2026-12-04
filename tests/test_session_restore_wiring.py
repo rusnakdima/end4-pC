@@ -21,6 +21,8 @@ FILES = {
     "waffle_bar": "modules/waffle/bar/WaffleBarContent.qml",
     "install": "install.sh",
     "sync": "sync.sh",
+    "session_fn": "modules/common/functions/Session.qml",
+    "ii_session": "modules/ii/sessionScreen/SessionScreen.qml",
 }
 
 
@@ -116,6 +118,36 @@ class SessionRestoreWiringTests(unittest.TestCase):
         strings = json.loads(self.text["locale"])
         for key in ("Session restore", "Save session", "Restore session"):
             self.assertIn(key, strings)
+
+
+    def test_service_exposes_restore_flag_and_exit_prepare(self):
+        service = self.text["service"]
+        self.assertIn("property bool restoreOnStart", service)
+        self.assertIn("function setRestoreOnStart(value: bool): void", service)
+        self.assertIn("function prepareExit(enabled: bool, callback: var): void", service)
+        self.assertIn("set-restore", service)
+        self.assertIn("prepare-exit", service)
+
+    def test_exit_actions_save_before_closing_windows(self):
+        session_fn = self.text["session_fn"]
+        call = "SessionRestore.prepareExit(SessionRestore.restoreOnStart,"
+        self.assertIn(call, session_fn)
+        self.assertGreater(session_fn.index(call), 0)
+        for action in ("poweroff", "reboot", "logout", "rebootToFirmware"):
+            self.assertIn("function %s()" % action, session_fn)
+        # Every window kill must happen inside the deferred callback, never
+        # before the snapshot is written.
+        self.assertLess(session_fn.index("function prepareExit("),
+                        session_fn.index("            closeAllWindows();"))
+        self.assertGreaterEqual(session_fn.count("closeAllWindows()"), 4)
+
+    def test_ii_session_screen_has_restore_checkbox(self):
+        screen = self.text["ii_session"]
+        for needle in ("check_box", "check_box_outline_blank",
+                       'Translation.tr("Reopen windows at next login")',
+                       "SessionRestore.setRestoreOnStart(!SessionRestore.restoreOnStart)",
+                       "SessionRestore.available && !SessionRestore.busy"):
+            self.assertIn(needle, screen)
 
 
 if __name__ == "__main__":

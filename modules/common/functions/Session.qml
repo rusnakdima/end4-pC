@@ -24,13 +24,24 @@ Singleton {
         Quickshell.execDetached(["bash", "-c", "systemctl suspend || loginctl suspend"]);
     }
 
+    // Snapshot first when the user asked to reopen windows, then close them.
+    // Sleep/hibernate keep the session alive and never come through here.
+    function prepareExit(callback: var): void {
+        if (WM.compositor === "hyprland")
+            SessionRestore.prepareExit(SessionRestore.restoreOnStart, callback);
+        else
+            callback();
+    }
+
     function logout() {
-        closeAllWindows();
-        if (WM.compositor === "niri") {
-            Quickshell.execDetached(["niri", "msg", "action", "quit"]);
-        } else {
-            Quickshell.execDetached(["pkill", "-i", "Hyprland"]);
-        }
+        prepareExit(() => {
+            closeAllWindows();
+            if (WM.compositor === "niri") {
+                Quickshell.execDetached(["niri", "msg", "action", "quit"]);
+            } else {
+                Quickshell.execDetached(["pkill", "-i", "Hyprland"]);
+            }
+        });
     }
 
     function launchTaskManager() {
@@ -42,17 +53,23 @@ Singleton {
     }
 
     function poweroff() {
-        closeAllWindows();
-        Quickshell.execDetached(["bash", "-c", `systemctl poweroff || loginctl poweroff`]);
+        prepareExit(() => {
+            closeAllWindows();
+            Quickshell.execDetached(["bash", "-c", `systemctl poweroff || loginctl poweroff`]);
+        });
     }
 
     function reboot() {
-        closeAllWindows();
-        Quickshell.execDetached(["bash", "-c", `reboot || loginctl reboot`]);
+        prepareExit(() => {
+            closeAllWindows();
+            Quickshell.execDetached(["bash", "-c", `reboot || loginctl reboot`]);
+        });
     }
 
     function rebootToFirmware() {
-        closeAllWindows();
-        Quickshell.execDetached(["bash", "-c", `systemctl reboot --firmware-setup || loginctl reboot --firmware-setup`]);
+        prepareExit(() => {
+            closeAllWindows();
+            Quickshell.execDetached(["bash", "-c", `systemctl reboot --firmware-setup || loginctl reboot --firmware-setup`]);
+        });
     }
 }

@@ -243,6 +243,32 @@ Scope {
                     Layout.alignment: Qt.AlignHCenter
                     text: sessionRoot.subtitle
                 }
+
+                RippleButton {
+                    id: restoreToggle
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 6
+                    implicitHeight: 36
+                    enabled: SessionRestore.available && !SessionRestore.busy
+                    onClicked: SessionRestore.setRestoreOnStart(!SessionRestore.restoreOnStart)
+
+                    contentItem: RowLayout {
+                        spacing: 8
+                        MaterialSymbol {
+                            Layout.alignment: Qt.AlignVCenter
+                            iconSize: Appearance.font.pixelSize.large
+                            color: Appearance.colors.colPrimary
+                            text: SessionRestore.restoreOnStart
+                                ? "check_box" : "check_box_outline_blank"
+                        }
+                        StyledText {
+                            Layout.alignment: Qt.AlignVCenter
+                            text: Translation.tr("Reopen windows at next login")
+                            font.pixelSize: Appearance.font.pixelSize.small
+                            color: Appearance.colors.colOnSurface
+                        }
+                    }
+                }
             }
 
             ColumnLayout {
