@@ -16,20 +16,27 @@ Scope {
 
     property var action: RegionSelection.SnipAction.Copy
     property var selectionMode: RegionSelection.SelectionMode.RectCorners
-    
-    Variants {
-        model: Quickshell.screens
-        delegate: Loader {
-            id: regionSelectorLoader
-            required property var modelData
-            active: GlobalStates.regionSelectorOpen
 
-            sourceComponent: RegionSelection {
-                screen: regionSelectorLoader.modelData
-                onDismiss: root.dismiss()
-                action: root.action
-                selectionMode: root.selectionMode
-            }
+    // One overlay on the monitor the action started on. Creating a selector
+    // per screen dimmed/froze every monitor and made the inactive copies run
+    // their own screenshot and window-detection work.
+    function focusedScreen() {
+        const name = Hyprland.focusedMonitor?.name ?? "";
+        const screens = Quickshell.screens;
+        for (let i = 0; i < screens.length; ++i) {
+            if (screens[i].name === name) return screens[i];
+        }
+        return screens[0];
+    }
+
+    Loader {
+        id: regionSelectorLoader
+        active: GlobalStates.regionSelectorOpen
+        sourceComponent: RegionSelection {
+            screen: root.focusedScreen()
+            onDismiss: root.dismiss()
+            action: root.action
+            selectionMode: root.selectionMode
         }
     }
 

@@ -29,9 +29,14 @@ Singleton {
     // string instead), so every lookup here goes through `check=true` and a
     // known-missing icon never reaches an Image.source.
     function defaultIconPath(name, fallback) {
+        // An already-resolved path is not an icon name; never feed it back
+        // into the lookup or the resolver queue.
+        if (typeof name === "string" && (name.startsWith("/") || name.startsWith("file:")))
+            return name;
         const found = Quickshell.iconPath(name, true);
         if (found.length > 0) return found;
         if (typeof fallback === "string" && fallback.length > 0) {
+            if (fallback.startsWith("/") || fallback.startsWith("file:")) return fallback;
             const fb = Quickshell.iconPath(fallback, true);
             if (fb.length > 0) return fb;
         }
@@ -64,6 +69,12 @@ Singleton {
             // The configured theme really has no such icon.
             if (fallback === true) return ""
             if (typeof fallback === "string" && fallback.length > 0) {
+                // Callers often pass a resolved fallback path. Queuing a
+                // file:// path as a name can never succeed: the resolver
+                // returns empty, iconRevision bumps, and every icon binding
+                // queues it again. Return the path directly instead.
+                if (fallback.startsWith("/") || fallback.startsWith("file:"))
+                    return fallback;
                 if (!(fallback in themeIcons)) root.queueIcon(fallback)
                 const fb = themeIcons[fallback]
                 if (fb) return "file://" + fb
@@ -76,6 +87,8 @@ Singleton {
     }
 
     function queueIcon(name) {
+        // Paths are already resolved; the resolver only takes names.
+        if (!name || name.startsWith("/") || name.startsWith("file:")) return
         if (root.iconQueue.names.includes(name)) return
         root.iconQueue.names.push(name)
         resolveTimer.restart()
