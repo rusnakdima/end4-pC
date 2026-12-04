@@ -133,7 +133,7 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         # keyboard shortcut, not the old Fn+F7 / headset-button binding.
         for field in ("description", "label"):
             self.assertNotIn("headset", bind[field].lower())
-        self.assertIn('hl.bind("SUPER + ALT + V"', bind["code"])
+        self.assertIn('hl.bind("SUPER + ALT + code:55"', bind["code"])
         self.assertNotIn("code:248", bind["code"])
 
     def test_window_previews_streamed_phrase(self):

@@ -388,7 +388,7 @@
      "value": "quickshell:overviewClipboardToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + V\", hl.dsp.global(\"quickshell:overviewClipboardToggle\"), nil)"
+   "code": "hl.bind(\"SUPER + code:55\", hl.dsp.global(\"quickshell:overviewClipboardToggle\"), nil)"
   },
   {
    "id": "bind-5",
@@ -407,7 +407,7 @@
      "value": "quickshell:overviewEmojiToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + Period\", hl.dsp.global(\"quickshell:overviewEmojiToggle\"), nil)"
+   "code": "hl.bind(\"SUPER + code:60\", hl.dsp.global(\"quickshell:overviewEmojiToggle\"), nil)"
   },
   {
    "id": "bind-6",
@@ -426,7 +426,7 @@
      "value": "quickshell:sidebarLeftToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + A\", hl.dsp.global(\"quickshell:sidebarLeftToggle\"), { description = \"Shell: Toggle left sidebar\" })"
+   "code": "hl.bind(\"SUPER + code:38\", hl.dsp.global(\"quickshell:sidebarLeftToggle\"), { description = \"Shell: Toggle left sidebar\" })"
   },
   {
    "id": "bind-7",
@@ -445,7 +445,7 @@
      "value": "quickshell:sidebarLeftToggleDetach"
     }
    },
-   "code": "hl.bind(\"SUPER + ALT + A\", hl.dsp.global(\"quickshell:sidebarLeftToggleDetach\"), nil)"
+   "code": "hl.bind(\"SUPER + ALT + code:38\", hl.dsp.global(\"quickshell:sidebarLeftToggleDetach\"), nil)"
   },
   {
    "id": "bind-8",
@@ -464,7 +464,7 @@
      "value": "quickshell:sidebarLeftToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + B\", hl.dsp.global(\"quickshell:sidebarLeftToggle\"), nil)"
+   "code": "hl.bind(\"SUPER + code:56\", hl.dsp.global(\"quickshell:sidebarLeftToggle\"), nil)"
   },
   {
    "id": "bind-9",
@@ -483,7 +483,7 @@
      "value": "quickshell:sidebarLeftToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + O\", hl.dsp.global(\"quickshell:sidebarLeftToggle\"), nil)"
+   "code": "hl.bind(\"SUPER + code:32\", hl.dsp.global(\"quickshell:sidebarLeftToggle\"), nil)"
   },
   {
    "id": "bind-10",
@@ -502,7 +502,7 @@
      "value": "quickshell:sidebarRightToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + N\", hl.dsp.global(\"quickshell:sidebarRightToggle\"), { description = \"Shell: Toggle right sidebar\" })"
+   "code": "hl.bind(\"SUPER + code:57\", hl.dsp.global(\"quickshell:sidebarRightToggle\"), { description = \"Shell: Toggle right sidebar\" })"
   },
   {
    "id": "bind-11",
@@ -521,7 +521,7 @@
      "value": "quickshell:cheatsheetToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + Slash\", hl.dsp.global(\"quickshell:cheatsheetToggle\"), { description = \"Shell: Toggle cheatsheet\" })"
+   "code": "hl.bind(\"SUPER + code:61\", hl.dsp.global(\"quickshell:cheatsheetToggle\"), { description = \"Shell: Toggle cheatsheet\" })"
   },
   {
    "id": "bind-12",
@@ -540,7 +540,7 @@
      "value": "quickshell:oskToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + K\", hl.dsp.global(\"quickshell:oskToggle\"), { description = \"Shell: Toggle on-screen keyboard\" })"
+   "code": "hl.bind(\"SUPER + code:45\", hl.dsp.global(\"quickshell:oskToggle\"), { description = \"Shell: Toggle on-screen keyboard\" })"
   },
   {
    "id": "bind-13",
@@ -616,7 +616,7 @@
      "value": "quickshell:overlayToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + G\", hl.dsp.global(\"quickshell:overlayToggle\"), { description = \"Shell: Toggle widget overlay\" })"
+   "code": "hl.bind(\"SUPER + code:42\", hl.dsp.global(\"quickshell:overlayToggle\"), { description = \"Shell: Toggle widget overlay\" })"
   },
   {
    "id": "bind-17",
@@ -654,7 +654,7 @@
      "value": "quickshell:barToggle"
     }
    },
-   "code": "hl.bind(\"SUPER + J\", hl.dsp.global(\"quickshell:barToggle\"), { description = \"Shell: Toggle bar\" })"
+   "code": "hl.bind(\"SUPER + code:44\", hl.dsp.global(\"quickshell:barToggle\"), { description = \"Shell: Toggle bar\" })"
   },
   {
    "id": "bind-19",
@@ -749,7 +749,7 @@
      "value": "quickshell:wallpaperSelectorToggle"
     }
    },
-   "code": "hl.bind(\"CTRL + SUPER + T\", hl.dsp.global(\"quickshell:wallpaperSelectorToggle\"), { description = \"Shell: Change wallpaper\" })"
+   "code": "hl.bind(\"CTRL + SUPER + code:28\", hl.dsp.global(\"quickshell:wallpaperSelectorToggle\"), { description = \"Shell: Change wallpaper\" })"
   },
   {
    "id": "bind-24",
@@ -768,7 +768,7 @@
      "value": "quickshell:wallpaperSelectorRandom"
     }
    },
-   "code": "hl.bind(\"CTRL + SUPER + ALT + T\", hl.dsp.global(\"quickshell:wallpaperSelectorRandom\"), { description = \"Shell: Random wallpaper\" })"
+   "code": "hl.bind(\"CTRL + SUPER + ALT + code:28\", hl.dsp.global(\"quickshell:wallpaperSelectorRandom\"), { description = \"Shell: Random wallpaper\" })"
   },
   {
    "id": "bind-25",
@@ -787,7 +787,7 @@
      "value": "quickshell:toggleLightDark"
     }
    },
-   "code": "hl.bind(\"CTRL + SUPER + SHIFT + D\", hl.dsp.global(\"quickshell:toggleLightDark\"), { description = \"Shell: Toggle light/dark mode\" })"
+   "code": "hl.bind(\"CTRL + SUPER + SHIFT + code:40\", hl.dsp.global(\"quickshell:toggleLightDark\"), { description = \"Shell: Toggle light/dark mode\" })"
   },
   {
    "id": "bind-26",
@@ -795,15 +795,16 @@
    "line": 68,
    "category": "",
    "group": "",
-   "combo": "CTRL + SUPER + R",
+   "combo": "CTRL + SUPER + code:27",
    "description": "Shell: Reload theme",
    "label": "Shell: Reload theme",
    "options": {},
    "dispatch": {
     "kind": "raw",
-    "code": "hl.bind(\"CTRL + SUPER + R\", function() hl.dispatch(hl.dsp.exec_cmd(\"env WAYLAND_DISPLAY=wayland-1 \" .. qsIpcCall .. \" wallpapers reloadShell || qs -n -p $HOME/.config/quickshell/$qsConfig\")) end, { description = \"Shell: Reload theme\" })"
+    "code": "hl.bind(\"CTRL + SUPER + code:27\", function() hl.dispatch(hl.dsp.exec_cmd(\"env WAYLAND_DISPLAY=wayland-1 \" .. qsIpcCall .. \" wallpapers reloadShell || qs -n -p $HOME/.config/quickshell/$qsConfig\")) end, { description = \"Shell: Reload theme\" })"
    },
-   "code": "hl.bind(\"CTRL + SUPER + R\", function() hl.dispatch(hl.dsp.exec_cmd(\"env WAYLAND_DISPLAY=wayland-1 \" .. qsIpcCall .. \" wallpapers reloadShell || qs -n -p $HOME/.config/quickshell/$qsConfig\")) end, { description = \"Shell: Reload theme\" })"
+   "code": "hl.bind(\"CTRL + SUPER + code:27\", function() hl.dispatch(hl.dsp.exec_cmd(\"env WAYLAND_DISPLAY=wayland-1 \" .. qsIpcCall .. \" wallpapers reloadShell || qs -n -p $HOME/.config/quickshell/$qsConfig\")) end, { description = \"Shell: Reload theme\" })",
+   "keyLabel": "R"
   },
   {
    "id": "bind-27",
@@ -819,7 +820,7 @@
     "kind": "command",
     "command": "pavucontrol"
    },
-   "code": "hl.bind(\"SUPER + M\", hl.dsp.global(\"quickshell:runCommand:bind-27\"), { description = \"Shell: Open mixer\" })"
+   "code": "hl.bind(\"SUPER + code:58\", hl.dsp.global(\"quickshell:runCommand:bind-27\"), { description = \"Shell: Open mixer\" })"
   },
   {
    "id": "utilities",
@@ -838,7 +839,7 @@
      "value": "quickshell:regionScreenshot"
     }
    },
-   "code": "hl.bind(\"SUPER + SHIFT + S\", hl.dsp.global(\"quickshell:regionScreenshot\"), { description = \"Utilities: Screen snip\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:39\", hl.dsp.global(\"quickshell:regionScreenshot\"), { description = \"Utilities: Screen snip\" })"
   },
   {
    "id": "utilities-2",
@@ -854,7 +855,7 @@
     "kind": "command",
     "command": "qs -c $qsConfig ipc call TEST_ALIVE || pidof slurp || hyprshot --freeze --clipboard-only --mode region --silent"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + S\", hl.dsp.global(\"quickshell:runCommand:utilities-2\"), nil)"
+   "code": "hl.bind(\"SUPER + SHIFT + code:39\", hl.dsp.global(\"quickshell:runCommand:utilities-2\"), nil)"
   },
   {
    "id": "utilities-3",
@@ -873,7 +874,7 @@
      "value": "quickshell:regionSearch"
     }
    },
-   "code": "hl.bind(\"SUPER + SHIFT + A\", hl.dsp.global(\"quickshell:regionSearch\"), { description = \"Utilities: Google Lens\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:38\", hl.dsp.global(\"quickshell:regionSearch\"), { description = \"Utilities: Google Lens\" })"
   },
   {
    "id": "utilities-4",
@@ -889,7 +890,7 @@
     "kind": "command",
     "command": "qs -c $qsConfig ipc call TEST_ALIVE || pidof slurp || $HOME/.config/hypr/hyprland/scripts/snip_to_search.sh"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + A\", hl.dsp.global(\"quickshell:runCommand:utilities-4\"), nil)"
+   "code": "hl.bind(\"SUPER + SHIFT + code:38\", hl.dsp.global(\"quickshell:runCommand:utilities-4\"), nil)"
   },
   {
    "id": "utilities-5",
@@ -905,7 +906,7 @@
     "kind": "command",
     "command": "qs -c $qsConfig ipc call region ocr"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + O\", hl.dsp.global(\"quickshell:runCommand:utilities-5\"), { description = \"Utilities: OCR region >> clipboard\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:32\", hl.dsp.global(\"quickshell:runCommand:utilities-5\"), { description = \"Utilities: OCR region >> clipboard\" })"
   },
   {
    "id": "utilities-6",
@@ -921,7 +922,7 @@
     "kind": "command",
     "command": "hyprpicker -a"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + C\", hl.dsp.global(\"quickshell:runCommand:utilities-6\"), { description = \"Utilities: Pick color #RRGGBB >> clipboard\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:54\", hl.dsp.global(\"quickshell:runCommand:utilities-6\"), { description = \"Utilities: Pick color #RRGGBB >> clipboard\" })"
   },
   {
    "id": "utilities-7",
@@ -1001,15 +1002,16 @@
    "line": 131,
    "category": "Screen",
    "group": "Zoom",
-   "combo": "SUPER + Minus",
+   "combo": "SUPER + code:20",
    "description": "Screen: Zoom out",
    "label": "Screen: Zoom out",
    "options": {},
    "dispatch": {
     "kind": "raw",
-    "code": "hl.bind(\"SUPER + Minus\", function() zoomfunction(-0.3) end, { repeating = true, description = \"Screen: Zoom out\" })"
+    "code": "hl.bind(\"SUPER + code:20\", function() zoomfunction(-0.3) end, { repeating = true, description = \"Screen: Zoom out\" })"
    },
-   "code": "hl.bind(\"SUPER + Minus\", function() zoomfunction(-0.3) end, { repeating = true, description = \"Screen: Zoom out\" })"
+   "code": "hl.bind(\"SUPER + code:20\", function() zoomfunction(-0.3) end, { repeating = true, description = \"Screen: Zoom out\" })",
+   "keyLabel": "-"
   },
   {
    "id": "screen-2",
@@ -1017,15 +1019,16 @@
    "line": 132,
    "category": "Screen",
    "group": "Zoom",
-   "combo": "SUPER + Equal",
+   "combo": "SUPER + code:21",
    "description": "Screen: Zoom in",
    "label": "Screen: Zoom in",
    "options": {},
    "dispatch": {
     "kind": "raw",
-    "code": "hl.bind(\"SUPER + Equal\", function() zoomfunction(0.3) end, { repeating = true, description = \"Screen: Zoom in\" })"
+    "code": "hl.bind(\"SUPER + code:21\", function() zoomfunction(0.3) end, { repeating = true, description = \"Screen: Zoom in\" })"
    },
-   "code": "hl.bind(\"SUPER + Equal\", function() zoomfunction(0.3) end, { repeating = true, description = \"Screen: Zoom in\" })"
+   "code": "hl.bind(\"SUPER + code:21\", function() zoomfunction(0.3) end, { repeating = true, description = \"Screen: Zoom in\" })",
+   "keyLabel": "="
   },
   {
    "id": "screen-3",
@@ -1081,7 +1084,7 @@
     "kind": "command",
     "command": "playerctl next || playerctl position `bc <<< \"100 * $(playerctl metadata mpris:length) / 1000000 / 100\"`"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + N\", hl.dsp.global(\"quickshell:runCommand:media\"), { locked = true, description = \"Media: Next track\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:57\", hl.dsp.global(\"quickshell:runCommand:media\"), { locked = true, description = \"Media: Next track\" })"
   },
   {
    "id": "media-2",
@@ -1167,7 +1170,7 @@
     "kind": "command",
     "command": "playerctl previous"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + B\", hl.dsp.global(\"quickshell:runCommand:media-6\"), { locked = true, description = \"Media: Previous track\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:56\", hl.dsp.global(\"quickshell:runCommand:media-6\"), { locked = true, description = \"Media: Previous track\" })"
   },
   {
    "id": "media-7",
@@ -1185,7 +1188,7 @@
     "kind": "command",
     "command": "playerctl play-pause"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + P\", hl.dsp.global(\"quickshell:runCommand:media-7\"), { locked = true, description = \"Media: Play/pause media\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:33\", hl.dsp.global(\"quickshell:runCommand:media-7\"), { locked = true, description = \"Media: Play/pause media\" })"
   },
   {
    "id": "media-8",
@@ -1257,7 +1260,7 @@
     "kind": "command",
     "command": "wpctl set-mute @DEFAULT_SINK@ toggle"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + M\", hl.dsp.global(\"quickshell:runCommand:media-11\"), { locked = true, description = \"Media: Toggle mute\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:58\", hl.dsp.global(\"quickshell:runCommand:media-11\"), { locked = true, description = \"Media: Toggle mute\" })"
   },
   {
    "id": "media-12",
@@ -1311,7 +1314,7 @@
     "kind": "command",
     "command": "wpctl set-mute @DEFAULT_SOURCE@ toggle"
    },
-   "code": "hl.bind(\"SUPER + ALT + M\", hl.dsp.global(\"quickshell:runCommand:media-14\"), { locked = true, description = \"Media: Toggle mic\" })"
+   "code": "hl.bind(\"SUPER + ALT + code:58\", hl.dsp.global(\"quickshell:runCommand:media-14\"), { locked = true, description = \"Media: Toggle mic\" })"
   },
   {
    "id": "window",
@@ -1491,7 +1494,7 @@
      }
     }
    },
-   "code": "hl.bind(\"SUPER + BracketLeft\", hl.dsp.focus({ direction = \"l\" }), nil)"
+   "code": "hl.bind(\"SUPER + code:34\", hl.dsp.focus({ direction = \"l\" }), nil)"
   },
   {
    "id": "window-9",
@@ -1515,7 +1518,7 @@
      }
     }
    },
-   "code": "hl.bind(\"SUPER + BracketRight\", hl.dsp.focus({ direction = \"r\" }), nil)"
+   "code": "hl.bind(\"SUPER + code:35\", hl.dsp.focus({ direction = \"r\" }), nil)"
   },
   {
    "id": "window-10",
@@ -1647,7 +1650,7 @@
      "kind": "nil"
     }
    },
-   "code": "hl.bind(\"SUPER + Q\", hl.dsp.window.close(), { description = \"Window: Close\" })"
+   "code": "hl.bind(\"SUPER + code:24\", hl.dsp.window.close(), { description = \"Window: Close\" })"
   },
   {
    "id": "window-16",
@@ -1663,7 +1666,7 @@
     "kind": "command",
     "command": "hyprctl kill"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + ALT + Q\", hl.dsp.global(\"quickshell:runCommand:window-16\"), { description = \"Window: Forcefully zap a window\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + ALT + code:24\", hl.dsp.global(\"quickshell:runCommand:window-16\"), { description = \"Window: Forcefully zap a window\" })"
   },
   {
    "id": "window-17",
@@ -1682,7 +1685,7 @@
      "value": "splitratio -0.1"
     }
    },
-   "code": "hl.bind(\"SUPER + Semicolon\", hl.dsp.layout(\"splitratio -0.1\"), nil)"
+   "code": "hl.bind(\"SUPER + code:47\", hl.dsp.layout(\"splitratio -0.1\"), nil)"
   },
   {
    "id": "window-18",
@@ -1701,7 +1704,7 @@
      "value": "splitratio +0.1"
     }
    },
-   "code": "hl.bind(\"SUPER + Apostrophe\", hl.dsp.layout(\"splitratio +0.1\"), nil)"
+   "code": "hl.bind(\"SUPER + code:48\", hl.dsp.layout(\"splitratio +0.1\"), nil)"
   },
   {
    "id": "window-19",
@@ -1753,7 +1756,7 @@
      }
     }
    },
-   "code": "hl.bind(\"SUPER + D\", hl.dsp.window.fullscreen({ action = \"toggle\", mode = \"maximized\" }), { description = \"Window: Maximize\" })"
+   "code": "hl.bind(\"SUPER + code:40\", hl.dsp.window.fullscreen({ action = \"toggle\", mode = \"maximized\" }), { description = \"Window: Maximize\" })"
   },
   {
    "id": "window-21",
@@ -1781,7 +1784,7 @@
      }
     }
    },
-   "code": "hl.bind(\"SUPER + F\", hl.dsp.window.fullscreen({ action = \"toggle\", mode = \"fullscreen\" }), { description = \"Window: Fullscreen\" })"
+   "code": "hl.bind(\"SUPER + code:41\", hl.dsp.window.fullscreen({ action = \"toggle\", mode = \"fullscreen\" }), { description = \"Window: Fullscreen\" })"
   },
   {
    "id": "window-22",
@@ -1813,7 +1816,7 @@
      }
     }
    },
-   "code": "hl.bind(\"SUPER + ALT + F\", hl.dsp.window.fullscreen_state({ action = \"toggle\", client = 3.0, internal = 0.0 }), { description = \"Window: Fullscreen spoof\" })"
+   "code": "hl.bind(\"SUPER + ALT + code:41\", hl.dsp.window.fullscreen_state({ action = \"toggle\", client = 3.0, internal = 0.0 }), { description = \"Window: Fullscreen spoof\" })"
   },
   {
    "id": "window-23",
@@ -1831,7 +1834,7 @@
      "kind": "nil"
     }
    },
-   "code": "hl.bind(\"SUPER + P\", hl.dsp.window.pin(), { description = \"Window: Pin\" })"
+   "code": "hl.bind(\"SUPER + code:33\", hl.dsp.window.pin(), { description = \"Window: Pin\" })"
   },
   {
    "id": "window-24",
@@ -1839,7 +1842,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 1",
+   "combo": "SUPER + ALT + code:10",
    "description": "Window: Send to workspace 1",
    "label": "Window: Send to workspace 1",
    "options": {},
@@ -1847,7 +1850,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (1 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(1), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 1 })",
+   "code": "hl.bind(\"SUPER + ALT + code:10\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(1), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 1 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "1"
@@ -1858,7 +1861,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 2",
+   "combo": "SUPER + ALT + code:11",
    "description": "Window: Send to workspace 2",
    "label": "Window: Send to workspace 2",
    "options": {},
@@ -1866,7 +1869,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (2 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(2), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 2 })",
+   "code": "hl.bind(\"SUPER + ALT + code:11\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(2), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 2 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "2"
@@ -1877,7 +1880,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 3",
+   "combo": "SUPER + ALT + code:12",
    "description": "Window: Send to workspace 3",
    "label": "Window: Send to workspace 3",
    "options": {},
@@ -1885,7 +1888,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (3 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(3), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 3 })",
+   "code": "hl.bind(\"SUPER + ALT + code:12\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(3), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 3 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "3"
@@ -1896,7 +1899,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 4",
+   "combo": "SUPER + ALT + code:13",
    "description": "Window: Send to workspace 4",
    "label": "Window: Send to workspace 4",
    "options": {},
@@ -1904,7 +1907,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (4 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(4), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 4 })",
+   "code": "hl.bind(\"SUPER + ALT + code:13\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(4), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 4 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "4"
@@ -1915,7 +1918,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 5",
+   "combo": "SUPER + ALT + code:14",
    "description": "Window: Send to workspace 5",
    "label": "Window: Send to workspace 5",
    "options": {},
@@ -1923,7 +1926,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (5 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(5), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 5 })",
+   "code": "hl.bind(\"SUPER + ALT + code:14\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(5), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 5 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "5"
@@ -1934,7 +1937,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 6",
+   "combo": "SUPER + ALT + code:15",
    "description": "Window: Send to workspace 6",
    "label": "Window: Send to workspace 6",
    "options": {},
@@ -1942,7 +1945,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (6 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(6), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 6 })",
+   "code": "hl.bind(\"SUPER + ALT + code:15\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(6), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 6 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "6"
@@ -1953,7 +1956,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 7",
+   "combo": "SUPER + ALT + code:16",
    "description": "Window: Send to workspace 7",
    "label": "Window: Send to workspace 7",
    "options": {},
@@ -1961,7 +1964,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (7 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(7), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 7 })",
+   "code": "hl.bind(\"SUPER + ALT + code:16\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(7), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 7 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "7"
@@ -1972,7 +1975,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 8",
+   "combo": "SUPER + ALT + code:17",
    "description": "Window: Send to workspace 8",
    "label": "Window: Send to workspace 8",
    "options": {},
@@ -1980,7 +1983,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (8 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(8), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 8 })",
+   "code": "hl.bind(\"SUPER + ALT + code:17\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(8), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 8 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "8"
@@ -1991,7 +1994,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 9",
+   "combo": "SUPER + ALT + code:18",
    "description": "Window: Send to workspace 9",
    "label": "Window: Send to workspace 9",
    "options": {},
@@ -1999,7 +2002,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (9 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(9), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 9 })",
+   "code": "hl.bind(\"SUPER + ALT + code:18\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(9), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 9 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "9"
@@ -2010,7 +2013,7 @@
    "line": 211,
    "category": "Window",
    "group": "/# bind = SUPER+ALT, Hash,, -- Send to workspace -- (1, 2, 3,...)",
-   "combo": "SUPER + ALT + 0",
+   "combo": "SUPER + ALT + code:19",
    "description": "Window: Send to workspace 10",
    "label": "Window: Send to workspace 10",
    "options": {},
@@ -2018,7 +2021,7 @@
     "kind": "raw",
     "code": "    hl.bind(\"SUPER + ALT + \" .. (i % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(i), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. i })"
    },
-   "code": "hl.bind(\"SUPER + ALT + \" .. (10 % 10), function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(10), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 10 })",
+   "code": "hl.bind(\"SUPER + ALT + code:19\", function()\n        hl.dispatch(hl.dsp.window.move({ workspace = workspace_in_group(10), follow = false }))\n    end, { description = \"Window: Send to workspace \" .. 10 })",
    "seriesId": "window-send-workspace-plain",
    "seriesLabel": "Send window to workspace 1–10",
    "keyLabel": "0"
@@ -2479,7 +2482,7 @@
      }
     }
    },
-   "code": "hl.bind(\"SUPER + ALT + S\", hl.dsp.window.move({ follow = false, workspace = \"special:special\" }), { description = \"Window: Send to scratchpad\" })"
+   "code": "hl.bind(\"SUPER + ALT + code:39\", hl.dsp.window.move({ follow = false, workspace = \"special:special\" }), { description = \"Window: Send to scratchpad\" })"
   },
   {
    "id": "window-55",
@@ -2498,7 +2501,7 @@
      "value": "special"
     }
    },
-   "code": "hl.bind(\"CTRL + SUPER + S\", hl.dsp.workspace.toggle_special(\"special\"), nil)"
+   "code": "hl.bind(\"CTRL + SUPER + code:39\", hl.dsp.workspace.toggle_special(\"special\"), nil)"
   },
   {
    "id": "workspace",
@@ -3375,7 +3378,7 @@
      "value": "special"
     }
    },
-   "code": "hl.bind(\"SUPER + S\", hl.dsp.workspace.toggle_special(\"special\"), { description = \"Workspace: Toggle scratchpad\" })"
+   "code": "hl.bind(\"SUPER + code:39\", hl.dsp.workspace.toggle_special(\"special\"), { description = \"Workspace: Toggle scratchpad\" })"
   },
   {
    "id": "workspace-44",
@@ -3418,7 +3421,7 @@
      }
     }
    },
-   "code": "hl.bind(\"CTRL + SUPER + BracketLeft\", hl.dsp.focus({ workspace = \"-1\" }), nil)"
+   "code": "hl.bind(\"CTRL + SUPER + code:34\", hl.dsp.focus({ workspace = \"-1\" }), nil)"
   },
   {
    "id": "workspace-46",
@@ -3442,7 +3445,7 @@
      }
     }
    },
-   "code": "hl.bind(\"CTRL + SUPER + BracketRight\", hl.dsp.focus({ workspace = \"+1\" }), nil)"
+   "code": "hl.bind(\"CTRL + SUPER + code:35\", hl.dsp.focus({ workspace = \"+1\" }), nil)"
   },
   {
    "id": "workspace-47",
@@ -3556,7 +3559,7 @@
     "kind": "command",
     "command": "notify-send 'Urgent notification' 'Ah hell no' -u critical -a 'Hyprland keybind'"
    },
-   "code": "hl.bind(\"SUPER + ALT + Equal\", hl.dsp.global(\"quickshell:runCommand:virtual-machines-4\"), nil)"
+   "code": "hl.bind(\"SUPER + ALT + code:21\", hl.dsp.global(\"quickshell:runCommand:virtual-machines-4\"), nil)"
   },
   {
    "id": "session",
@@ -3572,7 +3575,7 @@
     "kind": "command",
     "command": "qs -c end4-pC ipc call lock activate"
    },
-   "code": "hl.bind(\"SUPER + L\", hl.dsp.global(\"quickshell:runCommand:session\"), { description = \"Session: Lock\" })"
+   "code": "hl.bind(\"SUPER + code:46\", hl.dsp.global(\"quickshell:runCommand:session\"), { description = \"Session: Lock\" })"
   },
   {
    "id": "session-2",
@@ -3590,7 +3593,7 @@
     "kind": "command",
     "command": "systemctl suspend || loginctl suspend"
    },
-   "code": "hl.bind(\"SUPER + SHIFT + L\", hl.dsp.global(\"quickshell:runCommand:session-2\"), { locked = true, description = \"Session: Sleep\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:46\", hl.dsp.global(\"quickshell:runCommand:session-2\"), { locked = true, description = \"Session: Sleep\" })"
   },
   {
    "id": "session-3",
@@ -3638,7 +3641,7 @@
     "kind": "command",
     "command": "kitty"
    },
-   "code": "hl.bind(\"SUPER + T\", hl.dsp.global(\"quickshell:runCommand:apps-2\"), nil)"
+   "code": "hl.bind(\"SUPER + code:28\", hl.dsp.global(\"quickshell:runCommand:apps-2\"), nil)"
   },
   {
    "id": "apps-3",
@@ -3654,7 +3657,7 @@
     "kind": "command",
     "command": "kitty"
    },
-   "code": "hl.bind(\"CTRL + ALT + T\", hl.dsp.global(\"quickshell:runCommand:apps-3\"), nil)"
+   "code": "hl.bind(\"CTRL + ALT + code:28\", hl.dsp.global(\"quickshell:runCommand:apps-3\"), nil)"
   },
   {
    "id": "apps-4",
@@ -3670,7 +3673,7 @@
     "kind": "command",
     "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'dolphin' 'nautilus' 'nemo' 'thunar' 'kitty -1 fish -c yazi'"
    },
-   "code": "hl.bind(\"SUPER + E\", hl.dsp.global(\"quickshell:runCommand:apps-4\"), { description = \"App: File manager\" })"
+   "code": "hl.bind(\"SUPER + code:26\", hl.dsp.global(\"quickshell:runCommand:apps-4\"), { description = \"App: File manager\" })"
   },
   {
    "id": "apps-5",
@@ -3686,7 +3689,7 @@
     "kind": "command",
     "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'google-chrome-stable' 'zen-browser' 'firefox' 'brave' 'chromium' 'microsoft-edge-stable' 'opera' 'librewolf'"
    },
-   "code": "hl.bind(\"SUPER + W\", hl.dsp.global(\"quickshell:runCommand:apps-5\"), { description = \"App: Browser\" })"
+   "code": "hl.bind(\"SUPER + code:25\", hl.dsp.global(\"quickshell:runCommand:apps-5\"), { description = \"App: Browser\" })"
   },
   {
    "id": "apps-6",
@@ -3702,7 +3705,7 @@
     "kind": "command",
     "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'windsurf' 'antigravity' 'code' 'codium' 'cursor' 'zed' 'zedit' 'zeditor' 'kate' 'gnome-text-editor' 'emacs' 'command -v nvim && kitty -1 nvim' 'command -v micro && kitty -1 micro'"
    },
-   "code": "hl.bind(\"SUPER + C\", hl.dsp.global(\"quickshell:runCommand:apps-6\"), { description = \"App: Code editor\" })"
+   "code": "hl.bind(\"SUPER + code:54\", hl.dsp.global(\"quickshell:runCommand:apps-6\"), { description = \"App: Code editor\" })"
   },
   {
    "id": "apps-7",
@@ -3718,7 +3721,7 @@
     "kind": "command",
     "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'wps' 'onlyoffice-desktopeditors' 'libreoffice'"
    },
-   "code": "hl.bind(\"CTRL + SUPER + SHIFT + ALT + W\", hl.dsp.global(\"quickshell:runCommand:apps-7\"), { description = \"App: Office software\" })"
+   "code": "hl.bind(\"CTRL + SUPER + SHIFT + ALT + code:25\", hl.dsp.global(\"quickshell:runCommand:apps-7\"), { description = \"App: Office software\" })"
   },
   {
    "id": "apps-8",
@@ -3734,7 +3737,7 @@
     "kind": "command",
     "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'kate' 'gnome-text-editor' 'emacs'"
    },
-   "code": "hl.bind(\"SUPER + X\", hl.dsp.global(\"quickshell:runCommand:apps-8\"), { description = \"App: Text editor\" })"
+   "code": "hl.bind(\"SUPER + code:53\", hl.dsp.global(\"quickshell:runCommand:apps-8\"), { description = \"App: Text editor\" })"
   },
   {
    "id": "apps-9",
@@ -3750,7 +3753,7 @@
     "kind": "command",
     "command": "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'pavucontrol-qt' 'pavucontrol'"
    },
-   "code": "hl.bind(\"CTRL + SUPER + V\", hl.dsp.global(\"quickshell:runCommand:apps-9\"), { description = \"App: Volume mixer\" })"
+   "code": "hl.bind(\"CTRL + SUPER + code:55\", hl.dsp.global(\"quickshell:runCommand:apps-9\"), { description = \"App: Volume mixer\" })"
   },
   {
    "id": "apps-10",
@@ -3766,7 +3769,7 @@
     "kind": "command",
     "command": "qs ipc -p ~/.config/quickshell/end4-pC call settings toggle"
    },
-   "code": "hl.bind(\"SUPER + I\", hl.dsp.global(\"quickshell:runCommand:apps-10\"), { description = \"App: Settings app\" })"
+   "code": "hl.bind(\"SUPER + code:31\", hl.dsp.global(\"quickshell:runCommand:apps-10\"), { description = \"App: Settings app\" })"
   },
   {
    "id": "apps-11",
@@ -3814,7 +3817,7 @@
      }
     }
    },
-   "code": "hl.bind(\"CTRL + SUPER + Backslash\", hl.dsp.window.resize({ [\"1\"] = \"exact\", x = 640.0, y = 480.0 }), nil)"
+   "code": "hl.bind(\"CTRL + SUPER + code:51\", hl.dsp.window.resize({ [\"1\"] = \"exact\", x = 640.0, y = 480.0 }), nil)"
   },
   {
    "id": "bind-28",
@@ -3830,7 +3833,7 @@
     "kind": "command",
     "command": "xdg-open ~/.config/hypr/custom/keybinds.lua"
    },
-   "code": "hl.bind(\"CTRL+SUPER+ALT+Slash\", hl.dsp.global(\"quickshell:runCommand:bind-28\"), { description = \"Edit user keybinds\" })"
+   "code": "hl.bind(\"CTRL + SUPER + ALT + code:61\", hl.dsp.global(\"quickshell:runCommand:bind-28\"), { description = \"Edit user keybinds\" })"
   },
   {
    "id": "bind-29",
@@ -3885,7 +3888,7 @@
     "kind": "command",
     "command": "waydroid show-full-ui"
    },
-   "code": "hl.bind(\"SUPER + CTRL + A\", hl.dsp.global(\"quickshell:runCommand:bind-31\"), { description = \"App: Show full Waydroid UI\" })"
+   "code": "hl.bind(\"SUPER + CTRL + code:38\", hl.dsp.global(\"quickshell:runCommand:bind-31\"), { description = \"App: Show full Waydroid UI\" })"
   },
   {
    "id": "bind-32",
@@ -3901,7 +3904,7 @@
     "kind": "command",
     "command": "$HOME/.config/quickshell/$qsConfig/scripts/waydroid-desktop-gen.sh"
    },
-   "code": "hl.bind(\"SUPER + CTRL + SHIFT + A\", hl.dsp.global(\"quickshell:runCommand:bind-32\"), { description = \"App: Regenerate Android desktop entries\" })"
+   "code": "hl.bind(\"SUPER + CTRL + SHIFT + code:38\", hl.dsp.global(\"quickshell:runCommand:bind-32\"), { description = \"App: Regenerate Android desktop entries\" })"
   },
   {
    "id": "apps-13",
@@ -3917,7 +3920,7 @@
     "kind": "command",
     "command": "youtube-music"
    },
-   "code": "hl.bind(\"CTRL + SUPER + M\", hl.dsp.global(\"quickshell:runCommand:apps-13\"), { description = \"YTM\" })"
+   "code": "hl.bind(\"CTRL + SUPER + code:58\", hl.dsp.global(\"quickshell:runCommand:apps-13\"), { description = \"YTM\" })"
   },
   {
    "id": "window-56",
@@ -4316,7 +4319,7 @@
      "value": "quickshell:advancedPaste"
     }
    },
-   "code": "hl.bind(\"SUPER + SHIFT + V\", hl.dsp.global(\"quickshell:advancedPaste\"), { description = \"Utilities: Advanced Paste\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:55\", hl.dsp.global(\"quickshell:advancedPaste\"), { description = \"Utilities: Advanced Paste\" })"
   },
   {
    "id": "utilities-12",
@@ -4335,7 +4338,7 @@
      "value": "quickshell:findMouse"
     }
    },
-   "code": "hl.bind(\"SUPER + SHIFT + F\", hl.dsp.global(\"quickshell:findMouse\"), { description = \"Utilities: Find My Mouse\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:41\", hl.dsp.global(\"quickshell:findMouse\"), { description = \"Utilities: Find My Mouse\" })"
   },
   {
    "id": "utilities-13",
@@ -4354,7 +4357,7 @@
      "value": "quickshell:screenRuler"
     }
    },
-   "code": "hl.bind(\"SUPER + SHIFT + U\", hl.dsp.global(\"quickshell:screenRuler\"), { description = \"Utilities: Screen ruler\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:30\", hl.dsp.global(\"quickshell:screenRuler\"), { description = \"Utilities: Screen ruler\" })"
   },
   {
    "id": "utilities-14",
@@ -4373,7 +4376,7 @@
      "value": "quickshell:imagePreview"
     }
    },
-   "code": "hl.bind(\"SUPER + SHIFT + I\", hl.dsp.global(\"quickshell:imagePreview\"), { description = \"Utilities: Image preview\" })"
+   "code": "hl.bind(\"SUPER + SHIFT + code:31\", hl.dsp.global(\"quickshell:imagePreview\"), { description = \"Utilities: Image preview\" })"
   },
   {
    "id": "utilities-15",
@@ -4413,100 +4416,100 @@
    },
    "code": "hl.bind(\"SUPER + SHIFT + SPACE\", hl.dsp.global(\"quickshell:peek\"), { description = \"Utilities: Peek preview\" })"
   },
-   {
-    "id": "window-76",
-    "source": "custom",
-    "line": 63,
-    "category": "Window",
-    "group": "",
-    "combo": "ALT + code:49",
-    "description": "Window: Overview Windows next",
-    "label": "Window: Overview Windows next",
-    "options": {},
-    "dispatch": {
-     "kind": "global",
-     "arg": {
-      "kind": "string",
-      "value": "quickshell:overviewWindowsNext"
-     }
-    },
-    "code": "hl.bind(\"ALT + code:49\", hl.dsp.global(\"quickshell:overviewWindowsNext\"), { description = \"Window: Overview Windows next\" })"
-   },
-   {
-    "id": "window-77",
-    "source": "custom",
-    "line": 64,
-    "category": "Window",
-    "group": "",
-    "combo": "ALT + SHIFT + code:49",
-    "description": "Window: Overview Windows previous",
-    "label": "Window: Overview Windows previous",
-    "options": {},
-    "dispatch": {
-     "kind": "global",
-     "arg": {
-      "kind": "string",
-      "value": "quickshell:overviewWindowsPrev"
-     }
-    },
-    "code": "hl.bind(\"ALT + SHIFT + code:49\", hl.dsp.global(\"quickshell:overviewWindowsPrev\"), { description = \"Window: Overview Windows previous\" })"
-   },
-    {
-     "id": "window-78",
-     "source": "custom",
-     "line": 65,
-     "category": "Window",
-     "group": "",
-     "combo": "CTRL + ALT + code:49",
-     "description": "Window: Pin Overview Windows",
-     "label": "Window: Pin Overview Windows",
-     "options": {},
-     "dispatch": {
-      "kind": "global",
-      "arg": {
-       "kind": "string",
-       "value": "quickshell:overviewWindowsLock"
-      }
-     },
-     "code": "hl.bind(\"CTRL + ALT + code:49\", hl.dsp.global(\"quickshell:overviewWindowsLock\"), { description = \"Window: Pin Overview Windows\" })"
-    },
-    {
-     "id": "utilities-17",
-     "source": "main",
-     "line": 91,
-     "category": "Utilities",
-     "group": "",
-     "combo": "SUPER + SHIFT + R",
-     "description": "Utilities: Record region",
-     "label": "Utilities: Record region",
-     "options": {},
-     "dispatch": {
-      "kind": "global",
-      "arg": {
-       "kind": "string",
-       "value": "quickshell:regionRecord"
-      }
-     },
-     "code": "hl.bind(\"SUPER + SHIFT + R\", hl.dsp.global(\"quickshell:regionRecord\"), { description = \"Utilities: Record region\" })"
-    },
-    {
-     "id": "bind-33",
-     "source": "main",
-     "line": 92,
-     "category": "Utilities",
-     "group": "",
-     "combo": "SUPER + ALT + V",
-     "description": "Shell: Voice assistant",
-     "label": "Shell: Voice assistant",
-     "options": {},
-     "dispatch": {
-      "kind": "global",
-      "arg": {
-       "kind": "string",
-       "value": "quickshell:voiceAssistantToggle"
-      }
-     },
-     "code": "hl.bind(\"SUPER + ALT + V\", hl.dsp.global(\"quickshell:voiceAssistantToggle\"), { description = \"Shell: Voice assistant\" })"
+  {
+   "id": "window-76",
+   "source": "custom",
+   "line": 63,
+   "category": "Window",
+   "group": "",
+   "combo": "ALT + code:49",
+   "description": "Window: Overview Windows next",
+   "label": "Window: Overview Windows next",
+   "options": {},
+   "dispatch": {
+    "kind": "global",
+    "arg": {
+     "kind": "string",
+     "value": "quickshell:overviewWindowsNext"
     }
-   ]
+   },
+   "code": "hl.bind(\"ALT + code:49\", hl.dsp.global(\"quickshell:overviewWindowsNext\"), { description = \"Window: Overview Windows next\" })"
+  },
+  {
+   "id": "window-77",
+   "source": "custom",
+   "line": 64,
+   "category": "Window",
+   "group": "",
+   "combo": "ALT + SHIFT + code:49",
+   "description": "Window: Overview Windows previous",
+   "label": "Window: Overview Windows previous",
+   "options": {},
+   "dispatch": {
+    "kind": "global",
+    "arg": {
+     "kind": "string",
+     "value": "quickshell:overviewWindowsPrev"
+    }
+   },
+   "code": "hl.bind(\"ALT + SHIFT + code:49\", hl.dsp.global(\"quickshell:overviewWindowsPrev\"), { description = \"Window: Overview Windows previous\" })"
+  },
+  {
+   "id": "window-78",
+   "source": "custom",
+   "line": 65,
+   "category": "Window",
+   "group": "",
+   "combo": "CTRL + ALT + code:49",
+   "description": "Window: Pin Overview Windows",
+   "label": "Window: Pin Overview Windows",
+   "options": {},
+   "dispatch": {
+    "kind": "global",
+    "arg": {
+     "kind": "string",
+     "value": "quickshell:overviewWindowsLock"
+    }
+   },
+   "code": "hl.bind(\"CTRL + ALT + code:49\", hl.dsp.global(\"quickshell:overviewWindowsLock\"), { description = \"Window: Pin Overview Windows\" })"
+  },
+  {
+   "id": "utilities-17",
+   "source": "main",
+   "line": 91,
+   "category": "Utilities",
+   "group": "",
+   "combo": "SUPER + SHIFT + R",
+   "description": "Utilities: Record region",
+   "label": "Utilities: Record region",
+   "options": {},
+   "dispatch": {
+    "kind": "global",
+    "arg": {
+     "kind": "string",
+     "value": "quickshell:regionRecord"
+    }
+   },
+   "code": "hl.bind(\"SUPER + SHIFT + code:27\", hl.dsp.global(\"quickshell:regionRecord\"), { description = \"Utilities: Record region\" })"
+  },
+  {
+   "id": "bind-33",
+   "source": "main",
+   "line": 92,
+   "category": "Utilities",
+   "group": "",
+   "combo": "SUPER + ALT + V",
+   "description": "Shell: Voice assistant",
+   "label": "Shell: Voice assistant",
+   "options": {},
+   "dispatch": {
+    "kind": "global",
+    "arg": {
+     "kind": "string",
+     "value": "quickshell:voiceAssistantToggle"
+    }
+   },
+   "code": "hl.bind(\"SUPER + ALT + code:55\", hl.dsp.global(\"quickshell:voiceAssistantToggle\"), { description = \"Shell: Voice assistant\" })"
+  }
+ ]
 }

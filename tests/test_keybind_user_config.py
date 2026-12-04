@@ -37,7 +37,7 @@ class KeybindUserConfigTests(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stderr)
             text = custom.read_text(encoding="utf-8")
             self.assertIn("thunar", commands.read_text(encoding="utf-8"))
-            self.assertIn("SUPER + ALT + Y", text)
+            self.assertIn("SUPER + ALT + code:29", text)
             subprocess.run(cmd, capture_output=True, text=True, check=True)
             self.assertEqual(custom.read_text(encoding="utf-8"), text)
 

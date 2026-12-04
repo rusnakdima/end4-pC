@@ -40,6 +40,59 @@ MODIFIERS = frozenset({'SUPER', 'SHIFT', 'CTRL', 'ALT', 'META'})
 KEY_RE = re.compile(r'^[A-Za-z0-9_:.\-]+$')
 IDENT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 
+# XKB keycodes (evdev + 8) for keys whose keysym changes with the active
+# layout. Hyprland matches a normal `hl.bind("SUPER + E", ...)` against the
+# keysym produced by the *first* configured layout, so on a Russian-first
+# `kb_layout` the physical E key produces Cyrillic and the bind never fires.
+# Emitting `code:<n>` instead makes the bind follow the physical key on every
+# layout. Keys omitted here (Return, arrows, F-keys, XF86, mouse, Print, ...)
+# are layout-independent and keep their keysym spelling.
+KEYCODE_BY_KEY = {
+    # Letters
+    'A': 38, 'B': 56, 'C': 54, 'D': 40, 'E': 26, 'F': 41, 'G': 42,
+    'H': 43, 'I': 31, 'J': 44, 'K': 45, 'L': 46, 'M': 58, 'N': 57,
+    'O': 32, 'P': 33, 'Q': 24, 'R': 27, 'S': 39, 'T': 28, 'U': 30,
+    'V': 55, 'W': 25, 'X': 53, 'Y': 29, 'Z': 52,
+    # Number row
+    '1': 10, '2': 11, '3': 12, '4': 13, '5': 14,
+    '6': 15, '7': 16, '8': 17, '9': 18, '0': 19,
+    # Punctuation
+    'MINUS': 20, 'EQUAL': 21, 'BRACKETLEFT': 34, 'BRACKETRIGHT': 35,
+    'BACKSLASH': 51, 'SEMICOLON': 47, 'APOSTROPHE': 48, 'GRAVE': 49,
+    'COMMA': 59, 'PERIOD': 60, 'SLASH': 61,
+}
+
+
+def keycode_for_key(token):
+    """Return the XKB keycode for a layout-dependent key token, or None."""
+    return KEYCODE_BY_KEY.get(str(token).upper())
+
+
+def keycode_combo(combo):
+    """Render a combo with its final key as a physical keycode when needed.
+
+    The catalog and Settings keep the friendly spelling (`SUPER + E`); only
+    the generated Lua uses `SUPER + code:26`. Layout-independent keys are left
+    untouched.
+    """
+    value = str(combo or '')
+    if not value.strip():
+        return value
+    parts = [part.strip() for part in value.split('+') if part.strip()]
+    if not parts:
+        return value
+    key_index = None
+    for i in range(len(parts) - 1, -1, -1):
+        if parts[i].upper() not in MODIFIERS:
+            key_index = i
+            break
+    if key_index is None:
+        return ' + '.join(parts)
+    keycode = keycode_for_key(parts[key_index])
+    if keycode is not None:
+        parts[key_index] = f'code:{keycode}'
+    return ' + '.join(parts)
+
 
 # --- Lua literal helpers -----------------------------------------------------
 def lua_string(s):
@@ -172,7 +225,7 @@ def render_bind(b, commands, exec_mode='bridge'):
     optstr = 'nil'
     if opts:
         optstr = lua_value(opts)
-    return f'hl.bind({lua_string(b["combo"])}, {expr}, {optstr})'
+    return f'hl.bind({lua_string(keycode_combo(b["combo"]))}, {expr}, {optstr})'
 
 
 # --- series (multi-bind) overrides -------------------------------------------

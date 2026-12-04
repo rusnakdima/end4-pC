@@ -15,7 +15,7 @@ class KeybindReloadTest(unittest.TestCase):
         with open(CATALOG) as catalog_file:
             binds = json.load(catalog_file)["binds"]
         bind = next(b for b in binds if b["id"] == "bind-26")
-        self.assertEqual(bind["combo"], "CTRL + SUPER + R")
+        self.assertEqual(bind["combo"], "CTRL + SUPER + code:27")
         self.assertEqual(bind["description"], "Shell: Reload theme")
         self.assertEqual(bind["label"], "Shell: Reload theme")
         # The bind must live in Hyprland, not in a shortcut Quickshell registers
@@ -23,7 +23,7 @@ class KeybindReloadTest(unittest.TestCase):
         # Hyprland 0.57.2 treats a bare hl.dsp.exec_cmd() bind as a no-op, so
         # the dispatch must be made from a function with hl.dispatch().
         expected = (
-            'hl.bind("CTRL + SUPER + R", function() '
+            'hl.bind("CTRL + SUPER + code:27", function() '
             'hl.dispatch(hl.dsp.exec_cmd("env WAYLAND_DISPLAY=wayland-1 " .. '
             'qsIpcCall .. " wallpapers reloadShell || '
             'qs -n -p $HOME/.config/quickshell/$qsConfig")) '

@@ -30,6 +30,6 @@ class RecordBindTest(unittest.TestCase):
             lua = (main.read_text() + custom.read_text()).splitlines()
         active = [
             line for line in lua
-            if line.startswith('hl.bind("SUPER + SHIFT + R", hl.dsp.global("quickshell:regionRecord")')
+            if line.startswith('hl.bind("SUPER + SHIFT + code:27", hl.dsp.global("quickshell:regionRecord")')
         ]
         self.assertEqual(len(active), 1, "expected one active region-record bind in generated Lua")

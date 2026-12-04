@@ -41,11 +41,31 @@ Two Hyprland 0.57.2 quirks explain the design:
   key-state timer on keycodes 133/134 (`Super_L`/`Super_R`) in the generated
   custom preamble, not a release bind.
 
+## Layout independence
+
+Hyprland resolves a normal `hl.bind("SUPER + E", ...)` keysym against the
+**first** configured layout. With `input.kb_layout = "ru,us"` the physical E
+key produces Cyrillic `у`, so the Latin bind never fires. The generator
+therefore emits a physical keycode for every key whose keysym changes with the
+layout:
+
+```lua
+hl.bind("SUPER + code:26", hl.dsp.global("quickshell:runCommand:apps-4"), ...)
+```
+
+The catalog, Settings, search and conflict UI keep the friendly `SUPER + E`
+spelling; `code:` is an emission detail. The mapping is `KEYCODE_BY_KEY` in
+`generate_keybinds.py` (XKB keycode = evdev + 8) and covers `A–Z`, `0–9` and
+the punctuation keys. Layout-independent keys (Return, arrows, F-keys, XF86,
+mouse, Print, …) keep their keysym spelling. Raw binds whose combo uses a
+layout-dependent key store the `code:` form plus a `keyLabel`, so the UI still
+shows the readable key (`1`, `R`, `-`, `=`).
+
 ## Files
 
 | Path | Role | Written by |
 |---|---|---|
-| `defaults/hyprland/keybinds.json` | Frozen default catalog (207 binds); the single source of truth | Project (committed) |
+| `defaults/hyprland/keybinds.json` | Frozen default catalog (214 binds); the single source of truth | Project (committed) |
 | `~/.config/hypr/custom/keybind-overlay.json` | User overrides, adds and disabled ids — the only write path | Settings only (via `ManagedKeybinds`) |
 | `scripts/hyprland/generate_keybinds.py` | Merges catalog + overlay, renders all three outputs | — |
 | `~/.config/hypr/hyprland/keybinds.lua` | Generated main binds | Generator |
@@ -70,11 +90,11 @@ Each entry in `defaults/hyprland/keybinds.json` has these fields:
 | `id` | Stable key used by overlay overrides, adds, disabled ids and the command bridge. |
 | `source` | `"main"` or `"custom"` — which generated Lua file the bind lands in. |
 | `category`, `group` | Cheatsheet grouping (section and sub-heading). |
-| `combo` | Hyprland key string, e.g. `"SUPER + Tab"`. |
+| `combo` | Hyprland key string, e.g. `"SUPER + Tab"`. A layout-dependent key keeps its readable spelling here; the generated Lua emits `code:<XKB keycode>` for it. |
 | `description`, `label` | Human-readable label shown in the cheatsheet and settings. |
 | `options` | Flags forwarded to `hl.bind` (`release`, `locked`, `repeat`, `mouse`, …). |
 | `dispatch` | Normalized action spec — a `kind` plus its argument. Kinds include `command`, `global`, `focus`, `window.*`, `layout` and `raw`. |
-| `code` | The literal Lua statement. Emitted verbatim for `raw` binds; for all other kinds the generator rebuilds the statement from `combo` + `dispatch` + `options`. |
+| `code` | The literal Lua statement. Emitted verbatim for `raw` binds; for all other kinds the generator rebuilds the statement from `combo` + `dispatch` + `options`, emitting `code:<n>` for layout-dependent keys. |
 | `line` | Source line recorded when the catalog was extracted; bookkeeping only, not used at runtime. |
 
 So: edit `dispatch`, not `code`, for a non-`raw` bind; a `raw` bind is opaque and
@@ -130,7 +150,7 @@ Settings → **Keyboard**:
   Rebinding a catalog (theme) bind — from a row or a conflict move — writes
   `overrides[id].combo` through `ManagedKeybinds` (`setOverride()` /
   `update()`); the catalog's dispatch and options stay frozen. A `raw` bind
-  (76 of the 207 defaults) emits its Lua verbatim, so its keys are not
+  (77 of the 214 defaults) emits its Lua verbatim, so its keys are not
   editable in Settings and its combo override is refused.
 - **Disable / delete** — `services/DisabledKeybinds.qml` maps the row's delete
   id to its catalog ids and calls `ManagedKeybinds.disable()`, which appends

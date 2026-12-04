@@ -41,6 +41,9 @@ def combo_key(combo):
     mask = sum(MODMASK.get(m, 0) for m in mods)
     if key.lower().startswith('code:'):
         return mask, int(key.split(':', 1)[1])
+    keycode = gen.keycode_for_key(key)
+    if keycode is not None:
+        return mask, keycode
     return mask, key.upper()
 
 
@@ -49,6 +52,9 @@ def live_key(bind):
     key = str(bind.get('key', ''))
     if not key and bind.get('keycode'):
         return mask, int(bind['keycode'])
+    keycode = gen.keycode_for_key(key)
+    if keycode is not None:
+        return mask, keycode
     return mask, key.upper()
 
 

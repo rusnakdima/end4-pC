@@ -12,7 +12,7 @@ class ReloadBindCommandTest(unittest.TestCase):
     def test_catalog_reload_bind_uses_live_ipc_and_no_duplicate_fallback(self):
         catalog = json.loads(CATALOG.read_text())
         bind = next(b for b in catalog["binds"] if b["id"] == "bind-26")
-        self.assertEqual(bind["combo"], "CTRL + SUPER + R")
+        self.assertEqual(bind["combo"], "CTRL + SUPER + code:27")
         self.assertIn('"env WAYLAND_DISPLAY=wayland-1 " .. qsIpcCall .. " wallpapers reloadShell', bind["code"])
         self.assertIn("qs -n -p $HOME/.config/quickshell/$qsConfig", bind["code"])
         self.assertNotIn("|| qs -p", bind["code"])
@@ -27,7 +27,7 @@ class ReloadBindCommandTest(unittest.TestCase):
                 "--main-out", str(main), "--custom-out", str(custom),
             ], check=True, capture_output=True, text=True)
             lua = (main.read_text() + custom.read_text()).splitlines()
-        reload_lines = [line for line in lua if line.startswith('hl.bind("CTRL + SUPER + R"')]
+        reload_lines = [line for line in lua if line.startswith('hl.bind("CTRL + SUPER + code:27"')]
         self.assertEqual(len(reload_lines), 1)
         self.assertIn("WAYLAND_DISPLAY=wayland-1", reload_lines[0])
         self.assertIn("qs -n -p", reload_lines[0])
