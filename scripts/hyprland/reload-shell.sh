@@ -57,6 +57,23 @@ if [[ -z "$display" || ! -S "$runtime_dir/$display" ]]; then
     [[ -n "$best" ]] && display="$(basename "$best")"
 fi
 
+# Xwayland: a reload launched from a stale terminal (DISPLAY=:1 when Xwayland
+# is :0) must not hand that value to the new shell. Resolve the live X socket
+# owned by the target user; leave a host-qualified remote DISPLAY alone.
+x_display="${DISPLAY:-}"
+if [[ -z "$x_display" || "$x_display" =~ ^:[0-9]+$ ]]; then
+    if [[ -z "$x_display" || ! -S "/tmp/.X11-unix/X${x_display#:}" ]]; then
+        best_x=""
+        for sock in /tmp/.X11-unix/X[0-9]*; do
+            [[ -S "$sock" ]] || continue
+            [[ "$(stat -c %U "$sock" 2>/dev/null || true)" == "$target_user" ]] || continue
+            if [[ -z "$best_x" || "$sock" -nt "$best_x" ]]; then best_x="$sock"; fi
+        done
+        x_display=""
+        [[ -n "$best_x" ]] && x_display=":${best_x##*/X}"
+    fi
+fi
+
 # The IPC call needs the compositor signature as well as the display. An
 # inherited signature may point at a Hyprland that crashed during startup; its
 # directory is often newer than the live one, but it has no command socket.
@@ -101,6 +118,10 @@ if [[ -z "$display" ]]; then
 fi
 
 env_args=("WAYLAND_DISPLAY=$display" "XDG_RUNTIME_DIR=$runtime_dir")
+[[ -n "$x_display" ]] && env_args+=("DISPLAY=$x_display")
+if [[ -r "$target_home/.Xauthority" ]]; then
+    env_args+=("XAUTHORITY=$target_home/.Xauthority")
+fi
 [[ -n "$signature" ]] && env_args+=("HYPRLAND_INSTANCE_SIGNATURE=$signature")
 
 shell_config="$target_home/.config/quickshell/end4-pC"

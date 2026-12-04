@@ -1,19 +1,40 @@
 # Source this before launching X11 clients (TigerVNC's vncviewer, Remmina,
 # xfreerdp, Discord, ...) when the calling shell did not inherit a usable
-# DISPLAY/XAUTHORITY. Hyprland's Xwayland is :1 in this session; prefer the
-# X socket owned by the current user and fall back to :1. A stale inherited
-# DISPLAY (for example :0 from an earlier greeter) must be replaced rather
-# than trusted, or X11 apps fail with "Missing X server or $DISPLAY".
+# DISPLAY/XAUTHORITY. Xwayland's display number can change between sessions,
+# so prefer the live X socket owned by the current user instead of assuming a
+# fixed number. A stale inherited DISPLAY must be replaced rather than trusted,
+# or X11 apps fail with "Missing X server or $DISPLAY".
 _gui_me=$(id -un)
+_gui_runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+_gui_wayland_sock=""
+for _gui_wsock in "$_gui_runtime"/wayland-*; do
+    [ -S "$_gui_wsock" ] || continue
+    [ "$(stat -c %U "$_gui_wsock" 2>/dev/null || true)" = "$_gui_me" ] || continue
+    if [ -z "$_gui_wayland_sock" ] || [ "$_gui_wsock" -nt "$_gui_wayland_sock" ]; then
+        _gui_wayland_sock="$_gui_wsock"
+    fi
+done
+case "${WAYLAND_DISPLAY:-}" in
+    /*) ;; # absolute socket path — leave it alone
+    *)
+        if [ -n "$_gui_wayland_sock" ] &&
+           { [ -z "${WAYLAND_DISPLAY:-}" ] || [ ! -S "$_gui_runtime/$WAYLAND_DISPLAY" ]; }; then
+            WAYLAND_DISPLAY="${_gui_wayland_sock##*/}"
+            export WAYLAND_DISPLAY
+        fi
+        ;;
+esac
+
 _gui_display=""
 for _gui_sock in /tmp/.X11-unix/X[0-9]*; do
     [ -S "$_gui_sock" ] || continue
-    case "$_gui_sock" in *_ ) continue ;; esac
     [ "$(stat -c %U "$_gui_sock" 2>/dev/null || true)" = "$_gui_me" ] || continue
     _gui_display=":${_gui_sock##*/X}"
     break
 done
-[ -n "$_gui_display" ] || _gui_display=:1
+# No :1 fallback: if no live Xwayland socket exists, leave DISPLAY unset so
+# clients fail fast instead of hanging on a dead display.
 
 _gui_current="${DISPLAY:-}"
 case "$_gui_current" in
@@ -26,13 +47,19 @@ case "$_gui_current" in
            [ "$(stat -c %U "$_gui_sock" 2>/dev/null || true)" = "$_gui_me" ]; then
             : # inherited local DISPLAY points at a live socket owned by this user
         else
-            DISPLAY="$_gui_display"
-            export DISPLAY
+            if [ -n "$_gui_display" ]; then
+                DISPLAY="$_gui_display"
+                export DISPLAY
+            else
+                unset DISPLAY
+            fi
         fi
         ;;
     "")
-        DISPLAY="$_gui_display"
-        export DISPLAY
+        if [ -n "$_gui_display" ]; then
+            DISPLAY="$_gui_display"
+            export DISPLAY
+        fi
         ;;
     *)
         : # host-qualified DISPLAY (remote X server) — leave it alone
@@ -62,4 +89,5 @@ if [ -z "$_gui_bus" ]; then
     export DBUS_SESSION_BUS_ADDRESS
 fi
 
-unset _gui_me _gui_sock _gui_display _gui_current _gui_num _gui_bus
+unset _gui_me _gui_sock _gui_wsock _gui_display _gui_wayland_sock _gui_runtime \
+    _gui_current _gui_num _gui_bus

@@ -160,6 +160,36 @@ def wayland_display():
     return os.environ.get("WAYLAND_DISPLAY", "wayland-1")
 
 
+def x_display():
+    """Live Xwayland display owned by this user, or None.
+
+    Xwayland's display number is not stable across sessions (it is usually :0,
+    but a leftover socket can push it to :1). Resolve the socket whose lock
+    file points at a live server instead of guessing, so shells restarted by
+    this watchdog can still launch X11 clients through Xwayland.
+    """
+    candidates = []
+    for path in glob.glob("/tmp/.X11-unix/X[0-9]*"):
+        sock = Path(path)
+        try:
+            stat = sock.stat()
+        except OSError:
+            continue
+        if not sock.is_socket() or stat.st_uid != os.getuid():
+            continue
+        candidates.append((stat.st_mtime_ns, sock))
+    for _, sock in sorted(candidates, key=lambda item: item[0], reverse=True):
+        number = sock.name[1:]
+        try:
+            pid = int((Path("/tmp") / f".X{number}-lock").read_text().strip())
+        except (OSError, ValueError):
+            pid = None
+        if pid is not None and not (PROC_ROOT / str(pid)).exists():
+            continue
+        return f":{number}"
+    return None
+
+
 def child_env():
     env = os.environ.copy()
     env.update(
@@ -168,6 +198,14 @@ def child_env():
         DBUS_SESSION_BUS_ADDRESS=f"unix:path={RT}/bus",
         HYPRLAND_INSTANCE_SIGNATURE=session_signature(),
     )
+    display = x_display()
+    if display:
+        env["DISPLAY"] = display
+    else:
+        env.pop("DISPLAY", None)
+    xauthority = Path.home() / ".Xauthority"
+    if xauthority.is_file():
+        env["XAUTHORITY"] = str(xauthority)
     return env
 
 
