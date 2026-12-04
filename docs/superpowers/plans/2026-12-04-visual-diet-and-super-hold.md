@@ -103,6 +103,8 @@ git commit -m "fix(bar): restore Super-hold workspace numbers"
 **Files:**
 - Modify: `modules/common/Config.qml` (`inShellVideo` default)
 - Modify: `defaults/system-config.json` (regenerated)
+- Modify: `modules/ii/background/Background.qml` (unmap while the player runs)
+- Modify: `services/LiveWallpaper.qml` (pause the player under the launcher)
 - Test: `tests/test_visual_diet.py`
 
 **Interfaces:**
@@ -166,24 +168,19 @@ mv /tmp/end4-overrides.json ~/.config/illogical-impulse/user-overrides.json
 Run: `./sync.sh`
 Expected: sync completes, keybind files regenerated, `hyprctl reload` runs.
 
-- [ ] **Step 3: Use the generated poster instead of the live player**
-
-`mpvpaper` was measured at 92-100% shell CPU because the transparent
-`quickshell:background` layer repaints at video rate; the poster idles at
-~1.7%. Set the live wallpaper to the generated still and leave the player
-stopped:
+- [ ] **Step 3: Restore the video and start the external player**
 
 ```bash
-jq '.background.wallpaperPath = "/home/dmitriy/.config/hypr/custom/scripts/mpvpaper_thumbnails/kurumi-goth-girl-date-a-live-moewalls-com.mp4.jpg"
+jq '.background.wallpaperPath = "/home/dmitriy/Videos/Wallpapers/kurumi-goth-girl-date-a-live-moewalls-com.mp4"
   | .background.inShellVideo = false' \
   ~/.config/illogical-impulse/user-overrides.json > /tmp/eo.json
 cat /tmp/eo.json > ~/.config/illogical-impulse/user-overrides.json
-pkill -x mpvpaper
-rm -f ~/.config/hypr/custom/scripts/.video_wallpaper.pid
+WAYLAND_DISPLAY=wayland-1 qs -c end4-pC ipc call wallpapers apply \
+  "/home/dmitriy/Videos/Wallpapers/kurumi-goth-girl-date-a-live-moewalls-com.mp4"
 ```
 
-Expected: `livewallpaper status` reports `available: false`; the desktop shows
-the poster; the video remains selectable in the picker.
+Expected: `mpvpaper` runs with a `mpvpaper-*.sock`; `livewallpaper status`
+reports `available: true`, `paused: false`.
 
 - [ ] **Step 4: Verify the live state**
 
@@ -191,13 +188,14 @@ Run:
 
 ```bash
 pgrep -a mpvpaper
+hyprctl layers -j | jq -r 'to_entries[] | .value.levels | to_entries[] | .value[].namespace' | grep -x quickshell:background
 WAYLAND_DISPLAY=wayland-1 qs -c end4-pC ipc call livewallpaper status
-WAYLAND_DISPLAY=wayland-1 qs -c end4-pC ipc call wallpaperVideo status
-hyprctl getoption decoration:blur:enabled
 ```
 
-Expected: no `mpvpaper` process, `available: false`, the poster on screen, and
-`wallpaperVideo` still reporting the clip for the picker.
+Expected: one `mpvpaper` process, **no** `quickshell:background` layer while
+the player runs, and `available: true`. Open the launcher: `uiPaused: true`,
+shell CPU stays below ~30%; close it: `uiPaused: false` and `paused` returns
+to the pre-open value.
 
 - [ ] **Step 5: Commit** — no repo files change in this task.
 
@@ -223,8 +221,9 @@ be the same count as before the change).
 - Super+drag a window: window moves/resizes; no launcher.
 - Launcher with windows: opens without the previous stall.
 - Ring visualizer is gone; cava stops while no panel needs it.
-- The poster is shown; lock screen and fullscreen still hide it. The video is
-  still selectable in the picker (selecting it restarts the repaint cost).
+- The video plays through `mpvpaper`; the shell background layer is unmapped
+  while it plays (desktop widgets are hidden, the bar clock remains).
+- Opening the launcher pauses the clip and resumes it on close.
 
 - [ ] **Step 3: Measure**
 

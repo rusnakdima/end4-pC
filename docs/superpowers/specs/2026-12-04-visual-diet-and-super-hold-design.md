@@ -36,17 +36,22 @@ when the old `SUPER_L`/`SUPER_R` binds were replaced by the Lua tap detector.
 
 ## Decisions
 
-- `mpvpaper` was tried first, on the existing 2134x1200@30 proxy. It exposed a
-  Quickshell/Hyprland repaint loop: while the external player updates, the
-  shell's transparent `quickshell:background` (Bottom layer) repaints at video
-  rate and the QML main thread sits at 92-100%. With the poster shown and no
-  player, the same shell idles at ~1.7%.
-- Final live choice: point `background.wallpaperPath` at the generated still
-  poster and leave the external player stopped. The video stays available in
-  the picker; choosing it restarts `mpvpaper` and the repaint cost.
+- `mpvpaper` runs on the existing 2134x1200@30 proxy. A mapped transparent
+  `quickshell:background` Bottom layer above it made the QML main thread
+  repaint the whole shell at video rate (92-100%); the same shell with the
+  external player visible but the shell layer unmapped idles at ~2-3%.
+- Final solution: `Background.qml` unmaps its PanelWindow while the external
+  player is available (`externalVideoActive`). `mpvpaper` owns the video; the
+  shell shows the poster only when the player is unavailable. The desktop
+  widgets live in that window and are therefore hidden while the video plays;
+  the bar's clock remains.
+- The launcher pauses the player while it is open (`LiveWallpaper.uiPaused`)
+  and restores the user's own pause state on close. The launcher costs ~28%
+  instead of ~100% and the clip resumes when the launcher closes.
 - `background.inShellVideo` defaults to `false` in the project and in the live
   user overlay, so fresh installs, re-syncs, and the running session agree.
-  The shell-side `false` path is what makes the poster fallback work.
+  The shell-side `false` path is what makes the external player plus poster
+  fallback work.
 - `background.widgets.visualizer.enable` stays `false` in the project default
   (it already is); the live user overlay is changed from `true` to `false`.
 - The Super-hold state is driven from the existing `input.keyboard.key` Lua

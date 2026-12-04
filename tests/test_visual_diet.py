@@ -11,6 +11,8 @@ SYSTEM_CONFIG = ROOT / "defaults/system-config.json"
 SWITCHWALL = ROOT / "scripts/colors/switchwall.sh"
 OVERVIEW_WINDOW = ROOT / "modules/ii/overview/OverviewWindow.qml"
 SCREENCOPY_VIEW = ROOT / "modules/common/widgets/SmoothScreencopyView.qml"
+BACKGROUND = ROOT / "modules/ii/background/Background.qml"
+LIVE_WALLPAPER = ROOT / "services/LiveWallpaper.qml"
 
 IN_SHELL_VIDEO_EXPR = (
     'if ((.background // {}) | has("inShellVideo")) '
@@ -54,6 +56,19 @@ class VisualDietTest(unittest.TestCase):
     def test_downsample_texture_follows_the_capture(self):
         # A static capture must not keep a live ShaderEffectSource.
         self.assertIn("live: view.live", SCREENCOPY_VIEW.read_text())
+
+    def test_external_video_unmaps_the_shell_background(self):
+        # A transparent full-screen Bottom layer above mpvpaper repaints the
+        # whole shell at video rate; it must be unmapped while the player runs.
+        text = BACKGROUND.read_text()
+        self.assertIn("externalVideoActive", text)
+        self.assertIn("visible: !bgRoot.externalVideoActive", text)
+
+    def test_launcher_pauses_the_player(self):
+        text = LIVE_WALLPAPER.read_text()
+        self.assertIn("property bool uiPaused", text)
+        self.assertIn("manualPausedBeforeUi", text)
+        self.assertIn("root.uiPaused = true", text)
 
 
 if __name__ == "__main__":

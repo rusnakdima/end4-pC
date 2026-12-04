@@ -1,5 +1,6 @@
 pragma Singleton
 
+import qs
 import qs.modules.common
 import qs.services
 import Quickshell
@@ -37,7 +38,14 @@ Singleton {
     property bool manualPaused: false
     property bool powerPaused: false
     property bool vncPaused: false
-    readonly property bool paused: root.manualPaused || root.powerPaused || root.vncPaused
+    // Held while a full-screen overlay (the launcher/overview) is open. The
+    // overlay's transparent top layer would otherwise repaint at video rate
+    // and make the launcher hitch.
+    property bool uiPaused: false
+    // The user's own pause must survive the launcher's temporary pause.
+    property bool manualPausedBeforeUi: false
+    readonly property bool paused: root.manualPaused || root.powerPaused
+        || root.vncPaused || root.uiPaused
 
     readonly property bool pauseOnBattery: Config.options?.background.liveWallpaper.pauseOnBattery ?? false
     readonly property real pauseBelowPercent: Config.options?.background.liveWallpaper.pauseBelowPercent ?? 0
@@ -102,6 +110,22 @@ sk.close()`
         target: Config
         function onReadyChanged() {
             if (Config.ready && root.inShell) root.stopExternalPlayer();
+        }
+    }
+
+    // The launcher is a full-screen transparent top layer. While it is open,
+    // let the video rest: this is what keeps the launcher's first frames and
+    // typing smooth, and the clip resumes on close.
+    Connections {
+        target: GlobalStates
+        function onOverviewOpenChanged() {
+            if (GlobalStates.overviewOpen) {
+                root.manualPausedBeforeUi = root.manualPaused;
+                root.uiPaused = true;
+            } else {
+                root.uiPaused = false;
+                root.manualPaused = root.manualPausedBeforeUi;
+            }
         }
     }
 
@@ -465,7 +489,7 @@ sk.close()`
                     root.mpvAvailable = reply.error === "success";
                     if (root.mpvAvailable) {
                         const mpvPaused = reply.data === true;
-                        if (root.vncPaused || root.powerPaused) {
+                        if (root.vncPaused || root.powerPaused || root.uiPaused) {
                             // A policy owns the state. A freshly restarted
                             // player reports "playing", so re-assert the pause
                             // without turning it into a manual one.
@@ -530,6 +554,7 @@ sk.close()`
                 manualPaused: root.manualPaused,
                 powerPaused: root.powerPaused,
                 vncPaused: root.vncPaused,
+                uiPaused: root.uiPaused,
                 vncSuppressesWallpaper: root.vncSuppressesWallpaper,
                 previewing: root.previewing,
                 queryInFlight: root.queryInFlight,

@@ -43,7 +43,18 @@ Variants {
 
         property list<HyprlandWorkspace> workspacesForMonitor: Hyprland.workspaces.values.filter(workspace => workspace.monitor && workspace.monitor.name == monitor.name)
         property var activeWorkspaceWithFullscreen: workspacesForMonitor.filter(workspace => ((workspace.toplevels.values.filter(window => window.wayland?.fullscreen)[0] != undefined) && workspace.active))[0]
-        visible: true
+
+        // The external player draws its own layer below this window. Keeping
+        // this full-screen Bottom layer mapped above it makes Qt repaint the
+        // whole shell at video rate (measured 92-100% on the QML thread), so
+        // unmap it while the player is actually up. The poster comes back the
+        // moment the player stops, and the lock screen keeps its own window.
+        readonly property bool externalVideoActive: !Config.options.background.inShellVideo
+            && bgRoot.wallpaperIsVideo
+            && LiveWallpaper.available
+            && !bgRoot.wallpaperSuppressed
+            && !GlobalStates.screenLocked
+        visible: !bgRoot.externalVideoActive
 
         readonly property bool hiddenForFullscreen: !GlobalStates.screenLocked
             && (activeWorkspaceWithFullscreen != undefined)
