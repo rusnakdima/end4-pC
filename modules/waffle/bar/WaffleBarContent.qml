@@ -76,12 +76,6 @@ Rectangle {
             shown: Config.options.waffles.bar.keyboardLayoutButton && WM.compositor === "hyprland"
             sourceComponent: KeyboardLayoutButton {}
         }
-        FadeLoader {
-            Layout.fillHeight: true
-            shown: Config.options.bar.utilButtons.showSessionRestore
-                && WM.compositor === "hyprland"
-            sourceComponent: SessionRestoreButton {}
-        }
         SystemButton {}
         TimeButton {}
     }

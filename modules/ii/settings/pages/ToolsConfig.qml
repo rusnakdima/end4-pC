@@ -366,13 +366,6 @@ ContentPage {
                     }
                     ConfigSwitch {
                         Layout.fillWidth: true
-                        buttonIcon: "settings_backup_restore"
-                        text: Translation.tr("Session restore")
-                        checked: barOptions.utilButtons.showSessionRestore
-                        onCheckedChanged: { barOptions.utilButtons.showSessionRestore = checked }
-                    }
-                    ConfigSwitch {
-                        Layout.fillWidth: true
                         buttonIcon: "keyboard"
                         text: Translation.tr("Keyboard toggle")
                         checked: barOptions.utilButtons.showKeyboardToggle

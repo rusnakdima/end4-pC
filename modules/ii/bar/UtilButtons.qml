@@ -79,15 +79,6 @@ Item {
         }
 
         Loader {
-            active: Config.options.bar.utilButtons.showSessionRestore
-                && WM.compositor === "hyprland"
-            visible: active
-            sourceComponent: SessionRestoreButton {
-                contentColor: root.contentColor
-            }
-        }
-
-        Loader {
             active: Config.options.bar.utilButtons.showScreenRecord || (Persistent.states.record?.enable ?? false)
             visible: active
             sourceComponent: isMaterial ? screenRecordM3 : legacyScreenRecord
