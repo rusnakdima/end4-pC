@@ -14,19 +14,30 @@ import Quickshell.Hyprland
 Scope {
     id: root
 
-    property string focusedScreenName: WM.compositor === "niri"
-        ? (NiriBackend.focusedMonitor?.name ?? "")
-        : (Hyprland.focusedMonitor?.name ?? "")
+    // Latch the screen when the menu opens. A live binding to the focused
+    // monitor moved the full-screen menu to whichever monitor the pointer
+    // entered next, so clicks could land where the menu no longer was.
+    property var targetScreen: null
 
-    property var focusedScreen: Quickshell.screens.find(s => s.name === root.focusedScreenName)
-        ?? Quickshell.screens[0]
+    function currentScreen() {
+        const name = WM.compositor === "niri"
+            ? (NiriBackend.focusedMonitor?.name ?? "")
+            : (Hyprland.focusedMonitor?.name ?? "");
+        const screens = Quickshell.screens;
+        for (let i = 0; i < screens.length; ++i) {
+            if (screens[i].name === name) return screens[i];
+        }
+        return screens[0];
+    }
 
     Loader {
         id: sessionLoader
         active: GlobalStates.sessionOpen
         onActiveChanged: {
-            if (sessionLoader.active)
+            if (sessionLoader.active) {
+                root.targetScreen = root.currentScreen();
                 SessionWarnings.refresh();
+            }
         }
 
         Connections {
@@ -40,7 +51,7 @@ Scope {
 
         sourceComponent: PanelWindow { // Session menu
             id: sessionRoot
-            screen: root.focusedScreen
+            screen: root.targetScreen
             visible: sessionLoader.active
             property string subtitle
 
@@ -60,8 +71,8 @@ Scope {
                 right: true
             }
 
-            implicitWidth: root.focusedScreen?.width ?? 0
-            implicitHeight: root.focusedScreen?.height ?? 0
+            implicitWidth: root.targetScreen?.width ?? 0
+            implicitHeight: root.targetScreen?.height ?? 0
 
             MouseArea {
                 id: sessionMouseArea
