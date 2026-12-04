@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=recording_path.sh
+source "$SCRIPT_DIR/recording_path.sh"
+
 CONFIG_FILE="$HOME/.config/illogical-impulse/config.json"
 JSON_PATH=".screenRecord.savePath"
 CUSTOM_PATH=$(jq -r "$JSON_PATH" "$CONFIG_FILE" 2>/dev/null)
-RECORDING_DIR=""
-if [[ -n "$CUSTOM_PATH" ]]; then
-    RECORDING_DIR="$CUSTOM_PATH"
-else
-    RECORDING_DIR="$HOME/Videos"
-fi
+RECORDING_DIR="$(resolve_recording_dir "$CUSTOM_PATH")"
 
 set_recording_state() {
     local state=$1
@@ -104,8 +103,10 @@ getactivemonitor() {
     fi
 }
 
-mkdir -p "$RECORDING_DIR"
-cd "$RECORDING_DIR" || exit
+if ! mkdir -p "$RECORDING_DIR"; then
+    notify-send "Recording cancelled" "Cannot create $RECORDING_DIR" -a 'Recorder' & disown
+    exit 1
+fi
 
 ARGS=("$@")
 MANUAL_REGION=""
@@ -129,6 +130,10 @@ for ((i=0;i<${#ARGS[@]};i++)); do
     elif [[ "${ARGS[i]}" == "--toggle-mic" ]]; then
         toggle_microphone
         exit 0
+    elif [[ "${ARGS[i]}" == "--print-dir" ]]; then
+        # Diagnostics and tests: show where the next recording will land.
+        printf '%s\n' "$RECORDING_DIR"
+        exit 0
     fi
 done
 
@@ -149,7 +154,7 @@ else
 
     trap cleanup_audio EXIT
     build_audio_source "$SOUND_FLAG" "$MIC_FLAG"
-    RECORDER_ARGS=(--pixel-format yuv420p -f "./recording_$(getdate).mp4")
+    RECORDER_ARGS=(--pixel-format yuv420p -f "$RECORDING_DIR/recording_$(getdate).mp4")
     if [[ $FULLSCREEN_FLAG -eq 1 ]]; then
         RECORDER_ARGS+=(-o "$(getactivemonitor)")
     else

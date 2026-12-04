@@ -72,7 +72,12 @@ StyledOverlayWidget {
                 colRipple: Appearance.colors.colLayer3Active
                 onClicked: {
                     GlobalStates.overlayOpen = false;
-                    Qt.openUrlExternally(`file://${Config.options.screenRecord.savePath}`);
+                    // The QML default is Directories.videos; never open a
+                    // literal @runtime: marker if it leaks through the layers.
+                    const configured = String(Config.options.screenRecord.savePath ?? "");
+                    const folder = (!configured || configured.startsWith("@runtime:"))
+                        ? Directories.videos : configured;
+                    Qt.openUrlExternally(`file://${folder}`);
                 }
                 contentItem: Row {
                     anchors.centerIn: parent
