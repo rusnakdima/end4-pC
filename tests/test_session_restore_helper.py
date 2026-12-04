@@ -124,6 +124,37 @@ class SessionCtlTests(unittest.TestCase):
         self.assertIs(payload["saved"], False)
         self.assertIs(payload["restoreOnStart"], True)
 
+    def test_set_restore_reports_a_failed_config_write(self):
+        blocked = self.root / "blocked"
+        blocked.write_text("not a directory\n")
+        env = dict(self.env)
+        env["HYPERSIST_CONFIG"] = str(blocked / "config.toml")
+        result = subprocess.run(
+            [str(HELPER), "set-restore", "off"], env=env,
+            text=True, capture_output=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        payload = json.loads(result.stdout)
+        self.assertIs(payload["ok"], False)
+        self.assertIn("config", payload["error"])
+
+    def test_prepare_exit_reports_a_failed_config_write_without_saving(self):
+        binary, log = self.fake_binary()
+        blocked = self.root / "blocked"
+        blocked.write_text("not a directory\n")
+        env = dict(self.env)
+        env["HYPERSIST_CONFIG"] = str(blocked / "config.toml")
+        env["HYPERSIST_BIN"] = str(binary)
+        result = subprocess.run(
+            [str(HELPER), "prepare-exit", "on"], env=env,
+            text=True, capture_output=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        payload = json.loads(result.stdout)
+        self.assertIs(payload["ok"], False)
+        self.assertIs(payload["saved"], False)
+        self.assertFalse(log.exists(), "no snapshot after a failed config write")
+
     def test_list_returns_sorted_toml_names_without_extension(self):
         (self.sessions / "work.toml").write_text("[general]\n")
         (self.sessions / "alpha.toml").write_text("[general]\n")

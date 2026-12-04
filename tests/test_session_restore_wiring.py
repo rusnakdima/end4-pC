@@ -64,6 +64,24 @@ class SessionRestoreWiringTests(unittest.TestCase):
                         session_fn.index("            closeAllWindows();"))
         self.assertGreaterEqual(session_fn.count("closeAllWindows()"), 4)
 
+    def test_busy_checkbox_write_defers_a_real_prepare_exit(self):
+        service = self.text["service"]
+        self.assertIn("property bool pendingPrepareExit", service)
+        self.assertIn("property bool pendingPrepareExitEnabled", service)
+        self.assertIn("function startPrepareExit(enabled: bool): void", service)
+        prepare = service[service.index("function prepareExit("):]
+        prepare = prepare[:prepare.index("function notify(")]
+        self.assertIn("if (root.busy) {", prepare)
+        self.assertIn("root.pendingPrepareExit = true;", prepare)
+        self.assertIn("root.pendingPrepareExitEnabled = enabled;", prepare)
+        # The queued prepare must actually run `prepare-exit` before the
+        # exit callback is released; borrowing the set-restore completion
+        # would skip the snapshot.
+        self.assertLess(service.index("if (root.pendingPrepareExit) {"),
+                        service.index("const exitCallback"))
+        self.assertIn("root.startPrepareExit(root.pendingPrepareExitEnabled);",
+                      service)
+
     def test_ii_session_screen_has_restore_checkbox(self):
         screen = self.text["ii_session"]
         for needle in ("check_box", "check_box_outline_blank",

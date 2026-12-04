@@ -30,6 +30,10 @@ Singleton {
     property bool restoreOnStart: true
     // Exit callback queued until the prepare action has finished.
     property var pendingExitCallback: null
+    // A checkbox write may still be in flight when an exit button is pressed.
+    // Queue a real prepare-exit instead of reusing that write's completion.
+    property bool pendingPrepareExit: false
+    property bool pendingPrepareExitEnabled: true
 
     function parse(raw): var {
         try { return JSON.parse(raw) } catch (e) { return null }
@@ -77,17 +81,23 @@ Singleton {
         root.runAction(["set-restore", value ? "on" : "off"], "set-restore");
     }
 
-    function prepareExit(enabled: bool, callback: var): void {
-        root.pendingExitCallback = callback;
-        // A checkbox click may still be in flight. Let that action finish;
-        // its completion handler runs the queued callback.
-        if (root.busy) return;
+    function startPrepareExit(enabled: bool): void {
         root.busy = true;
         root.error = "";
         root.lastAction = "prepare-exit";
         root.actionProc.command = ["bash", root.helperPath,
             "prepare-exit", enabled ? "on" : "off"];
         root.actionProc.running = true;
+    }
+
+    function prepareExit(enabled: bool, callback: var): void {
+        root.pendingExitCallback = callback;
+        if (root.busy) {
+            root.pendingPrepareExit = true;
+            root.pendingPrepareExitEnabled = enabled;
+            return;
+        }
+        root.startPrepareExit(enabled);
     }
 
     function notify(message): void {
@@ -142,6 +152,11 @@ Singleton {
                     }
                 }
                 root.refresh();
+                if (root.pendingPrepareExit) {
+                    root.pendingPrepareExit = false;
+                    root.startPrepareExit(root.pendingPrepareExitEnabled);
+                    return;
+                }
                 // Shutdown must proceed even when the snapshot failed.
                 const exitCallback = root.pendingExitCallback;
                 root.pendingExitCallback = null;

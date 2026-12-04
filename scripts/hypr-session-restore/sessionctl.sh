@@ -125,7 +125,12 @@ case "${1:-}" in
                 exit 2
                 ;;
         esac
-        write_restore_flag "$flag"
+        if ! write_restore_flag "$flag"; then
+            emit "$(jq -nc --arg flag "$flag" \
+                '{ok: false, action: "set-restore", restoreOnStart: ($flag == "true"),
+                  error: "could not write hypr-persist config"}')"
+            exit 1
+        fi
         emit "$(jq -nc --arg flag "$flag" \
             '{ok: true, action: "set-restore", restoreOnStart: ($flag == "true")}')"
         ;;
@@ -139,7 +144,12 @@ case "${1:-}" in
                 exit 2
                 ;;
         esac
-        write_restore_flag "$flag"
+        if ! write_restore_flag "$flag"; then
+            emit "$(jq -nc --arg flag "$flag" \
+                '{ok: false, action: "prepare-exit", restoreOnStart: ($flag == "true"),
+                  saved: false, error: "could not write hypr-persist config"}')"
+            exit 1
+        fi
         saved=false
         error=""
         if [[ $flag == true ]]; then
