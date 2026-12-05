@@ -40,6 +40,7 @@ Item {
     // Banner/Settings previews use a small proxy so their own decoder is
     // cheap; the desktop player keeps the full-size proxy.
     property bool usePreviewProxy: false
+    property int proxyRetryCount: 0
     property string playbackPath: ""
     // Source that the current playbackPath was prepared for. It lets a
     // reactivated surface keep a ready proxy instead of blanking the path
@@ -126,6 +127,21 @@ Item {
                 media.playbackPath = text.trim();
             }
         }
+        onExited: {
+            if (proxyProc.sourcePath !== media.source) return;
+            if (media.playbackPath.length > 0) return;
+            if (!media.wantsVideo || !media.useProxy || !media.active) return;
+            if (media.proxyRetryCount >= 3) return;
+            media.proxyRetryCount += 1;
+            proxyRetryTimer.restart();
+        }
+    }
+
+    Timer {
+        id: proxyRetryTimer
+        interval: 1500
+        repeat: false
+        onTriggered: media.updateProxy()
     }
 
     // Only a surface that is actually on screen asks for the proxy. A closed
@@ -145,9 +161,13 @@ Item {
         proxyProc.running = true;
     }
 
-    onSourceChanged: media.updateProxy()
+    onSourceChanged: {
+        media.proxyRetryCount = 0;
+        media.updateProxy();
+    }
     onUseProxyChanged: media.updateProxy()
     onUsePreviewProxyChanged: {
+        media.proxyRetryCount = 0;
         media.playbackPath = "";
         media.resolvedSource = "";
         media.updateProxy();
@@ -158,7 +178,9 @@ Item {
             media.syncToClock(true);
             if (video.playbackState !== MediaPlayer.PlayingState) video.play();
         } else {
-            proxyProc.running = false;
+            // A preview proxy is a cache build: let it finish even if the
+            // panel closes, otherwise every quick open leaves a .part file.
+            if (!media.usePreviewProxy) proxyProc.running = false;
             video.pause();
         }
     }

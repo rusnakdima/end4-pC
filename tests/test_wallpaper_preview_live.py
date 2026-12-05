@@ -8,6 +8,7 @@ BACKGROUND = ROOT / "modules/ii/settings/pages/BackgroundConfig.qml"
 QUICK = ROOT / "modules/ii/settings/pages/QuickConfig.qml"
 CARD = ROOT / "modules/ii/settings/DashboardWallpaperPreviewCard.qml"
 SCRIPT = ROOT / "scripts/wallpapers/__video_wallpaper.sh"
+SWITCHWALL = ROOT / "scripts/colors/switchwall.sh"
 
 
 class LiveWallpaperPreviewTest(unittest.TestCase):
@@ -16,10 +17,19 @@ class LiveWallpaperPreviewTest(unittest.TestCase):
         self.assertIn("property bool usePreviewProxy", text)
         self.assertIn('"--preview"', text)
 
+    def test_media_finishes_and_retries_preview_builds(self):
+        text = MEDIA.read_text()
+        self.assertIn("property int proxyRetryCount", text)
+        self.assertIn("proxyRetryTimer.restart()", text)
+        self.assertIn("if (!media.usePreviewProxy) proxyProc.running = false", text)
+
     def test_script_builds_a_small_proxy(self):
         text = SCRIPT.read_text()
         self.assertIn("PREVIEW_W=960", text)
         self.assertIn("--preview)", text)
+
+    def test_apply_warms_the_preview_cache(self):
+        self.assertIn('--preview "$imgpath"', SWITCHWALL.read_text())
 
     def test_banner_and_settings_use_the_live_preview(self):
         for path in (BANNER, BACKGROUND, QUICK):

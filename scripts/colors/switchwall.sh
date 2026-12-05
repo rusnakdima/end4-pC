@@ -777,6 +777,10 @@ switch() {
 
             if [[ -z "$colors_only_flag" ]]; then
                 set_thumbnail_path "$thumbnail"
+                # Warm the small banner/Settings preview proxy as part of the
+                # apply. Encoding it from a panel used to die when the panel
+                # closed, leaving a .part file and a frozen preview.
+                "$VIDEO_WALLPAPER_SCRIPT" --preview "$imgpath" >/dev/null 2>&1 || true
             fi
 
             if [[ -s "$thumbnail" ]]; then
