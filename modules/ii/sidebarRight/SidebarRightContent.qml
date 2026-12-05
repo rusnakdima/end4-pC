@@ -314,8 +314,7 @@ Item {
                                 // Same clip and clock as the desktop, but a
                                 // small proxy so the banner's own decoder does
                                 // not stutter the panel.
-                                allowLive: true
-                                usePreviewProxy: true
+                                allowLive: false
                                 stillSourceSize: Qt.size(wallpaperRect.width * 2, wallpaperRect.height * 2)
                                 cacheStill: true
                                 antialiasing: true

@@ -51,8 +51,7 @@ DashboardCard {
             // decoder stays cheap.
             source: tile.path
             fillMode: Image.PreserveAspectCrop
-            allowLive: true
-            usePreviewProxy: true
+            allowLive: false
             playing: !LiveWallpaper.paused
             syncGroup: tile.path === WallpaperVideo.desktopRawSource ? "desktop"
                 : (tile.path === WallpaperVideo.lockRawSource ? "lock" : "")

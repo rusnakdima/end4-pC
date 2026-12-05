@@ -50,8 +50,7 @@ ContentPage {
                 playing: !LiveWallpaper.paused
                 // Same clip and clock as the desktop, decoded from the small
                 // preview proxy so the Settings card can move too.
-                allowLive: true
-                usePreviewProxy: true
+                allowLive: false
                 stillSourceSize: Qt.size(card.fixedWidth * 1.5, card.fixedHeight * 1.5)
                 fillMode: Image.PreserveAspectCrop
             }

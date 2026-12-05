@@ -452,8 +452,7 @@ ContentPage {
                     playing: !LiveWallpaper.paused
                     // The desktop keeps the full-size player; this card decodes
                     // the small preview proxy on the same clock.
-                    allowLive: true
-                    usePreviewProxy: true
+                    allowLive: false
                     stillSourceSize.height: 1080
                     fillMode: Image.PreserveAspectCrop
                     // Reopening Settings must not decode the same wallpaper

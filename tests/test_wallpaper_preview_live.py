@@ -28,15 +28,17 @@ class LiveWallpaperPreviewTest(unittest.TestCase):
         self.assertIn("PREVIEW_W=960", text)
         self.assertIn("--preview)", text)
 
-    def test_apply_warms_the_preview_cache(self):
-        self.assertIn('--preview "$imgpath"', SWITCHWALL.read_text())
 
-    def test_banner_and_settings_use_the_live_preview(self):
-        for path in (BANNER, BACKGROUND, QUICK):
-            text = path.read_text()
-            self.assertIn("allowLive: true", text)
-            self.assertIn("usePreviewProxy: true", text)
-        self.assertIn("WallpaperMedia", CARD.read_text())
+
+    def test_previews_do_not_spawn_extra_video_decoders(self):
+        # One mpvpaper instance owns the video. Separate QML Video decoders in
+        # the banner/Settings desynchronise and add heavy decode load.
+        for path in (BANNER, BACKGROUND, QUICK, CARD):
+            self.assertIn("allowLive: false", path.read_text())
+        self.assertNotIn("usePreviewProxy: true", BANNER.read_text())
+
+    def test_apply_does_not_encode_a_preview_proxy(self):
+        self.assertNotIn('--preview "$imgpath"', SWITCHWALL.read_text())
 
 
 if __name__ == "__main__":
