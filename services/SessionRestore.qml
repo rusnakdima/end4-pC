@@ -34,6 +34,32 @@ Singleton {
     // Queue a real prepare-exit instead of reusing that write's completion.
     property bool pendingPrepareExit: false
     property bool pendingPrepareExitEnabled: true
+    property bool exitCommitted: false
+
+    // Never let a hung hypr-persist save hold logout/reboot/shutdown forever.
+    Timer {
+        id: exitTimeout
+        interval: 2500
+        repeat: false
+        onTriggered: {
+            if (!root.exitCommitted && root.lastAction === "prepare-exit") {
+                console.warn("[SessionRestore] prepare-exit timed out; continuing logout")
+                root.finishExit()
+            }
+        }
+    }
+
+    function finishExit(): void {
+        if (root.exitCommitted) return
+        root.exitCommitted = true
+        exitTimeout.stop()
+        root.busy = false
+        root.pendingPrepareExit = false
+        if (actionProc.running) actionProc.running = false
+        const callback = root.pendingExitCallback
+        root.pendingExitCallback = null
+        if (callback !== null && callback !== undefined) callback()
+    }
 
     function parse(raw): var {
         try { return JSON.parse(raw) } catch (e) { return null }
@@ -84,14 +110,17 @@ Singleton {
     function startPrepareExit(enabled: bool): void {
         root.busy = true;
         root.error = "";
+        root.exitCommitted = false;
         root.lastAction = "prepare-exit";
-        root.actionProc.command = ["bash", root.helperPath,
+        actionProc.command = ["bash", root.helperPath,
             "prepare-exit", enabled ? "on" : "off"];
-        root.actionProc.running = true;
+        actionProc.running = true;
+        exitTimeout.restart();
     }
 
     function prepareExit(enabled: bool, callback: var): void {
         root.pendingExitCallback = callback;
+        root.exitCommitted = false;
         if (root.busy) {
             root.pendingPrepareExit = true;
             root.pendingPrepareExitEnabled = enabled;
@@ -157,10 +186,7 @@ Singleton {
                     root.startPrepareExit(root.pendingPrepareExitEnabled);
                     return;
                 }
-                // Shutdown must proceed even when the snapshot failed.
-                const exitCallback = root.pendingExitCallback;
-                root.pendingExitCallback = null;
-                if (exitCallback !== null && exitCallback !== undefined) exitCallback();
+                if (root.lastAction === "prepare-exit") root.finishExit();
             }
         }
     }
