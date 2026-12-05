@@ -84,10 +84,15 @@ also fail to appear because launch/matching races are not retried.
    desktop, reboot, confirm every window is back on its saved workspace and
    monitor; move apps manually, repeat, confirm the new layout is remembered.
 
-## What is left to the builder
+## Decisions made during implementation
 
-- Exact shell/Python structure, file naming and the managed-block marker.
-- Whether `persistent = true` is needed for the binding to survive an empty
-  workspace; decide from the live check and document the choice.
-- Timeouts/retry count for the reconciliation pass, kept short enough that exit
-  and login are never blocked.
+- No `persistent = true`: the generated rules bind a workspace to a monitor
+  with `hl.workspace_rule({ workspace, monitor })`; Hyprland applies the binding
+  when the workspace is (re)created, and an always-alive workspace would change
+  manual use. The live reboot check remains the test for this choice.
+- No retry loop: reconciliation dispatches each missing window once, then
+  returns. All dispatches are best-effort and `misc:focus_on_activate` is
+  restored even when one fails, so exit/login are never blocked.
+- hyprctl is optional: if it cannot be queried, rule generation and
+  reconciliation are skipped and the command still reports success.
+

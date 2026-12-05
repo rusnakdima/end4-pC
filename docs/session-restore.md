@@ -92,6 +92,23 @@ Only the keys read by upstream `hypr-persist` matter; an older seeded file may
 contain extra keys, and those are ignored by the daemon but preserved by the
 helper.
 
+## Workspace and monitor placement
+
+The pre-exit snapshot records both `workspace` and `monitor` for every window.
+When the fresh save is written, the shell generates
+`~/.config/hypr/hyprland/shellOverrides/sessionWorkspaces.lua` from it, with
+one `hl.workspace_rule({ workspace = ..., monitor = ... })` per saved pair.
+`hyprland.lua` loads that file when it exists, so each workspace is already on
+its saved monitor before the apps launch. Nothing pins an app to a workspace:
+you can still open or move windows anywhere, and the next save records the new
+layout.
+
+After `hypr-persist restore`, the shell re-binds workspaces to their saved
+monitors (now that windows exist) and silently relaunches any saved window that
+did not appear, using `workspace <n> silent`. Focus stealing is suppressed for
+that pass. A monitor that is no longer connected is skipped; its workspaces use
+Hyprland's default placement rather than an invented monitor name.
+
 ## Limitations
 
 - Hyprland has no stable full-layout restore API. Floating geometry is
