@@ -15,9 +15,12 @@
 #   ./sync.sh --keybinds-only --no-reload
 #   ./sync.sh --user NAME --no-reload
 #
-# User edits win: files the user changed in the live tree are saved into
-# <qs_dest>/.sync/user/ and restored on top of a fresh deploy. A timestamped
-# copy of every such file is also kept in <qs_dest>/.sync/backups/.
+# User files are declared in defaults/sync/user-files.json. Only those are
+# preserved in <qs_dest>/.sync/user/ and restored on top of a fresh deploy;
+# generated files, caches and system defaults always come from the checkout.
+# A version bump runs scripts/migrations/vN.sh once and records it in
+# <qs_dest>/.sync/user-version. A timestamped copy of every saved file is kept
+# in <qs_dest>/.sync/backups/.
 #
 set -uo pipefail
 
@@ -281,6 +284,7 @@ qs_diff_keep=(--exclude=dots --exclude=.omp --exclude='file:'
               --exclude=.git --exclude=verification_complete.txt --exclude='.backup-*'
               --exclude=.sync --exclude=.cache --exclude=.cargo --exclude=state --exclude=__pycache__)
 hypr_diff_keep=(--exclude=custom --exclude=monitors.lua --exclude=profiles
+                --exclude=hypr-persist.toml
                 --exclude=shellOverrides --exclude=colors.lua --exclude=colors.conf
                 --exclude=hypridle.conf --exclude=hyprland.lua --exclude=hyprland
                 --exclude=hyprlock --exclude=hyprlock.conf
@@ -488,14 +492,91 @@ deploy_patches() {
 }
 
 # ---------------------------------------------------------------------------
-# User layer: keep the user's own edits, never lose them to a fresh deploy.
+# User file registry and one-shot migrations.
 #
-# A file is only a "user edit" if it differs from the project AND it changed
-# since the last sync (per .sync/manifest). A plain project update -- live is
-# exactly what we deployed last time but the checkout now differs -- is NOT a
-# user edit, so it is allowed through. The layer is persistent; the manifest
-# is rewritten after every successful deploy so the next run can tell the two
-# apart. A timestamped backup is kept for every file saved.
+# The old heuristic ("differs from the project and changed since the last
+# manifest") mistook generated files and Python caches for user edits. Only
+# files declared in defaults/sync/user-files.json may enter the user layer.
+# A version bump in that file runs scripts/migrations/vN.sh exactly once and
+# records the applied version in .sync/user-version.
+# ---------------------------------------------------------------------------
+
+registry="$src/defaults/sync/user-files.json"
+migration_marker="$sync_state/user-version"
+declare -a USER_FILES=()
+registry_version=0
+user_registry_loaded=0
+
+load_user_registry() {
+    [[ $user_registry_loaded -eq 1 ]] && return 0
+    user_registry_loaded=1
+    [[ -f "$registry" ]] || return 0
+    local line key first second third
+    while IFS=$'\t' read -r key first second third; do
+        case "$key" in
+            version) registry_version="${first//[^0-9]/}" ;;
+            file)    USER_FILES+=("$first:$second") ;;
+        esac
+    done < <(python3 - "$registry" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as fh:
+    data = json.load(fh)
+print("version\t%s\t" % data.get("version", 0))
+for entry in data.get("user_files", []):
+    namespace, rel = entry.split("/", 1)
+    print("file\t%s\t%s" % (namespace, rel))
+PY
+    )
+    [[ -n "$registry_version" ]] || registry_version=0
+}
+
+is_declared_user_file() {
+    local ns="$1" rel="$2" entry
+    for entry in ${USER_FILES[@]+"${USER_FILES[@]}"}; do
+        [[ "$entry" == "$ns:$rel" ]] && return 0
+    done
+    return 1
+}
+
+# Generated output, caches and project-owned defaults are never user files.
+is_generated_path() {
+    local ns="$1" rel="$2"
+    # System defaults belong to the checkout; a locally modified copy must
+    # never be restored over a newer project version.
+    [[ "$rel" == defaults/* ]] && return 0
+    case "$rel" in
+        */__pycache__/*|*.pyc|state/*|defaults/*|.git/*|sync.sh|shellOverrides/*)
+            return 0 ;;
+    esac
+    [[ "$ns" == "hypr" && "$rel" == "custom/keybinds.lua" ]] && return 0
+    return 1
+}
+
+run_user_migrations() {
+    [[ $dry_run -eq 1 ]] && return 0
+    load_user_registry
+    local current=0 version script
+    if [[ -f "$migration_marker" ]]; then
+        current=$(tr -dc '0-9' < "$migration_marker")
+        [[ -n "$current" ]] || current=0
+    fi
+    for ((version = current + 1; version <= registry_version; version++)); do
+        script="$src/scripts/migrations/v$version.sh"
+        [[ -f "$script" ]] || continue
+        echo "== user config migration v$version =="
+        if ! END4PC_HOME="$TARGET_HOME" END4PC_SYNC_STATE="$sync_state" \
+                END4PC_USER_LAYER="$user_layer" bash "$script"; then
+            echo "sync.sh: user config migration v$version failed" >&2
+            fail=1
+            return 1
+        fi
+    done
+    printf '%s\n' "$registry_version" > "$migration_marker"
+}
+
+# ---------------------------------------------------------------------------
+# User layer: files declared as user-owned are kept across a fresh deploy.
+# A timestamped backup is kept for every file saved.
 # ---------------------------------------------------------------------------
 
 manifest="$sync_state/manifest"
@@ -638,6 +719,7 @@ is_user_edit() {
 # Extend the persistent user layer with new edits and keep a timestamped copy.
 snapshot_user_edits() {
     [[ $dry_run -eq 1 ]] && return 0
+    load_user_registry
     load_manifest
     mkdir -p "$user_layer" "$backups_dir"
     local stamp rel live srcfile project_sha saved_count=0 lv
@@ -645,16 +727,16 @@ snapshot_user_edits() {
     stamp=$(date +%Y%m%d-%H%M%S)
     : > "$sync_state/last-user-edits.txt"
 
-    # Drop layer entries that are no longer edits (user reverted, or the
-    # project caught up), otherwise a stale layer would overwrite a fix.
+    # Drop anything the registry does not declare (including old generated
+    # and cache files saved by previous sync versions).
     for ns in quickshell hypr; do
         [[ -d "$user_layer/$ns" ]] || continue
         while IFS= read -r -d '' f; do
             rel="${f#"$user_layer/$ns"/}"
-            [[ "$rel" == .git/* ]] && { rm -f "$f"; continue; }
-            # System defaults belong to the checkout; a locally modified copy
-            # must never be restored over a newer project version.
-            [[ "$rel" == defaults/* ]] && { rm -f "$f"; continue; }
+            if is_generated_path "$ns" "$rel" || ! is_declared_user_file "$ns" "$rel"; then
+                rm -f "$f"
+                continue
+            fi
             if [[ "$ns" == "quickshell" ]]; then live="$qs_dest/$rel"; else live="$hypr_dest/$rel"; fi
             if [[ ! -f "$live" ]]; then rm -f "$f"; continue; fi
             if [[ "$ns" == "quickshell" ]]; then
@@ -663,57 +745,37 @@ snapshot_user_edits() {
                 project_sha_of "hypr" "$rel" "$src/dots/.config/hypr/$rel" 2>/dev/null || true
             fi
             project_sha="$RESULT_SHA"
-            # Keep a known edit as long as live still differs from the project.
-            # The manifest cannot be used here: after a restore it records the
-            # user's own bytes as the baseline, so is_user_edit would report
-            # "no change" and we would drop the edit on the second run.
             live_sha "$ns" "$rel" "$live"
             lv="$RESULT_SHA"
+            # Keep a known edit as long as live still differs from the project.
             if [[ -n "$project_sha" && "$lv" == "$project_sha" ]]; then rm -f "$f"; fi
         done < <(find "$user_layer/$ns" -type f -print0 2>/dev/null)
     done
 
-    # New edits in the quickshell tree.
-    while IFS= read -r -d '' live; do
-        rel="${live#"$qs_dest"/}"
-        [[ "$rel" == .sync/* ]] && continue
-        [[ "$rel" == .git/* ]] && continue
-        [[ -r "$live" ]] || continue
-        srcfile="$src/$rel"
-        [[ -f "$srcfile" ]] || continue
-        project_sha_of "quickshell" "$rel" "$srcfile"
+    # Only declared files that the deploy can overwrite need a layer copy.
+    # Live-only user files (the config overlay, hypr-persist.toml) are never
+    # touched by deploy and stay where they are.
+    for entry in ${USER_FILES[@]+"${USER_FILES[@]}"}; do
+        ns="${entry%%:*}"
+        rel="${entry#*:}"
+        is_generated_path "$ns" "$rel" && continue
+        case "$ns" in
+            quickshell) live="$qs_dest/$rel"; srcfile="$src/$rel" ;;
+            hypr)       live="$hypr_dest/$rel"; srcfile="$src/dots/.config/hypr/$rel" ;;
+            *)          continue ;;
+        esac
+        [[ -f "$live" && -f "$srcfile" ]] || continue
+        project_sha_of "$ns" "$rel" "$srcfile"
         project_sha="$RESULT_SHA"
-        is_user_edit "quickshell" "$rel" "$live" "$project_sha" || continue
-        key="quickshell/$rel"
+        is_user_edit "$ns" "$rel" "$live" "$project_sha" || continue
+        key="$ns/$rel"
         [[ -f "$user_layer/$key" ]] && continue   # already a known edit
-        mkdir -p "$user_layer/quickshell/$(dirname "$rel")" \
-                 "$backups_dir/$stamp/quickshell/$(dirname "$rel")"
-        cp -p "$live" "$user_layer/quickshell/$rel"
-        cp -p "$live" "$backups_dir/$stamp/quickshell/$rel"
+        mkdir -p "$(dirname "$user_layer/$key")" "$(dirname "$backups_dir/$stamp/$key")"
+        cp -p "$live" "$user_layer/$key"
+        cp -p "$live" "$backups_dir/$stamp/$key"
         echo "$key" >> "$sync_state/last-user-edits.txt"
         saved_count=$((saved_count + 1))
-    done < <(find "$qs_dest" -type f -not -path "$qs_dest/.sync/*" -not -path "$qs_dest/.cache/*" -not -path "$qs_dest/.cargo/*" -print0 2>/dev/null)
-
-    # New edits in the hypr tree (only where the project ships a baseline).
-    if [[ -d "$src/dots/.config/hypr" ]]; then
-        while IFS= read -r -d '' live; do
-            rel="${live#"$hypr_dest"/}"
-            [[ -r "$live" ]] || continue
-            srcfile="$src/dots/.config/hypr/$rel"
-            [[ -f "$srcfile" ]] || continue
-            project_sha_of "hypr" "$rel" "$srcfile"
-            project_sha="$RESULT_SHA"
-            is_user_edit "hypr" "$rel" "$live" "$project_sha" || continue
-            key="hypr/$rel"
-            [[ -f "$user_layer/$key" ]] && continue   # already a known edit
-            mkdir -p "$user_layer/hypr/$(dirname "$rel")" \
-                     "$backups_dir/$stamp/hypr/$(dirname "$rel")"
-            cp -p "$live" "$user_layer/hypr/$rel"
-            cp -p "$live" "$backups_dir/$stamp/hypr/$rel"
-            echo "$key" >> "$sync_state/last-user-edits.txt"
-            saved_count=$((saved_count + 1))
-        done < <(find "$hypr_dest" -type f -print0 2>/dev/null)
-    fi
+    done
 
     if [[ $saved_count -gt 0 ]]; then
         echo "== user edits =="
@@ -724,12 +786,15 @@ snapshot_user_edits() {
 # Put the saved user edits back on top of the freshly deployed files.
 restore_user_edits() {
     [[ $dry_run -eq 1 ]] && return 0
+    load_user_registry
     local ns rel live f
     for ns in quickshell hypr; do
         [[ -d "$user_layer/$ns" ]] || continue
         while IFS= read -r -d '' f; do
             rel="${f#"$user_layer/$ns"/}"
-            [[ "$rel" == defaults/* ]] && continue
+            if is_generated_path "$ns" "$rel" || ! is_declared_user_file "$ns" "$rel"; then
+                continue
+            fi
             if [[ "$ns" == "quickshell" ]]; then live="$qs_dest/$rel"; else live="$hypr_dest/$rel"; fi
             mkdir -p "$(dirname "$live")"
             cp -p "$f" "$live"
@@ -1064,6 +1129,9 @@ if [[ $keybinds_only -eq 0 ]]; then
 
     # User edits win: put them back on top of the fresh deploy.
     restore_user_edits
+
+    # Declared user config changes only through a versioned migration.
+    run_user_migrations || true
 
     # After both copies, so nothing a copy just brought in is left unpatched.
     if [[ $dry_run -eq 0 ]]; then

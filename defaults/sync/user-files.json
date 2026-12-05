@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "user_files": [
+    "hypr/custom/keybind-overlay.json",
+    "hypr/hypr-persist.toml",
+    "config/illogical-impulse/user-overrides.json"
+  ]
+}
