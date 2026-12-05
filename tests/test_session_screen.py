@@ -15,6 +15,15 @@ class SessionScreenTest(unittest.TestCase):
         # pointer crossed monitors.
         self.assertNotIn("screen: root.focusedScreen", text)
 
+    def test_session_content_is_above_the_click_catcher(self):
+        text = SESSION.read_text()
+        # The full-screen click-away MouseArea used to consume the lower
+        # buttons and the restore pill on this translucent layer.
+        self.assertNotIn("sessionMouseArea", text)
+        self.assertIn("z: 1", text)
+        self.assertIn("colBackground: Appearance.colors.colLayer2", text)
+        self.assertIn("Esc to cancel", text)
+
 
 if __name__ == "__main__":
     unittest.main()

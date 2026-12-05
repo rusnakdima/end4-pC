@@ -74,16 +74,11 @@ Scope {
             implicitWidth: root.targetScreen?.width ?? 0
             implicitHeight: root.targetScreen?.height ?? 0
 
-            MouseArea {
-                id: sessionMouseArea
-                anchors.fill: parent
-                onClicked: {
-                    sessionRoot.hide();
-                }
-            }
-
             ColumnLayout { // Content column
                 id: contentColumn
+                // Keep the buttons and the restore checkbox above the
+                // full-screen click-away MouseArea below.
+                z: 1
                 anchors.centerIn: parent
                 spacing: 15
 
@@ -113,7 +108,7 @@ Scope {
                         Layout.alignment: Qt.AlignHCenter
                         horizontalAlignment: Text.AlignHCenter
                         font.pixelSize: Appearance.font.pixelSize.normal
-                        text: Translation.tr("Arrow keys to navigate, Enter to select\nEsc or click anywhere to cancel")
+                        text: Translation.tr("Arrow keys to navigate, Enter to select\nEsc to cancel")
                     }
                 }
 
@@ -260,6 +255,13 @@ Scope {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 6
                     implicitHeight: 36
+                    // A transparent RippleButton is not a reliable input
+                    // region on the translucent session layer; give the row
+                    // a real pill background and make the whole row clickable.
+                    buttonRadius: height / 2
+                    colBackground: Appearance.colors.colLayer2
+                    colBackgroundHover: Appearance.colors.colLayer2Hover
+                    colRipple: Appearance.colors.colLayer2Active
                     enabled: SessionRestore.available && !SessionRestore.busy
                     onClicked: SessionRestore.setRestoreOnStart(!SessionRestore.restoreOnStart)
 
@@ -283,6 +285,7 @@ Scope {
             }
 
             ColumnLayout {
+                z: 1
                 anchors {
                     top: contentColumn.bottom
                     topMargin: 10
