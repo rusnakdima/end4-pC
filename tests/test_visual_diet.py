@@ -16,7 +16,7 @@ LIVE_WALLPAPER = ROOT / "services/LiveWallpaper.qml"
 
 IN_SHELL_VIDEO_EXPR = (
     'if ((.background // {}) | has("inShellVideo")) '
-    'then .background.inShellVideo else true end'
+    'then .background.inShellVideo else false end'
 )
 
 
@@ -33,6 +33,7 @@ class VisualDietTest(unittest.TestCase):
         # ignored an explicit false and kept starting only the in-shell path.
         script = SWITCHWALL.read_text()
         self.assertNotIn("inShellVideo // true", script)
+        self.assertIn('IN_SHELL_VIDEO="false"', script)
         self.assertEqual(script.count(IN_SHELL_VIDEO_EXPR), 2)
 
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
@@ -45,6 +46,24 @@ class VisualDietTest(unittest.TestCase):
         finally:
             os.unlink(path)
         self.assertEqual(value, "false")
+
+    def test_switchwall_missing_key_defaults_to_external(self):
+        # A fresh overlay has no inShellVideo key; the project default is
+        # external, so switchwall must not fall back to the in-shell player.
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+            json.dump({"background": {}}, handle)
+            path = handle.name
+        try:
+            value = subprocess.check_output(
+                ["jq", "-r", IN_SHELL_VIDEO_EXPR, path], text=True
+            ).strip()
+        finally:
+            os.unlink(path)
+        self.assertEqual(value, "false")
+
+    def test_live_wallpaper_defaults_to_external(self):
+        text = LIVE_WALLPAPER.read_text()
+        self.assertIn("inShellVideo ?? false", text)
 
     def test_overview_previews_capture_once(self):
         # A live ScreencopyView per window kept the main QML thread near 100%

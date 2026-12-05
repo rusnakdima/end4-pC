@@ -26,7 +26,7 @@ Singleton {
 
     // A live wallpaper is running and reachable. In in-shell mode the shell
     // is the player, so this means "a clip is configured or being previewed".
-    readonly property bool inShell: Config.options?.background?.inShellVideo ?? true
+    readonly property bool inShell: Config.options?.background?.inShellVideo ?? false
     readonly property bool available: root.inShell
         ? (root.previewing || root.configuredIsVideo())
         : root.mpvAvailable

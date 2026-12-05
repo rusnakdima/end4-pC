@@ -16,9 +16,9 @@ terminalscheme="$SCRIPT_DIR/terminal/scheme-base.json"
 # mpvpaper (or leave a supervisor that respawns it). It still builds the proxy
 # and the poster; the shell plays the proxy. Default true keeps a fresh config
 # and the installer in the in-shell path.
-IN_SHELL_VIDEO="true"
+IN_SHELL_VIDEO="false"
 if [ -f "$SHELL_CONFIG_FILE" ]; then
-    IN_SHELL_VIDEO=$(jq -r 'if ((.background // {}) | has("inShellVideo")) then .background.inShellVideo else true end' "$SHELL_CONFIG_FILE" 2>/dev/null || echo true)
+    IN_SHELL_VIDEO=$(jq -r 'if ((.background // {}) | has("inShellVideo")) then .background.inShellVideo else false end' "$SHELL_CONFIG_FILE" 2>/dev/null || echo false)
 fi
 
 # shellcheck source=../lib/config.sh
@@ -508,7 +508,7 @@ if [[ -f "\$CONFIG_FILE" ]]; then
     wallpaper=\$(jq -r '.background.wallpaperPath // ""' "\$CONFIG_FILE" 2>/dev/null)
     # The shell decodes video wallpapers itself in this mode; starting
     # mpvpaper here would race the shell and double-decode every clip.
-    if [[ "\$(jq -r 'if ((.background // {}) | has("inShellVideo")) then .background.inShellVideo else true end' "\$CONFIG_FILE" 2>/dev/null)" == "true" ]]; then
+    if [[ "\$(jq -r 'if ((.background // {}) | has("inShellVideo")) then .background.inShellVideo else false end' "\$CONFIG_FILE" 2>/dev/null)" == "true" ]]; then
         exit 0
     fi
 fi
