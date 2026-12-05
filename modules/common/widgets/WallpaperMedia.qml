@@ -37,6 +37,9 @@ Item {
     // Videos are played through the scaled proxy. The picker sets this false
     // so a hovered clip starts immediately instead of waiting for an encode.
     property bool useProxy: true
+    // Banner/Settings previews use a small proxy so their own decoder is
+    // cheap; the desktop player keeps the full-size proxy.
+    property bool usePreviewProxy: false
     property string playbackPath: ""
     // Source that the current playbackPath was prepared for. It lets a
     // reactivated surface keep a ready proxy instead of blanking the path
@@ -137,12 +140,18 @@ Item {
         if (!media.wantsVideo || !media.useProxy || media.source.length === 0 || !media.active) return;
         if (media.playbackPath.length > 0 && media.resolvedSource === media.source) return;
         proxyProc.sourcePath = media.source;
-        proxyProc.command = ["bash", Directories.videoWallpaperScriptPath, "--prefetch", media.source];
+        proxyProc.command = ["bash", Directories.videoWallpaperScriptPath,
+            media.usePreviewProxy ? "--preview" : "--prefetch", media.source];
         proxyProc.running = true;
     }
 
     onSourceChanged: media.updateProxy()
     onUseProxyChanged: media.updateProxy()
+    onUsePreviewProxyChanged: {
+        media.playbackPath = "";
+        media.resolvedSource = "";
+        media.updateProxy();
+    }
     onActiveChanged: {
         if (media.active) {
             media.updateProxy();

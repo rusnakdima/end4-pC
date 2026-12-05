@@ -306,16 +306,16 @@ Item {
                                 // Follow the desktop's playback clock: the
                                 // banner shows the same part of the clip as the
                                 // desktop and the settings preview.
-                                syncGroup: Config.options.background.inShellVideo
-                                    && Config.options.sidebar.bannerImage === ""
+                                syncGroup: Config.options.sidebar.bannerImage === ""
                                     && WallpaperVideo.desktopRawSource === Config.options.background.wallpaperPath
                                     ? "desktop"
                                     : ""
                                 playing: !LiveWallpaper.paused
-                                // Reuse the generated still: a banner decoder
-                                // would decode the desktop clip a second time
-                                // and stutter the panel every time it opens.
-                                allowLive: false
+                                // Same clip and clock as the desktop, but a
+                                // small proxy so the banner's own decoder does
+                                // not stutter the panel.
+                                allowLive: true
+                                usePreviewProxy: true
                                 stillSourceSize: Qt.size(wallpaperRect.width * 2, wallpaperRect.height * 2)
                                 cacheStill: true
                                 antialiasing: true

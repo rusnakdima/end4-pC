@@ -40,6 +40,13 @@ TARGET_W=2134
 TARGET_H=1200
 TARGET_FPS=30
 
+# Small proxy for in-shell previews (banner, Settings cards). They decode
+# their own copy because Qt cannot share a VideoSink between layer windows;
+# at this size one preview decoder is cheap and follows the desktop clock.
+PREVIEW_W=960
+PREVIEW_H=600
+PREVIEW_FPS=30
+
 # NVIDIA's EGL vendor json sorts before mesa's, which would create a
 # cross-vendor swap chain on the AMD render node.
 MESA_EGL_VENDOR_JSON="/usr/share/glvnd/egl_vendor.d/50_mesa.json"
@@ -469,6 +476,15 @@ main() {
             # Prints the file that should be handed to mpvpaper, and nothing
             # at all when a proxy was required and could not be built — the
             # caller shows the still instead of freezing on the raw source.
+            resolve_playfile "${1:-}" strict
+            ;;
+        --preview)
+            shift
+            # Small proxy for banner/Settings previews. Same source and clock
+            # as the desktop, but a fraction of the decode cost.
+            TARGET_W="$PREVIEW_W"
+            TARGET_H="$PREVIEW_H"
+            TARGET_FPS="$PREVIEW_FPS"
             resolve_playfile "${1:-}" strict
             ;;
         --proxy-path)

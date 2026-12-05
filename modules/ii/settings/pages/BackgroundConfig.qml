@@ -33,7 +33,6 @@ ContentPage {
             // the desktop. When both modes use the same file the lock card
             // follows the desktop clock too.
             readonly property string syncGroup: {
-                if (!Config.options.background.inShellVideo) return "";
                 if (card.cardIndex === 1) {
                     if (WallpaperVideo.lockSharesDesktop)
                         return WallpaperVideo.desktopRawSource === card.rawPath ? "desktop" : "";
@@ -49,9 +48,10 @@ ContentPage {
                 source: card.rawPath
                 syncGroup: card.syncGroup
                 playing: !LiveWallpaper.paused
-                // One decoder per clip: the desktop owns it. Settings cards
-                // show the same poster without starting their own players.
-                allowLive: false
+                // Same clip and clock as the desktop, decoded from the small
+                // preview proxy so the Settings card can move too.
+                allowLive: true
+                usePreviewProxy: true
                 stillSourceSize: Qt.size(card.fixedWidth * 1.5, card.fixedHeight * 1.5)
                 fillMode: Image.PreserveAspectCrop
             }

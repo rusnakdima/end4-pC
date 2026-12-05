@@ -44,18 +44,20 @@ DashboardCard {
             ColorAnimation { duration: 200 }
         }
 
-        Image {
+        WallpaperMedia {
             anchors.fill: parent
-            // displayPathFor, not the raw path: an Image cannot decode a clip,
-            // so a video wallpaper used to leave this tile blank.
-            source: tile.path !== "" ? Wallpapers.displayPathFor(tile.path) : ""
+            // Raw path: the card can play a clip instead of leaving the tile
+            // frozen on its poster. It uses the small proxy/clock so the
+            // decoder stays cheap.
+            source: tile.path
             fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            // Same size as every other small current-wallpaper tile and
-            // cached, so the whole shell shares one decode of the still.
-            cache: true
-            sourceSize.width: 720
-            sourceSize.height: 405
+            allowLive: true
+            usePreviewProxy: true
+            playing: !LiveWallpaper.paused
+            syncGroup: tile.path === WallpaperVideo.desktopRawSource ? "desktop"
+                : (tile.path === WallpaperVideo.lockRawSource ? "lock" : "")
+            stillSourceSize: Qt.size(720, 405)
+            cacheStill: true
         }
 
         // Stills only in settings; the desktop and the picker hover are the

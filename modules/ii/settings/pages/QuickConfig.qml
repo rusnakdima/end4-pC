@@ -446,15 +446,14 @@ ContentPage {
                     // Raw path: the still is decoded at a capped size and a
                     // video wallpaper plays here as well as on the desktop.
                     source: Config.options.background.wallpaperPath
-                    syncGroup: Config.options.background.inShellVideo
-                        && WallpaperVideo.desktopRawSource === Config.options.background.wallpaperPath
+                    syncGroup: WallpaperVideo.desktopRawSource === Config.options.background.wallpaperPath
                         ? "desktop"
                         : ""
                     playing: !LiveWallpaper.paused
-                    // The clip is already decoding in the desktop layer.
-                    // Opening Settings must not start a second decoder here,
-                    // so this card reuses the generated poster instead.
-                    allowLive: false
+                    // The desktop keeps the full-size player; this card decodes
+                    // the small preview proxy on the same clock.
+                    allowLive: true
+                    usePreviewProxy: true
                     stillSourceSize.height: 1080
                     fillMode: Image.PreserveAspectCrop
                     // Reopening Settings must not decode the same wallpaper
