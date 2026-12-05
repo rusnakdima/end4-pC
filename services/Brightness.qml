@@ -142,8 +142,9 @@ Singleton {
         required property ShellScreen screen
         property bool isDdc
         // Neither DDC/CI nor a sysfs backlight: the screen is dimmed by a
-        // click-through black layer. The external ARZOPA is this case; the
-        // old global brightnessctl fallback wrongly wrote the laptop panel.
+        // click-through black layer. Any screen with neither DDC/CI nor a
+        // sysfs backlight gets this backend by capability, never by name;
+        // the old global brightnessctl fallback wrongly wrote the laptop panel.
         property bool isSoftware: false
         property string busNum
         property string backlightDevice: ""

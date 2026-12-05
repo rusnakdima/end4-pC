@@ -61,6 +61,36 @@ Rectangle {
             onCollapseToggled: Persistent.states.sidebar.sliders.collapsed = !Persistent.states.sidebar.sliders.collapsed
         }
 
+        // One plain 0..1 brightness value for every kind of monitor. A screen
+        // with DDC/CI or a sysfs backlight uses its native control. A screen
+        // with neither uses gamma first (100 -> lower limit), then the dim
+        // layer only below that, so the two never stack into a black screen.
+        // Nothing here depends on a monitor name or connector.
+        property real displayBrightness: {
+            const monitor = root.brightnessMonitor;
+            if (!monitor) return 1;
+            if (!monitor.isSoftware) return monitor.brightness;
+            const lower = Hyprsunset.gammaLowerLimit;
+            if (Hyprsunset.gamma <= lower + 0.5) return (monitor.brightness ?? 1) * 0.5;
+            return 0.5 + (Hyprsunset.gamma - lower) / (100 - lower) * 0.5;
+        }
+
+        function setNativeBrightness(value): void {
+            root.brightnessMonitor?.setBrightness(value);
+            if (Hyprsunset.gamma !== 100) Hyprsunset.setGamma(100);
+        }
+
+        function setSoftwareBrightness(value): void {
+            const lower = Hyprsunset.gammaLowerLimit;
+            if (value >= 0.5) {
+                root.brightnessMonitor?.setBrightness(1);
+                Hyprsunset.setGamma(100 + (value - 0.5) / 0.5 * (lower - 100));
+            } else {
+                Hyprsunset.setGamma(lower);
+                root.brightnessMonitor?.setBrightness(value / 0.5);
+            }
+        }
+
         Loader {
             anchors {
                 left: parent.left
@@ -71,23 +101,13 @@ Rectangle {
             sourceComponent: QuickSlider {
                 materialSymbol: "brightness_medium"
                 secondaryMaterialSymbol: "wb_twilight"
-                stopIndicatorValues: Hyprsunset.gamma !== 100 && root.brightnessMonitor?.brightness !== 0 ? [0.3 + root.brightnessMonitor?.brightness * 0.7] : []
-                value: Hyprsunset.gamma === 100? 0.3 + root.brightnessMonitor?.brightness * 0.7 : (Hyprsunset.gamma - Hyprsunset.gammaLowerLimit) / (100 - Hyprsunset.gammaLowerLimit) * 0.3
-                tooltipContent: Hyprsunset.gamma === 100 ? `${Math.round(root.brightnessMonitor?.brightness * 100)}%` : `${Translation.tr("Gamma")} ${Hyprsunset.gamma}%`
+                value: root.displayBrightness
+                tooltipContent: `${Math.round(root.displayBrightness * 100)}%`
                 onMoved: {
-                    if (value >= 0.3) {
-                        // 0.3 - 1.0 brightness
-                        root.brightnessMonitor.setBrightness((value - 0.3) / 0.7);
-                        if (Hyprsunset.gamma !== 100) {
-                            Hyprsunset.setGamma(100);
-                        }
-                    } else {
-                        // 0 - 0.3 gamma
-                        if (root.brightnessMonitor.brightness !== 0) {
-                            root.brightnessMonitor.setBrightness(0);
-                        }
-                        Hyprsunset.setGamma((value / 0.3 * (100 - Hyprsunset.gammaLowerLimit) + Hyprsunset.gammaLowerLimit));
-                    }
+                    if (root.brightnessMonitor?.isSoftware)
+                        root.setSoftwareBrightness(value);
+                    else
+                        root.setNativeBrightness(value);
                 }
             }
         }
