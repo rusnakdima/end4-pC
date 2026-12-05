@@ -10,3 +10,24 @@ Verification complete: window mode (tiling <-> stacking) with per-app rules impl
 - Tests: qml-compile-check PASS; shell tests 26/28 (the 2 failures and the 15 coverage gaps are the
   pre-existing baseline); new tst_window_mode.qml (19) and tst_app_window_rules.qml (4) pass; the suite
   provably does not write the live rules file or config (md5 guard).
+
+Verification complete: end4-pC deployed into the Arch VM (arch-test) on /mnt/external/VMs and session
+buttons verified live (2026-12-05).
+- Deployed the current main checkout into the guest's ~/.config/quickshell/end4-pC (previous guest copy
+  backed up to /tmp/opencode/guest-end4pc-predeploy.tar.gz); guest-local .git, .worktrees and state/ were
+  preserved. The guest had been on an older, partially synced copy without the session-menu fixes.
+- Passwords set to 2003 in the guest for dmitriy and root (shadow hashes confirmed), and in the guest
+  VNC secret (~/.config/end4-pC/vnc.secret). The host's own end4-pC VNC secret was set to 2003 as well
+  (via end4pc-vnc password; wayvnc is inactive on the host). The libvirt VNC display for arch-test now
+  also requires 2003 (persisted in /etc/libvirt/qemu/arch-test.xml; QMP reports Auth: vnc).
+- VM boot fixes: the software-rendered virtio GPU reports DRIVER=virtio-pci, so the older
+  DRIVER=virtio_gpu checks never fired. Updated /usr/share/pixl/start-pixl and
+  /usr/local/bin/start-hyprland to accept virtio[_-](gpu|pci) and set PIXL_ALLOW_SOFTWARE_GPU=1;
+  selected the Hyprland session so end4-pC's shell runs. Backups: *.bak-end4pc. The VM NIC was moved
+  from libvirt user-mode SLIRP to the default NAT bridge so SSH was available for verification
+  (guest 192.168.122.29); SSH host keys are isolated in /tmp/opencode/vm_known_hosts.
+- Session menu (Ctrl+Alt+Delete) verified through VNC: Log Out returned to the SDDM greeter;
+  Shut Down powered the domain off (virsh domstate = shut off); Reboot restarted the guest
+  (boot time changed 16:13:21 -> 16:15:35). After each action the guest was logged back in with 2003
+  and left at the end4-pC desktop. pam_faillock had locked dmitriy after the pre-password attempts;
+  it was reset with `faillock --user dmitriy --reset`.
