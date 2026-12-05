@@ -26,8 +26,70 @@ set -uo pipefail
 BIN="${HYPERSIST_BIN:-hypr-persist}"
 SESSION_DIR="${HYPERSIST_SESSION_DIR:-${HOME:-/tmp}/.local/share/hypr-persist/sessions}"
 CONFIG="${HYPERSIST_CONFIG:-${HOME:-/tmp}/.config/hypr/hypr-persist.toml}"
+HYPRCTL="${HYPRCTL_BIN:-hyprctl}"
+WORKSPACES_FILE="${HYPRLAND_WORKSPACES_FILE:-${HOME:-/tmp}/.config/hypr/hyprland/shellOverrides/sessionWorkspaces.lua}"
+LAYOUT_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/layout.py"
 
 emit() { printf '%s\n' "$1"; }
+
+# Regenerate the workspace→monitor bindings from the snapshot just written.
+# A missing hyprctl (offline tests, no compositor) is not an error; a failed
+# write of the generated file is.
+write_workspace_rules() {
+    local session="$1" monitors
+    monitors=$("$HYPRCTL" -j monitors 2>/dev/null) || monitors=""
+    [[ -n "$monitors" ]] || return 0
+    python3 "$LAYOUT_PY" write --session "$session" \
+        --monitors-json "$monitors" --file "$WORKSPACES_FILE" >/dev/null 2>&1
+}
+
+# After upstream restore: put saved workspaces back on their saved monitors
+# (now that windows exist) and relaunch any window that did not come up.
+reconcile_restore() {
+    local session="$1" monitors clients prior pair ws mon missing
+    monitors=$("$HYPRCTL" -j monitors 2>/dev/null) || return 0
+    [[ -n "$monitors" ]] || return 0
+    clients=$("$HYPRCTL" -j clients 2>/dev/null) || return 0
+
+    prior=$("$HYPRCTL" -j getoption misc:focus_on_activate 2>/dev/null \
+        | python3 -c 'import json,sys
+try: print("true" if json.load(sys.stdin).get("bool") else "false")
+except Exception: print("true")' 2>/dev/null)
+    [[ -n "$prior" ]] || prior=true
+    "$HYPRCTL" keyword misc:focus_on_activate false >/dev/null 2>&1 || true
+
+    while IFS=$'\t' read -r ws mon; do
+        [[ -n "$ws" && -n "$mon" ]] || continue
+        "$HYPRCTL" dispatch moveworkspacetomonitor "$ws" "$mon" >/dev/null 2>&1 || true
+    done < <(python3 - "$session" "$monitors" <<'PY'
+import json, sys, tomllib
+session, monitors_json = sys.argv[1], sys.argv[2]
+with open(session, "rb") as fh:
+    windows = tomllib.load(fh).get("window", [])
+connected = {m.get("name", "") for m in json.loads(monitors_json)}
+seen = set()
+for w in windows:
+    pair = (str(w.get("workspace", "")), str(w.get("monitor", "")))
+    if all(pair) and pair[1] in connected and pair not in seen:
+        seen.add(pair)
+        print("%s\t%s" % pair)
+PY
+    )
+
+    missing=$(python3 "$LAYOUT_PY" missing --session "$session" \
+        --clients-json "$clients" 2>/dev/null) || missing="[]"
+    while IFS=$'\t' read -r ws cmd; do
+        [[ -n "$ws" && -n "$cmd" ]] || continue
+        "$HYPRCTL" dispatch exec "[workspace $ws silent] $cmd" >/dev/null 2>&1 || true
+    done < <(printf '%s' "$missing" | python3 -c 'import json,sys
+try:
+    for w in json.load(sys.stdin):
+        print(str(w.get("workspace","")) + "\t" + str(w.get("launch_cmd","")))
+except Exception:
+    pass' 2>/dev/null)
+
+    "$HYPRCTL" keyword misc:focus_on_activate "$prior" >/dev/null 2>&1 || true
+}
 
 # Upstream defaults restore_on_start to true, so a missing key or config file
 # means "reopen windows" rather than "start empty".
@@ -156,6 +218,9 @@ case "${1:-}" in
             if command -v "$BIN" >/dev/null 2>&1; then
                 if "$BIN" save >/dev/null 2>&1; then
                     saved=true
+                    if ! write_workspace_rules "$SESSION_DIR/last.toml"; then
+                        error="could not write workspace rules"
+                    fi
                 else
                     error="hypr-persist save failed"
                 fi
@@ -181,6 +246,9 @@ case "${1:-}" in
             emit "$(jq -nc --arg action "$action" \
                 '{ok: false, action: $action, error: "hypr-persist action failed"}')"
             exit 1
+        fi
+        if [[ "$action" == restore ]]; then
+            reconcile_restore "$SESSION_DIR/${name:-last}.toml"
         fi
         emit "$(jq -nc --arg action "$action" --arg name "$name" \
             '{ok: true, action: $action, name: $name}')"

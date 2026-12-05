@@ -222,5 +222,129 @@ class SessionCtlTests(unittest.TestCase):
         self.assertFalse(log.exists(), "delete must not reach the binary without a name")
 
 
+class SessionLayoutRestoreTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.sessions = self.root / "sessions"
+        self.sessions.mkdir()
+        self.config = self.root / "hypr-persist.toml"
+        self.config.write_text("[general]\nrestore_on_start = true\n")
+        self.workspaces = self.root / "sessionWorkspaces.lua"
+        self.env = dict(os.environ)
+        self.env["HYPERSIST_SESSION_DIR"] = str(self.sessions)
+        self.env["HYPERSIST_CONFIG"] = str(self.config)
+        self.env["HYPRLAND_WORKSPACES_FILE"] = str(self.workspaces)
+        helper = REPO / "scripts/hypr-session-restore/sessionctl.sh"
+        self.helper = helper
+
+    def fake_binary(self, session_text=None):
+        path = self.root / "hypr-persist"
+        if session_text is None:
+            path.write_text("#!/usr/bin/env bash\nexit 0\n")
+        else:
+            path.write_text(
+                "#!/usr/bin/env bash\n"
+                "if [[ $1 == save ]]; then\n"
+                "  cat > " + shlex.quote(str(self.sessions / "last.toml")) + " <<'TOML'\n"
+                + session_text + "TOML\n"
+                "fi\n"
+            )
+        path.chmod(0o755)
+        return path
+
+    def fake_hyprctl(self, clients="[]", fail_dispatch=False,
+                     monitors='[{"name":"eDP-1"},{"name":"DP-2"}]'):
+        path = self.root / "hyprctl"
+        log = self.root / "hyprctl.log"
+        body = (
+            "#!/usr/bin/env bash\n"
+            "printf '%s\\n' \"$*\" >> " + shlex.quote(str(log)) + "\n"
+            "case \"$*\" in\n"
+            "  '-j monitors') printf '%s\\n' " + shlex.quote(monitors) + " ;;\n"
+            "  '-j clients') printf '%s\\n' " + shlex.quote(clients) + " ;;\n"
+            "  '-j getoption misc:focus_on_activate') "
+            "printf '%s\\n' '{\"bool\": true}' ;;\n"
+        )
+        if fail_dispatch:
+            body += "  'dispatch moveworkspacetomonitor 1 eDP-1') exit 1 ;;\n"
+        body += "esac\nexit 0\n"
+        path.write_text(body)
+        path.chmod(0o755)
+        return path, log
+
+    def run_helper(self, *args, binary=None, hyprctl=None):
+        env = dict(self.env)
+        if binary is not None:
+            env["HYPERSIST_BIN"] = str(binary)
+        if hyprctl is not None:
+            env["HYPRCTL_BIN"] = str(hyprctl)
+        return subprocess.run([str(self.helper), *args], env=env,
+                              text=True, capture_output=True)
+
+    SESSION = (
+        "[[window]]\n"
+        'app_id = "kitty"\n'
+        'launch_cmd = "kitty"\n'
+        'workspace = "1"\n'
+        'monitor = "eDP-1"\n'
+        "\n"
+        "[[window]]\n"
+        'app_id = "zen"\n'
+        'launch_cmd = "/opt/zen/zen"\n'
+        'workspace = "11"\n'
+        'monitor = "DP-2"\n'
+    )
+
+    def test_prepare_exit_writes_workspace_rules_from_a_fresh_snapshot(self):
+        binary = self.fake_binary(self.SESSION)
+        hyprctl, _ = self.fake_hyprctl(monitors='[{"name":"eDP-1"}]')
+        result = self.run_helper("prepare-exit", "on", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = self.workspaces.read_text()
+        self.assertIn('hl.workspace_rule({ workspace = "1", monitor = "eDP-1" })', text)
+        self.assertNotIn("DP-2", text)
+
+    def test_prepare_exit_off_leaves_workspace_rules_untouched(self):
+        self.workspaces.write_text("-- my own tuning\n")
+        binary = self.fake_binary()
+        hyprctl, _ = self.fake_hyprctl()
+        result = self.run_helper("prepare-exit", "off", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.workspaces.read_text(), "-- my own tuning\n")
+
+    def test_restore_rebinds_and_relaunches_missing_windows_silently(self):
+        (self.sessions / "last.toml").write_text(self.SESSION)
+        binary = self.fake_binary()
+        clients = '[{"class":"kitty","workspace":{"name":"1"}}]'
+        hyprctl, log = self.fake_hyprctl(clients=clients)
+        result = self.run_helper("restore", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = log.read_text()
+        self.assertIn("keyword misc:focus_on_activate false", calls)
+        self.assertIn("dispatch moveworkspacetomonitor 1 eDP-1", calls)
+        self.assertIn('dispatch exec [workspace 11 silent] /opt/zen/zen', calls)
+        self.assertTrue(calls.rstrip().endswith("keyword misc:focus_on_activate true"),
+                        calls)
+
+    def test_restore_without_hyprctl_still_succeeds(self):
+        (self.sessions / "last.toml").write_text(self.SESSION)
+        binary = self.fake_binary()
+        result = self.run_helper("restore", binary=binary,
+                                 hyprctl=self.root / "missing-hyprctl")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIs(json.loads(result.stdout)["ok"], True)
+
+    def test_restore_restores_focus_setting_after_a_failed_dispatch(self):
+        (self.sessions / "last.toml").write_text(self.SESSION)
+        binary = self.fake_binary()
+        hyprctl, log = self.fake_hyprctl(clients="[]", fail_dispatch=True)
+        result = self.run_helper("restore", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(log.read_text().rstrip().endswith(
+            "keyword misc:focus_on_activate true"))
+
+
 if __name__ == "__main__":
     unittest.main()
