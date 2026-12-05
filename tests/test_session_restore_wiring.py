@@ -123,5 +123,30 @@ class SessionRestoreWiringTests(unittest.TestCase):
         self.assertIn("Session restore", strings)
 
 
+class WorkspacePatchTests(unittest.TestCase):
+    def load_patch(self):
+        import importlib.util
+        path = REPO / "scripts/hyprland/patch-session-workspaces.py"
+        spec = importlib.util.spec_from_file_location("patch_session_workspaces", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_patch_adds_managed_require_and_is_idempotent(self):
+        patch = self.load_patch().patch
+        original = '-- user config\nrequire("custom.general")\n'
+        patched, count = patch(original)
+        self.assertEqual(count, 1)
+        self.assertIn("sessionWorkspaces", patched)
+        self.assertIn('require("custom.general")', patched)
+        again, count_again = patch(patched)
+        self.assertEqual(count_again, 0)
+        self.assertEqual(again, patched)
+
+    def test_deploy_wires_the_workspace_patch(self):
+        deploy = (REPO / "scripts/hypr-session-restore/deploy.sh").read_text()
+        self.assertIn("patch-session-workspaces.py", deploy)
+
+
 if __name__ == "__main__":
     unittest.main()

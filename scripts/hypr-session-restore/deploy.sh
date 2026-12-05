@@ -45,6 +45,7 @@ done
 
 source_dir=$(cd "$source_dir" && pwd)
 patch="$source_dir/scripts/hyprland/patch-session-restore.py"
+workspace_patch="$source_dir/scripts/hyprland/patch-session-workspaces.py"
 template="$source_dir/defaults/hypr/hypr-persist.toml"
 
 execs="$target_home/.config/hypr/hyprland/execs.lua"
@@ -56,6 +57,18 @@ if [[ -f "$execs" ]]; then
     fi
 else
     echo "[session-restore] WARN: $execs not found; autostart not added" >&2
+fi
+
+# Generated workspace→monitor rules must be loaded at compositor start.
+hyprland_lua="$target_home/.config/hypr/hyprland.lua"
+if [[ -f "$hyprland_lua" ]]; then
+    if [[ $dry_run -eq 1 ]]; then
+        echo "[session-restore] DRY RUN: would patch $hyprland_lua"
+    else
+        python3 "$workspace_patch" --file "$hyprland_lua"
+    fi
+else
+    echo "[session-restore] WARN: $hyprland_lua not found; workspace bindings not loaded" >&2
 fi
 
 dest="$target_home/.config/hypr/hypr-persist.toml"
