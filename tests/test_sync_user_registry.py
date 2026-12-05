@@ -133,6 +133,11 @@ class SyncUserRegistryTests(unittest.TestCase):
         for needle in ("user-files.json", "user-version", "run_user_migrations"):
             self.assertIn(needle, sync)
 
+    def test_sdd_workspace_is_not_copied_to_the_live_tree(self):
+        sync = (REPO / "sync.sh").read_text()
+        self.assertIn("--exclude='/.superpowers/'", sync)
+        self.assertIn("--exclude=.superpowers", sync)
+
     def test_live_only_persist_config_is_not_a_drift_error(self):
         sync = (REPO / "sync.sh").read_text()
         self.assertIn("--exclude=hypr-persist.toml", sync)

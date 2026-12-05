@@ -306,6 +306,15 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertIn('hl.workspace_rule({ workspace = "1", monitor = "eDP-1" })', text)
         self.assertNotIn("DP-2", text)
 
+    def test_save_also_writes_workspace_rules(self):
+        binary = self.fake_binary(self.SESSION)
+        hyprctl, _ = self.fake_hyprctl()
+        result = self.run_helper("save", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = self.workspaces.read_text()
+        self.assertIn('workspace = "1"', text)
+        self.assertIn('workspace = "11"', text)
+
     def test_prepare_exit_off_leaves_workspace_rules_untouched(self):
         self.workspaces.write_text("-- my own tuning\n")
         binary = self.fake_binary()

@@ -270,6 +270,7 @@ qs_keep=(
     --exclude='/verification_complete.txt'
     --exclude='/.backup-*/'
     --exclude='/.sync/'
+    --exclude='/.superpowers/'
     --exclude='/.cache/'
     --exclude='/.cargo/'
     # state/generated-commands.json is written by generate_keybind_lua(); it is
@@ -282,7 +283,7 @@ qs_keep=(
 # so the same exclusions are spelled out again for the verification pass.
 qs_diff_keep=(--exclude=dots --exclude=.omp --exclude='file:'
               --exclude=.git --exclude=verification_complete.txt --exclude='.backup-*'
-              --exclude=.sync --exclude=.cache --exclude=.cargo --exclude=state --exclude=__pycache__)
+              --exclude=.sync --exclude=.superpowers --exclude=.cache --exclude=.cargo --exclude=state --exclude=__pycache__)
 hypr_diff_keep=(--exclude=custom --exclude=monitors.lua --exclude=profiles
                 --exclude=hypr-persist.toml
                 --exclude=shellOverrides --exclude=colors.lua --exclude=colors.conf
@@ -1013,11 +1014,13 @@ sync_session_restore() {
         return 0
     }
     echo "== session restore =="
+    local dry_args=()
+    [[ $dry_run -eq 1 ]] && dry_args=(--dry-run)
     bash "$src/scripts/hypr-session-restore/deploy.sh" \
         --source-dir "$src" \
         --target-home "$TARGET_HOME" \
         --target-user "$TARGET_USER" \
-        ${dry_run:+--dry-run}
+        "${dry_args[@]}"
     if [[ $dry_run -eq 0 ]] && ! command -v hypr-persist >/dev/null 2>&1; then
         echo "  !! hypr-persist is not installed; session restore stays unavailable" >&2
         echo "     install it with: yay -S hypr-persist" >&2

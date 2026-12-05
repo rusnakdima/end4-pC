@@ -249,6 +249,8 @@ case "${1:-}" in
         fi
         if [[ "$action" == restore ]]; then
             reconcile_restore "$SESSION_DIR/${name:-last}.toml"
+        else
+            write_workspace_rules "$SESSION_DIR/${name:-last}.toml" || true
         fi
         emit "$(jq -nc --arg action "$action" --arg name "$name" \
             '{ok: true, action: $action, name: $name}')"

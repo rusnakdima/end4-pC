@@ -143,6 +143,11 @@ class WorkspacePatchTests(unittest.TestCase):
         self.assertEqual(count_again, 0)
         self.assertEqual(again, patched)
 
+    def test_sync_passes_dry_run_only_when_requested(self):
+        sync = (REPO / "sync.sh").read_text()
+        self.assertIn('dry_args=(--dry-run)', sync)
+        self.assertNotIn('${dry_run:+--dry-run}', sync)
+
     def test_deploy_wires_the_workspace_patch(self):
         deploy = (REPO / "scripts/hypr-session-restore/deploy.sh").read_text()
         self.assertIn("patch-session-workspaces.py", deploy)
