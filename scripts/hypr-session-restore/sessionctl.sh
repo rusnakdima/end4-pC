@@ -272,8 +272,15 @@ case "${1:-}" in
         emit "$(jq -nc --arg name "$name" '{ok: true, action: "delete", name: $name}')"
         ;;
 
+    reconcile)
+        # Called once from the Hyprland start handler after the daemon has
+        # restored. Do not call hypr-persist restore again.
+        reconcile_restore "$SESSION_DIR/last.toml"
+        emit '{"ok": true, "action": "reconcile"}'
+        ;;
+
     *)
-        emit '{"ok": false, "error": "usage: sessionctl.sh list|status|save [name]|restore [name]|delete <name>|set-restore on|off|prepare-exit on|off"}'
+        emit '{"ok": false, "error": "usage: sessionctl.sh list|status|save [name]|restore [name]|delete <name>|set-restore on|off|prepare-exit on|off|reconcile"}'
         exit 2
         ;;
 esac

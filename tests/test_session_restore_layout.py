@@ -81,6 +81,18 @@ class SessionLayoutTests(unittest.TestCase):
         self.assertNotIn('workspace = "1"', rendered)
         self.assertEqual(layout.render_file(rendered, new_block), rendered)
 
+    def test_build_rules_escapes_quoted_workspace_names(self):
+        workspace = 'name:"quoted"'
+        monitor = 'DP-2'
+        block = layout.build_rules(
+            [{"app_id": "a", "launch_cmd": "a",
+              "workspace": workspace, "monitor": monitor}],
+            [monitor],
+        )
+        expected = 'hl.workspace_rule({ workspace = %s, monitor = %s })' % (
+            json.dumps(workspace), json.dumps(monitor))
+        self.assertIn(expected, block)
+
     def test_missing_windows_handles_duplicate_classes(self):
         windows = [
             {"app_id": "zen", "launch_cmd": "/opt/zen/zen", "workspace": "11", "monitor": "DP-2"},

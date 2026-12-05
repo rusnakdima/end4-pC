@@ -337,6 +337,24 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertTrue(calls.rstrip().endswith("keyword misc:focus_on_activate true"),
                         calls)
 
+    def test_reconcile_rebinds_and_relaunches_without_calling_hypr_persist(self):
+        (self.sessions / "last.toml").write_text(self.SESSION)
+        binary = self.fake_binary()
+        binary_log = self.root / "persist.log"
+        binary.write_text(
+            "#!/usr/bin/env bash\n"
+            "printf '%s\\n' \"$*\" >> " + shlex.quote(str(binary_log)) + "\n"
+        )
+        binary.chmod(0o755)
+        clients = '[{"class":"kitty","workspace":{"name":"1"}}]'
+        hyprctl, log = self.fake_hyprctl(clients=clients)
+        result = self.run_helper("reconcile", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(binary_log.exists(), "reconcile must not restore twice")
+        calls = log.read_text()
+        self.assertIn("dispatch moveworkspacetomonitor 1 eDP-1", calls)
+        self.assertIn('dispatch exec [workspace 11 silent] /opt/zen/zen', calls)
+
     def test_restore_without_hyprctl_still_succeeds(self):
         (self.sessions / "last.toml").write_text(self.SESSION)
         binary = self.fake_binary()

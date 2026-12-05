@@ -20,11 +20,18 @@ END = "-- <<< end4-pC session restore"
 COMMENT = "-- end4-pC: session restore — reopen the last workspace layout on login."
 DAEMON_LINE = 'hl.exec_cmd("hypr-persist")'
 
+RECONCILE_LINE = ('hl.exec_cmd("bash " .. HOME .. '
+                  '"/.config/quickshell/end4-pC/scripts/hypr-session-restore/'
+                  'sessionctl.sh reconcile")')
+
 MANAGED_BLOCK = "\n".join((
     START,
     COMMENT,
     'hl.on("hyprland.start", function()',
     "    " + DAEMON_LINE,
+    "    hl.timer(function()",
+    "        " + RECONCILE_LINE,
+    '    end, { timeout = 4000, type = "oneshot" })',
     "end)",
     END,
     "",
@@ -48,7 +55,8 @@ def has_managed_block(text: str) -> bool:
     if START not in text or END not in text:
         return False
     block = text[text.index(START):text.index(END)]
-    return "hyprland.start" in block and DAEMON_LINE in block
+    return ("hyprland.start" in block and DAEMON_LINE in block
+            and RECONCILE_LINE in block)
 
 
 def patch(text: str) -> tuple[str, int]:
@@ -56,11 +64,19 @@ def patch(text: str) -> tuple[str, int]:
     if has_managed_block(text):
         return text, 0
 
+    # Remove an older managed block (without the login reconcile) before
+    # appending the current one, so an upgrade never leaves two handlers.
+    source_text = text
+    if START in source_text and END in source_text:
+        before = source_text[:source_text.index(START)]
+        after = source_text[source_text.index(END) + len(END):]
+        source_text = before + after.lstrip("\n")
+
     out: list[str] = []
     removed_legacy = False
     custom_active = False
 
-    for line in text.splitlines(keepends=True):
+    for line in source_text.splitlines(keepends=True):
         stripped = line.strip()
         if stripped == COMMENT:
             removed_legacy = True

@@ -48,10 +48,13 @@ def build_rules(windows: list[dict[str, str]], connected: list[str]) -> str:
         if not monitor or not workspace or monitor not in connected:
             continue
         pairs.add((workspace, monitor))
+    def q(value: str) -> str:
+        return json.dumps(value, ensure_ascii=False)
+
     lines = [START]
     for workspace, monitor in sorted(pairs, key=lambda pair: (_workspace_key(pair[0]), pair[1])):
-        lines.append('hl.workspace_rule({ workspace = "%s", monitor = "%s" })'
-                     % (workspace, monitor))
+        lines.append('hl.workspace_rule({ workspace = %s, monitor = %s })'
+                     % (q(workspace), q(monitor)))
     lines.append(END)
     return "\n".join(lines) + "\n"
 

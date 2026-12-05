@@ -143,6 +143,32 @@ class WorkspacePatchTests(unittest.TestCase):
         self.assertEqual(count_again, 0)
         self.assertEqual(again, patched)
 
+    def load_restore_patch(self):
+        import importlib.util
+        path = REPO / "scripts/hyprland/patch-session-restore.py"
+        spec = importlib.util.spec_from_file_location("patch_session_restore", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_start_handler_schedules_a_login_reconcile(self):
+        patch = self.load_restore_patch().patch
+        text, count = patch("-- user\n")
+        self.assertEqual(count, 1)
+        self.assertIn("hl.timer(function()", text)
+        self.assertIn("sessionctl.sh reconcile", text)
+        self.assertIn("timeout = 4000", text)
+
+    def test_existing_start_handler_is_upgraded_to_schedule_reconcile(self):
+        patch = self.load_restore_patch().patch
+        old = (patch("-- user\n")[0]
+               .replace("sessionctl.sh reconcile", "sessionctl.sh old")
+               .replace("hl.timer(function()", "hl.oldtimer(function()"))
+        upgraded, count = patch(old)
+        self.assertEqual(count, 1)
+        self.assertIn("hl.timer(function()", upgraded)
+        self.assertNotIn("hl.oldtimer", upgraded)
+
     def test_sync_passes_dry_run_only_when_requested(self):
         sync = (REPO / "sync.sh").read_text()
         self.assertIn('dry_args=(--dry-run)', sync)
