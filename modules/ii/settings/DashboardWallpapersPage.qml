@@ -102,8 +102,6 @@ Item {
         onTriggered: root.generateThumbnails()
     }
 
-    Component.onCompleted: Wallpapers.load()
-
     Connections {
         target: Wallpapers
         function onDirectoryChanged() { thumbTimer.restart() }
@@ -125,6 +123,7 @@ Item {
     // picker last opened), so Settings highlighted and previewed a wallpaper
     // that was not the one on the desktop.
     Component.onCompleted: {
+        Wallpapers.load();
         if (root.desktopPath.length > 0)
             Wallpapers.setDirectory(FileUtils.parentDirectory(root.desktopPath));
         root.syncSelectionToDesktop();
