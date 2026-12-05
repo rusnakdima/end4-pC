@@ -168,6 +168,13 @@ Singleton {
                 const out = text.trim();
                 if (videoStillProc.sourcePath !== root.videoStillSource) return;
                 root.videoStillPath = out.length > 0 ? out : "";
+                // The applied clip's poster is what the banner and Settings
+                // show. Publish it through the config adapter too, instead of
+                // waiting for switchwall's atomic overlay write.
+                if (out.length > 0 && root.confirmedPath === root.videoStillSource
+                        && Config.options.background.thumbnailPath !== out) {
+                    Config.options.background.thumbnailPath = out;
+                }
             }
         }
     }
@@ -187,6 +194,12 @@ Singleton {
 
     function apply(path, darkMode = Appearance.m3colors.darkmode) {
         if (!path || path.length === 0) return;
+        // switchwall updates user-overrides with an atomic rename. The
+        // running shell's FileView watcher does not follow the replaced inode,
+        // so the desktop, banner and Settings kept the previous path until a
+        // restart. Publish the choice through the shell's own config adapter
+        // first; it writes in place and updates every binding immediately.
+        Config.options.background.wallpaperPath = path;
         // A preview of this exact wallpaper is already on screen — for a clip
         // the running player is even playing it. Adopting that preview is what
         // makes applying from the picker seamless: no flash back to the old

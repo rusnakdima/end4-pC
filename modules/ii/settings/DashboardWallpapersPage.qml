@@ -116,7 +116,25 @@ Item {
         value: root.query
     }
 
-    onPathsChanged: selectedIndex = Math.min(selectedIndex, Math.max(0, paths.length - 1))
+    function syncSelectionToDesktop() {
+        const index = root.paths.indexOf(root.desktopPath);
+        if (index >= 0) root.selectedIndex = index;
+    }
+
+    // The page used to select index 0 (the first image in whatever folder the
+    // picker last opened), so Settings highlighted and previewed a wallpaper
+    // that was not the one on the desktop.
+    Component.onCompleted: {
+        if (root.desktopPath.length > 0)
+            Wallpapers.setDirectory(FileUtils.parentDirectory(root.desktopPath));
+        root.syncSelectionToDesktop();
+    }
+
+    onDesktopPathChanged: root.syncSelectionToDesktop()
+    onPathsChanged: {
+        selectedIndex = Math.min(selectedIndex, Math.max(0, paths.length - 1));
+        root.syncSelectionToDesktop();
+    }
 
     ColumnLayout {
         anchors.fill: parent
