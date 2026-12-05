@@ -54,7 +54,7 @@ Singleton {
 
     Timer {
         id: eventDebounceTimer
-        interval: 60
+        interval: 250
         repeat: false
         onTriggered: {
             if (!WM.isHyprland) return;
@@ -153,7 +153,13 @@ Singleton {
 
         function onRawEvent(event) {
             const name = event.name;
-            if (["openlayer", "closelayer", "screencast", "submap", "activelayout"].includes(name)) return;
+            // High-frequency events that carry no client/workspace state.
+            // Each unknown event used to fall through to a full clients +
+            // workspaces refresh; a burst could spawn 5 hyprctl processes
+            // every 60 ms and replace whole models, stalling the shell.
+            if (["openlayer", "closelayer", "layerdirty", "screencast", "submap",
+                 "activelayout", "keyboardfocus", "deviceadded", "deviceremoved",
+                 "configreloaded"].includes(name)) return;
 
             if (name.startsWith("workspace") || name.startsWith("createworkspace") || name.startsWith("destroyworkspace") || name.startsWith("moveworkspace") || name === "renameworkspace") {
                 root.queueUpdate(false, true, false, false);
@@ -165,9 +171,9 @@ Singleton {
                 root.queueUpdate(true, false, false, false);
             } else if (name.startsWith("monitor") || name === "focusedmon") {
                 root.queueUpdate(false, true, true, false);
-            } else {
-                root.queueUpdate(true, true, false, false);
             }
+            // Anything else is unrelated to the window/workspace models.
+            // Ignoring it avoids a full refresh storm from unknown events.
         }
     }
 
@@ -178,7 +184,10 @@ Singleton {
             id: clientsCollector
             onStreamFinished: {
                 try {
-                    root.windowList = JSON.parse(clientsCollector.text);
+                    const nextClients = JSON.parse(clientsCollector.text);
+                    if (JSON.stringify(root.windowList) !== JSON.stringify(nextClients)) {
+                        root.windowList = nextClients;
+                    }
                     let tempWinByAddress = {};
                     for (var i = 0; i < root.windowList.length; ++i) {
                         var win = root.windowList[i];

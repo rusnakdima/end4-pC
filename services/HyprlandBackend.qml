@@ -23,7 +23,15 @@ Scope {
             title: w.title,
             appId: w.class,
             workspaceId: w.workspace?.id ?? -1,
-            focused: w.address === HyprlandData.activeWorkspace?.lastwindow
+            // Each monitor has its own active workspace and its own
+            // last-focused window. The global active workspace only describes
+            // the focused monitor, so a window on another monitor must not be
+            // reported as focused here.
+            focused: (function() {
+                const monitors = Hyprland.monitors?.values || [];
+                return monitors.some(m => m?.activeWorkspace?.lastwindow === w.address)
+                    || HyprlandData.activeWorkspace?.lastwindow === w.address;
+            })()
         };
     }
 

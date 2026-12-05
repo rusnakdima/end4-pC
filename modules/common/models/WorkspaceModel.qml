@@ -82,7 +82,7 @@ NestableObject {
             const wsVals = Hyprland.workspaces?.values || [];
             for (let i = 0; i < wsVals.length; i++) {
                 const ws = wsVals[i];
-                if (ws && (ws.windows > 0 || ws.id !== root.activeNumber)) {
+                if (ws && ws.toplevels?.values?.length > 0) {
                     occupiedWsIds.add(ws.id);
                 }
             }
