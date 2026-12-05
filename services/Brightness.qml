@@ -802,7 +802,11 @@ Singleton {
             id: dimWindow
             required property var modelData
             readonly property var monitor: root.getMonitorForScreen(modelData)
-            readonly property real dimOpacity: monitor?.isSoftware ? monitor.softwareDimOpacity : 0
+            // A non-finite opacity (saved state missing or a failed probe)
+            // must not turn the layer into an opaque black fullscreen block.
+            readonly property real dimOpacity: Number.isFinite(monitor?.softwareDimOpacity ?? 0)
+                ? monitor.softwareDimOpacity
+                : 0
 
             screen: modelData
             color: Qt.rgba(0, 0, 0, dimWindow.dimOpacity)

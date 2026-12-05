@@ -37,6 +37,12 @@ class BrightnessFallbackTest(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, BRIGHTNESS)
 
+    def test_dim_layer_never_uses_a_non_finite_opacity(self):
+        # A NaN alpha can be interpreted as fully opaque by Qt Quick, which
+        # paints an almost-black fullscreen layer on the external monitor
+        # after a config reload. The dim window must fall back to transparent.
+        self.assertIn("Number.isFinite(monitor?.softwareDimOpacity", BRIGHTNESS)
+
     def test_each_monitor_owns_its_write_process(self):
         self.assertNotRegex(BRIGHTNESS, re.compile(r"^\s*Process\s*\{\s*id: setProc", re.M))
         self.assertIn("writeProc", BRIGHTNESS)
