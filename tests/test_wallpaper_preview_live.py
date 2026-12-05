@@ -37,6 +37,17 @@ class LiveWallpaperPreviewTest(unittest.TestCase):
             self.assertIn("allowLive: false", path.read_text())
         self.assertNotIn("usePreviewProxy: true", BANNER.read_text())
 
+    def test_panel_previews_are_static_only(self):
+        # Banner and Settings show the still generated from the video. They
+        # must not keep a playback clock binding that can start a second
+        # decoder when the wallpaper changes.
+        for path in (BANNER, BACKGROUND, QUICK, CARD):
+            text = path.read_text()
+            self.assertIn("allowLive: false", text)
+            self.assertNotIn("syncGroup: WallpaperVideo", text)
+            self.assertNotIn("syncGroup: card.syncGroup", text)
+            self.assertNotIn("playing: !LiveWallpaper.paused", text)
+
     def test_apply_does_not_encode_a_preview_proxy(self):
         self.assertNotIn('--preview "$imgpath"', SWITCHWALL.read_text())
 

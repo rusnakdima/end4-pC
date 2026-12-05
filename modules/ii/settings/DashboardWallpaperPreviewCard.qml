@@ -46,15 +46,11 @@ DashboardCard {
 
         WallpaperMedia {
             anchors.fill: parent
-            // Raw path: the card can play a clip instead of leaving the tile
-            // frozen on its poster. It uses the small proxy/clock so the
-            // decoder stays cheap.
+            // Raw path, still only: the tile shows the poster generated from
+            // the video. The desktop player owns the decoder.
             source: tile.path
             fillMode: Image.PreserveAspectCrop
             allowLive: false
-            playing: !LiveWallpaper.paused
-            syncGroup: tile.path === WallpaperVideo.desktopRawSource ? "desktop"
-                : (tile.path === WallpaperVideo.lockRawSource ? "lock" : "")
             stillSourceSize: Qt.size(720, 405)
             cacheStill: true
         }

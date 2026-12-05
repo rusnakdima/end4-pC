@@ -443,15 +443,9 @@ ContentPage {
                 WallpaperMedia {
                     id: wallpaperMedia
                     anchors.fill: parent
-                    // Raw path: the still is decoded at a capped size and a
-                    // video wallpaper plays here as well as on the desktop.
+                    // Raw path: the still is decoded at a capped size. The
+                    // desktop owns the decoder; this card shows the poster.
                     source: Config.options.background.wallpaperPath
-                    syncGroup: WallpaperVideo.desktopRawSource === Config.options.background.wallpaperPath
-                        ? "desktop"
-                        : ""
-                    playing: !LiveWallpaper.paused
-                    // The desktop keeps the full-size player; this card decodes
-                    // the small preview proxy on the same clock.
                     allowLive: false
                     stillSourceSize.height: 1080
                     fillMode: Image.PreserveAspectCrop

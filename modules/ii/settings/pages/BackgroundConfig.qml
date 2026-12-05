@@ -46,10 +46,7 @@ ContentPage {
                 // Raw path: the still is capped to the card size and the clip
                 // itself plays through the shared clock.
                 source: card.rawPath
-                syncGroup: card.syncGroup
-                playing: !LiveWallpaper.paused
-                // Same clip and clock as the desktop, decoded from the small
-                // preview proxy so the Settings card can move too.
+                // Static poster only; the desktop owns the decoder.
                 allowLive: false
                 stillSourceSize: Qt.size(card.fixedWidth * 1.5, card.fixedHeight * 1.5)
                 fillMode: Image.PreserveAspectCrop

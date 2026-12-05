@@ -303,17 +303,9 @@ Item {
                                 source: Config.options.sidebar.bannerImage !== ""
                                     ? Config.options.sidebar.bannerImage
                                     : Config.options.background.wallpaperPath
-                                // Follow the desktop's playback clock: the
-                                // banner shows the same part of the clip as the
-                                // desktop and the settings preview.
-                                syncGroup: Config.options.sidebar.bannerImage === ""
-                                    && WallpaperVideo.desktopRawSource === Config.options.background.wallpaperPath
-                                    ? "desktop"
-                                    : ""
-                                playing: !LiveWallpaper.paused
-                                // Same clip and clock as the desktop, but a
-                                // small proxy so the banner's own decoder does
-                                // not stutter the panel.
+                                // Static poster only: a video banner shows the
+                                // still generated from the clip. No playback
+                                // clock binding and no second decoder here.
                                 allowLive: false
                                 stillSourceSize: Qt.size(wallpaperRect.width * 2, wallpaperRect.height * 2)
                                 cacheStill: true
