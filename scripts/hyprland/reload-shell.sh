@@ -147,12 +147,11 @@ if [[ -n "$shell_pids" ]]; then
         exit 0
     fi
 
-    if as_target "${env_args[@]}" qs ipc --id "$shell_id" call wallpapers reloadShell >/dev/null 2>&1; then
-        echo "$PROG: quickshell theme reloaded via IPC (instance $shell_id)"
-    else
-        echo "$PROG: IPC reload failed; run Super+/ reload bind manually" >&2
-        exit 1
-    fi
+    # The engine tears down its IPC socket inside Quickshell.reload(true), so
+    # the reply never arrives. Fire the request and return; waiting here froze
+    # sync.sh for the whole ~20s engine restart.
+    as_target "${env_args[@]}" timeout 5 qs ipc --id "$shell_id" call wallpapers reloadShell >/dev/null 2>&1 &
+    echo "$PROG: quickshell theme reload requested (instance $shell_id)"
 else
     echo "$PROG: no running shell; starting one from $shell_config"
     as_target "${env_args[@]}" qs -n -p "$shell_config" >/dev/null 2>&1 &
