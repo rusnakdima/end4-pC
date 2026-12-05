@@ -124,7 +124,27 @@ MouseArea {
         }
     }
 
-    Component.onCompleted: root.probeLiveWalls()
+    // Open the grid in the folder that matches the current wallpaper: images
+    // in the image wallpaper folder, clips in the live-walls folder. Otherwise
+    // the selector always started in Pictures/Wallpapers and a video user saw
+    // only image cells.
+    function openForCurrentWallpaper() {
+        const current = FileUtils.trimFileProtocol(String(Config.options.background.wallpaperPath ?? ""));
+        if (Images.isVideoPath(current)) {
+            const liveDir = root.liveWallsVideoParent || root.liveWallsPath;
+            if (liveDir.length > 0) Wallpapers.setDirectory(liveDir);
+            return;
+        }
+        const imageDir = current.length > 0
+            ? FileUtils.parentDirectory(current)
+            : FileUtils.trimFileProtocol(`${Directories.pictures}/Wallpapers`);
+        if (imageDir.length > 0) Wallpapers.setDirectory(imageDir);
+    }
+
+    Component.onCompleted: {
+        root.probeLiveWalls();
+        root.openForCurrentWallpaper();
+    }
     onLiveWallsCandidatesChanged: root.probeLiveWalls()
     Component.onDestruction: {
         Wallpapers.stopPreview();
