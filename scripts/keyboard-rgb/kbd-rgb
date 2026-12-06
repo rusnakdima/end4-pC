@@ -2,11 +2,24 @@
 #
 # kbd-rgb — keyboard RGB backlight helper for TongFang QC71 (Maibenben X16C).
 #
-# Why this exists: nothing else on the system can drive this keyboard. The
-# qc71_laptop driver refuses to register a lightbar LED (the BIOS reports the
-# capability bit as clear), and the registers everyone reaches for first --
-# lightbar_red/green/blue at 0x0749-0x074b -- belong to a *lightbar* this
-# chassis does not have. Writing them changes the registers and nothing else.
+# Two system interfaces can reach the same 1-zone RGB keyboard:
+#
+#   led  The kernel's standard LED class device (`uniwill:multicolor:kbd_backlight`
+#        or the newer `uniwill:rgb:kbd_backlight`, older out-of-tree builds use
+#        `rgb:kbd_backlight`). This is the supported path on kernels whose
+#        in-tree uniwill_laptop driver exposes the keyboard. It handles static
+#        colour and brightness; it does not expose the keyboard's rainbow bit.
+#
+#   ec   The qc71_laptop debugfs register file. It has the keyboard's rainbow
+#        mode, but only exists when that out-of-tree module is loaded with
+#        debugregs=1. It is the fallback in availability, but preferred when
+#        present because it supports every feature the theme offers.
+#
+# Why this exists: the qc71_laptop driver refuses to register a lightbar LED
+# (the BIOS reports the capability bit as clear), and the registers everyone
+# reaches for first -- lightbar_red/green/blue at 0x0749-0x074b -- belong to a
+# *lightbar* this chassis does not have. Writing them changes the registers and
+# nothing else.
 #
 # The keyboard itself is a 1-zone RGB zone controlled through a different part
 # of EC RAM. That map is documented in the Tuxedo uniwill driver
@@ -20,11 +33,13 @@
 #   0x0767  KBD mode     0x20 = latch the colour, 0x80 = rainbow
 #   0x078c  KBD status   bits7-5 = brightness 0..4, 0x10 = latch
 #
-# Two traps this helper exists to avoid:
+# Two traps the EC path avoids:
 #   * Writing 0,0,0 to the colour registers makes the EC substitute its own
 #     defaults, so "off" is brightness 0 with the colour registers untouched.
 #   * Changing brightness without the 0x10 latch does nothing at all, which is
 #     exactly why editing the raw register looked like it "did not work".
+# The LED class driver already encodes both sequences; the helper only writes
+# its documented multicolor/brightness attributes.
 #
 # Subcommands:
 #   probe                                       capability + current state
@@ -39,13 +54,26 @@
 # `sudo -n`, with no shell involved.
 #
 # Environment overrides (used by the test suite; not needed in production):
-#   KBD_RGB_EC     raw EC RAM file
-#   KBD_RGB_STATE  state file
+#   KBD_RGB_EC       raw EC RAM file
+#   KBD_RGB_LED_DIR  LED class directory (defaults to the uniwill device)
+#   KBD_RGB_STATE    state file
 #
 set -euo pipefail
 
 EC="${KBD_RGB_EC:-/sys/kernel/debug/qc71_laptop/ec}"
 STATE="${KBD_RGB_STATE:-/var/lib/ambxst/kbd-rgb.state}"
+
+# The in-tree driver has used both labels; the out-of-tree tuxedo-drivers
+# release registers the same device as rgb:kbd_backlight.
+LED_CANDIDATES=(
+    "/sys/class/leds/uniwill:multicolor:kbd_backlight"
+    "/sys/class/leds/uniwill:rgb:kbd_backlight"
+    "/sys/class/leds/rgb:kbd_backlight"
+)
+LED=""
+BACKEND=""
+LED_MAX=50
+BRIGHT_MAX=4
 
 REG_RGB_MODE=0x0767
 REG_KBD_R=0x0769
@@ -149,11 +177,6 @@ level_to_pct() { printf '%d' $(( ($1 * 100 + BRIGHTNESS_MAX / 2) / BRIGHTNESS_MA
 # ---------------------------------------------------------------------------
 # commands
 # ---------------------------------------------------------------------------
-backend_check() {
-    [ -e "$EC" ] || emit_err "no EC register file (is qc71_laptop loaded with debugregs=1?)"
-    [ -r "$EC" ] || emit_err "EC register file is not readable (needs root)"
-}
-
 # Reads the keyboard registers into R_/G_/B_ (EC levels), MODE_BYTE and STATUS_BYTE.
 read_live() {
     R_="$(ec_read $REG_KBD_R)"            || emit_err "cannot read the red register"
@@ -199,6 +222,158 @@ verify_color() { # <ec-level r> <ec-level g> <ec-level b>
     fi
 }
 
+# ---------------------------------------------------------------------------
+# LED class backend
+# ---------------------------------------------------------------------------
+# The kernel driver owns the EC latches. This backend only writes the
+# documented multicolor/brightness attributes, which is the supported path on
+# kernels where the in-tree uniwill_laptop driver exposes the keyboard.
+#
+# multi_max_intensity is 50 on the in-tree driver (and on the 4.25.2
+# tuxedo-drivers release built for 7.2+); older kernels used the LED core's
+# 0..255 range. Both are normalised to the same 0..50 "levels" the EC backend
+# reports, so the theme sees one contract whichever backend is active.
+led_max_intensity() { # -> per-channel maximum of the LED device
+    local m=""
+    if [ -r "$LED/multi_max_intensity" ]; then
+        # multi_max_intensity is one value per channel ("50 50 50"); all three
+        # are equal for this device.
+        read -r m _ _ < "$LED/multi_max_intensity" || true
+    fi
+    [[ "$m" =~ ^[0-9]+$ ]] && [ "$m" -gt 0 ] || m=255
+    printf '%d' "$m"
+}
+
+led_level() { # <intensity> <max> -> 0..50
+    printf '%d' $(( ($1 * 50 + $2 / 2) / $2 ))
+}
+
+led_intensity() { # <level 0..50> <max> -> raw intensity
+    printf '%d' $(( ($1 * $2 + 25) / 50 ))
+}
+
+led_level_to_pct() { # <brightness level> <max_brightness> -> percent
+    local lvl=$1 max=$2
+    [ "$max" -gt 0 ] || max=1
+    printf '%d' $(( (lvl * 100 + max / 2) / max ))
+}
+
+led_pct_to_level() { # <percent> <max_brightness> -> 0..max (0 is true off)
+    local pct=$1 max=$2 lvl
+    [ "$max" -gt 0 ] || max=1
+    lvl=$(( (pct * max + 50) / 100 ))
+    [ "$pct" -gt 0 ] && [ "$lvl" -lt 1 ] && lvl=1
+    [ "$lvl" -gt "$max" ] && lvl=$max
+    printf '%d' "$lvl"
+}
+
+led_read_caps() {
+    read -r BRIGHT_MAX < "$LED/max_brightness" 2>/dev/null || BRIGHT_MAX=4
+    [[ "$BRIGHT_MAX" =~ ^[0-9]+$ ]] && [ "$BRIGHT_MAX" -gt 0 ] || BRIGHT_MAX=4
+}
+
+led_read_live() { # sets R_ G_ B_ (0..50 levels) and BRIGHT_LEVEL
+    local ir ig ib
+    read -r ir ig ib < "$LED/multi_intensity" \
+        || emit_err "cannot read $LED/multi_intensity"
+    [[ "$ir" =~ ^[0-9]+$ && "$ig" =~ ^[0-9]+$ && "$ib" =~ ^[0-9]+$ ]] \
+        || emit_err "unexpected contents in $LED/multi_intensity"
+    LED_MAX="$(led_max_intensity)"
+    R_="$(led_level "$ir" "$LED_MAX")"
+    G_="$(led_level "$ig" "$LED_MAX")"
+    B_="$(led_level "$ib" "$LED_MAX")"
+
+    read -r BRIGHT_LEVEL < "$LED/brightness" \
+        || emit_err "cannot read $LED/brightness"
+    [[ "$BRIGHT_LEVEL" =~ ^[0-9]+$ ]] || emit_err "unexpected brightness value"
+    led_read_caps
+}
+
+led_write() { # <level r> <level g> <level b> <brightness level>
+    local ir ig ib
+    LED_MAX="$(led_max_intensity)"
+    ir="$(led_intensity "$1" "$LED_MAX")"
+    ig="$(led_intensity "$2" "$LED_MAX")"
+    ib="$(led_intensity "$3" "$LED_MAX")"
+    # 0,0,0 makes the EC fall back to a faint white (the kernel driver
+    # documents the same). Keep a non-zero colour; brightness 0 is the real
+    # off state on the LED backend.
+    if [ "$ir" -eq 0 ] && [ "$ig" -eq 0 ] && [ "$ib" -eq 0 ]; then
+        ir=1; ig=1; ib=1
+    fi
+    printf '%d %d %d\n' "$ir" "$ig" "$ib" > "$LED/multi_intensity" \
+        || emit_err "cannot write $LED/multi_intensity"
+    printf '%d\n' "$4" > "$LED/brightness" \
+        || emit_err "cannot write $LED/brightness"
+}
+
+led_verify() { # <level r> <level g> <level b> <brightness level>
+    local ir ig ib br got_r got_g got_b i
+    read -r ir ig ib < "$LED/multi_intensity" \
+        || emit_err "cannot read back $LED/multi_intensity"
+    LED_MAX="$(led_max_intensity)"
+    got_r="$(led_level "$ir" "$LED_MAX")"
+    got_g="$(led_level "$ig" "$LED_MAX")"
+    got_b="$(led_level "$ib" "$LED_MAX")"
+    if [ "$got_r" -ne "$1" ] || [ "$got_g" -ne "$2" ] || [ "$got_b" -ne "$3" ]; then
+        emit_err "the LED driver did not keep the colour (wanted $1 $2 $3, read $got_r $got_g $got_b)"
+    fi
+
+    # The EC applies a brightness write asynchronously: the attribute can read
+    # back 0 for a moment after the store returns. Retry instead of failing a
+    # write that the hardware has already accepted.
+    br=""
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        read -r br < "$LED/brightness" || emit_err "cannot read back $LED/brightness"
+        [ "$br" -eq "$4" ] && break
+        sleep 0.1
+    done
+    if [ "$br" -ne "$4" ]; then
+        emit_err "the LED driver did not keep the brightness (wanted $4, read $br)"
+    fi
+}
+
+detect_backend() {
+    local dir
+    # A test may point KBD_RGB_LED_DIR at a synthetic device: use only it and
+    # never fall through to the real LED or modprobe.
+    if [ -n "${KBD_RGB_LED_DIR:-}" ]; then
+        if [ -r "$KBD_RGB_LED_DIR/multi_intensity" ] && [ -r "$KBD_RGB_LED_DIR/brightness" ]; then
+            LED="$KBD_RGB_LED_DIR"; BACKEND="led"; return 0
+        fi
+        [ -r "$EC" ] && { BACKEND="ec"; return 0; }
+        return 1
+    fi
+
+    # The qc71 debugfs path supports the rainbow bit, so it wins when present.
+    [ -r "$EC" ] && { BACKEND="ec"; return 0; }
+
+    for dir in "${LED_CANDIDATES[@]}"; do
+        if [ -r "$dir/multi_intensity" ] && [ -r "$dir/brightness" ]; then
+            LED="$dir"; BACKEND="led"; return 0
+        fi
+    done
+
+    # The tuxedo-drivers package blacklists uniwill_laptop for automatic
+    # loading, but an explicit modprobe is allowed. This makes the first probe
+    # (and the boot-restore ExecCondition) self-healing.
+    if [ "$(id -u)" -eq 0 ]; then
+        modprobe -q uniwill_laptop force=1 2>/dev/null || true
+        sleep 0.2
+        for dir in "${LED_CANDIDATES[@]}"; do
+            if [ -r "$dir/multi_intensity" ] && [ -r "$dir/brightness" ]; then
+                LED="$dir"; BACKEND="led"; return 0
+            fi
+        done
+        [ -r "$EC" ] && { BACKEND="ec"; return 0; }
+    fi
+    return 1
+}
+
+backend_check() {
+    detect_backend || emit_err "no keyboard backlight device (need the uniwill_laptop LED or qc71_laptop debugfs)"
+}
+
 save_state() { # <#RRGGBB> <brightness pct> <mode>
     mkdir -p "$(dirname "$STATE")"
     printf '%s %s %s\n' "$1" "$2" "$3" > "$STATE.tmp"
@@ -224,8 +399,27 @@ payload_color() { # <ec-level r> <ec-level g> <ec-level b> -> "color":"#rrggbb"
     printf '"color":"%s","levels":[%d,%d,%d]' "$(rgb_to_hex "$r" "$g" "$b")" "$1" "$2" "$3"
 }
 
+probe_led() {
+    local off=0 bright_pct=0 off_json="false"
+    led_read_live
+    if [ "$BRIGHT_LEVEL" -eq 0 ]; then
+        off=1
+    else
+        bright_pct="$(led_level_to_pct "$BRIGHT_LEVEL" "$BRIGHT_MAX")"
+    fi
+    [ "$off" -eq 1 ] && off_json="true"
+    emit_ok "\"available\":true,\"backend\":\"led\"," \
+            "$(payload_color "$R_" "$G_" "$B_")," \
+            "\"brightness\":$bright_pct,\"brightnessLevel\":$BRIGHT_LEVEL," \
+            "\"mode\":\"static\",\"rainbow\":false,\"off\":$off_json," \
+            "\"whiteOnly\":false,\"rainbowSupported\":false"
+}
+
 cmd_probe() {
     backend_check
+    if [ "$BACKEND" = "led" ]; then
+        probe_led
+    fi
     read_live
     local bright_level=$(( (STATUS_BYTE >> 5) & 0x07 ))
     local rainbow=0 white=0 off=0 mode="static" bright_pct=0
@@ -249,7 +443,45 @@ cmd_probe() {
             "$(payload_color "$R_" "$G_" "$B_")," \
             "\"brightness\":$bright_pct,\"brightnessLevel\":$bright_level," \
             "\"mode\":\"$mode\",\"rainbow\":$rainbow,\"off\":$off_json," \
-            "\"whiteOnly\":$white_json,\"status\":$STATUS_BYTE,\"modeReg\":$MODE_BYTE"
+            "\"whiteOnly\":$white_json,\"rainbowSupported\":true," \
+            "\"status\":$STATUS_BYTE,\"modeReg\":$MODE_BYTE"
+}
+
+set_led() { # <brightness pct> <mode>; uses RGB_R/G/B
+    local bright="$1" mode="$2" lr lg lb bl is_dark=0 hex off_json="false"
+    [ "$mode" = "rainbow" ] \
+        && emit_err "the kernel LED driver has no keyboard rainbow mode (use the EC backend or a software effect)"
+
+    led_read_caps
+    lr="$(tf_convert "$RGB_R")"
+    lg="$(tf_convert "$RGB_G")"
+    lb="$(tf_convert "$RGB_B")"
+
+    if [ "$RGB_R" -eq 0 ] && [ "$RGB_G" -eq 0 ] && [ "$RGB_B" -eq 0 ]; then
+        # The theme treats black as Off. The LED driver cannot display black
+        # (0,0,0 falls back to faint white), so use its documented off state.
+        lr=1; lg=1; lb=1
+        bl=0
+        bright=0
+        is_dark=1
+    else
+        if [ "$lr" -le 1 ] && [ "$lg" -le 1 ] && [ "$lb" -le 1 ]; then is_dark=1; fi
+        bl="$(led_pct_to_level "$bright" "$BRIGHT_MAX")"
+        # Keep the EC backend's contract: a colour at 0% is the lowest visible
+        # level, not off. Off is the black swatch / the off command above.
+        [ "$bl" -lt 1 ] && bl=1
+    fi
+
+    led_write "$lr" "$lg" "$lb" "$bl"
+    led_verify "$lr" "$lg" "$lb" "$bl"
+
+    hex="$(rgb_to_hex "$RGB_R" "$RGB_G" "$RGB_B")"
+    save_state "$hex" "$bright" "$mode"
+    [ "$is_dark" -eq 1 ] && off_json="true"
+    emit_ok "\"backend\":\"led\",\"mode\":\"static\"," \
+            "$(payload_color "$lr" "$lg" "$lb")," \
+            "\"requested\":\"$hex\",\"brightness\":$bright,\"brightnessLevel\":$bl," \
+            "\"off\":$off_json,\"rainbowSupported\":false"
 }
 
 cmd_set() {
@@ -273,6 +505,10 @@ cmd_set() {
     fi
     [[ "$bright" =~ ^[0-9]+$ ]] || emit_err "brightness must be 0-100"
     [ "$bright" -le 100 ] && [ "$bright" -ge 0 ] || bright=100
+
+    if [ "$BACKEND" = "led" ]; then
+        set_led "$bright" "$mode"
+    fi
 
     local lr lg lb bl is_dark=0
     lr="$(tf_convert "$RGB_R")"
@@ -305,11 +541,19 @@ cmd_set() {
     emit_ok "\"backend\":\"ec\",\"mode\":\"$st_mode\"," \
             "$(payload_color "$lr" "$lg" "$lb")," \
             "\"requested\":\"$hex\",\"brightness\":$bright,\"brightnessLevel\":$bl," \
-            "\"off\":$off_json"
+            "\"off\":$off_json,\"rainbowSupported\":true"
 }
 
 cmd_off() {
     backend_check
+    if [ "$BACKEND" = "led" ]; then
+        # Brightness 0 is the LED driver's documented off state; do not write
+        # 0,0,0, which the EC would turn into a faint white.
+        led_write 1 1 1 0
+        led_verify 1 1 1 0
+        save_state "#000000" 0 static
+        emit_ok "\"backend\":\"led\",\"off\":true,\"brightness\":0,\"brightnessLevel\":0,\"rainbowSupported\":false"
+    fi
     read_live
     # The panel has no true off: brightness 0 and the off bit are both rejected
     # by the EC. The darkest state it will hold is level 1 on every channel at
@@ -321,6 +565,14 @@ cmd_off() {
 
 cmd_save() {
     backend_check
+    if [ "$BACKEND" = "led" ]; then
+        local lcolor lbright
+        led_read_live
+        lcolor="$(rgb_to_hex "$(tf_invert "$R_")" "$(tf_invert "$G_")" "$(tf_invert "$B_")")"
+        lbright="$(led_level_to_pct "$BRIGHT_LEVEL" "$BRIGHT_MAX")"
+        save_state "$lcolor" "$lbright" static
+        emit_ok "\"saved\":true"
+    fi
     read_live
     local color bright mode
     color="$(rgb_to_hex "$(tf_invert "$R_")" "$(tf_invert "$G_")" "$(tf_invert "$B_")")"
@@ -341,6 +593,12 @@ cmd_restore() {
 
 cmd_dump() {
     backend_check
+    if [ "$BACKEND" = "led" ]; then
+        led_read_live
+        printf 'led=%s levels=%d,%d,%d brightness=%d/%d\n' \
+            "$LED" "$R_" "$G_" "$B_" "$BRIGHT_LEVEL" "$BRIGHT_MAX"
+        emit_ok "\"backend\":\"led\",\"red\":$R_,\"green\":$G_,\"blue\":$B_,\"brightnessLevel\":$BRIGHT_LEVEL"
+    fi
     read_live
     printf 'mode=0x%02x red=0x%02x green=0x%02x blue=0x%02x status=0x%02x\n' \
         "$MODE_BYTE" "$R_" "$G_" "$B_" "$STATUS_BYTE"

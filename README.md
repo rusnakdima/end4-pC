@@ -176,8 +176,11 @@ The installer prints the optional `sudo` steps for the Wi‑Fi Direct supplicant
 
 The Settings → Keyboard colour palette, brightness slider and *Match the
 wallpaper colour* need one-time system provisioning (root helper, sudoers rule,
-boot-restore unit): the `qc71_laptop` driver never registers a lightbar LED on
-this BIOS, so no LED-based app can reach the keyboard. After installing, run:
+boot-restore unit). The helper drives the kernel's standard keyboard LED
+interface (`uniwill:multicolor:kbd_backlight`) when the in-tree
+`uniwill_laptop` driver exposes it, and otherwise falls back to the qc71
+debugfs registers (which also carry the keyboard's rainbow bit). After
+installing, run:
 
 ```bash
 cd ~/.config/quickshell/end4-pC/scripts/keyboard-rgb

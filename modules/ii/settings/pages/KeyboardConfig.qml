@@ -961,11 +961,23 @@ ContentPage {
                 // per channel, or the firmware's own cycling effect.
                 ConfigSwitch {
                     Layout.fillWidth: true
-                    visible: Brightness.kbMonitor.available
+                    visible: Brightness.kbMonitor.available && Brightness.kbMonitor.rainbowSupported
                     buttonIcon: "auto_awesome"
                     text: Translation.tr("Rainbow cycling")
                     checked: Brightness.kbMonitor.rainbow
                     onCheckedChanged: Brightness.kbMonitor.setMode(checked ? "rainbow" : "static")
+                }
+
+                // The kernel LED driver has no keyboard rainbow attribute, so
+                // say why the switch is missing instead of letting it vanish.
+                Text {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 500
+                    visible: Brightness.kbMonitor.available && !Brightness.kbMonitor.rainbowSupported
+                    text: Translation.tr("This kernel driver exposes a static keyboard colour only; the palette, brightness and wallpaper matching still work.")
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    color: Appearance.colors.colSubtext
+                    wrapMode: Text.WordWrap
                 }
 
                 // The panel has 51 steps per channel, so some picks land a shade

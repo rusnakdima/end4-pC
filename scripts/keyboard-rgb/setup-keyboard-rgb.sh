@@ -12,8 +12,9 @@
 #   3. unit       /etc/systemd/system/kbd-rgb-restore.service  (colour at boot)
 #   4. legacy     disables kbd-backlight-restore.service and points the old
 #                 script path at the new helper
-#   5. module     verifies qc71_laptop is loaded with debugregs=1, which is what
-#                 exposes the raw EC RAM file the helper writes
+#   5. driver     loads the in-tree uniwill_laptop LED interface when the
+#                 kernel has it (force=1; this chassis is not in its DMI
+#                 table), or verifies the qc71_laptop debugfs fallback
 #
 # Usage:
 #   sudo ./setup-keyboard-rgb.sh                 # install (user = $SUDO_USER)
@@ -36,6 +37,10 @@ LEGACY_SCRIPT="/usr/local/bin/kbd-backlight-restore.sh"
 LEGACY_SHIM="$HERE/../kbd-backlight-restore.sh"
 STATE_DIR="/var/lib/ambxst"
 EC_FILE="/sys/kernel/debug/qc71_laptop/ec"
+LED_DIR="/sys/class/leds/uniwill:multicolor:kbd_backlight"
+LED_DIR_ALT="/sys/class/leds/uniwill:rgb:kbd_backlight"
+LED_DIR_COMPAT="/sys/class/leds/rgb:kbd_backlight"
+MODPROBE_CONF="/etc/modprobe.d/zz-kbd-rgb.conf"
 
 THEME_USER="${SUDO_USER:-dmitriy}"
 MODE="install"
@@ -86,6 +91,43 @@ EOF
         || fail "visudo rejected $SUDOERS"
 }
 
+install_kbd_driver() {
+    # The in-tree uniwill_laptop driver exposes the keyboard as a standard LED
+    # class device, but tuxedo-drivers blacklists it for automatic loading and
+    # this chassis is not in its DMI table, so an explicit load with force=1 is
+    # needed. kbd-rgb repeats that modprobe itself, which makes the first probe
+    # and the boot-restore ExecCondition self-healing; this file only keeps the
+    # option documented for a manual load.
+    cat > "$MODPROBE_CONF" <<'EOF'
+# Managed by end4-pC scripts/keyboard-rgb/setup-keyboard-rgb.sh -- do not edit.
+options uniwill_laptop force=1
+EOF
+
+    # Do not load a second vendor driver when the qc71 debugfs path is already
+    # available: the EC backend supports rainbow and avoids the driver's fan
+    # side effects.
+    if [ -r "$EC_FILE" ]; then
+        ok "qc71 EC register file present; using the EC backend"
+        return 0
+    fi
+
+    if modprobe -q uniwill_laptop force=1 2>/dev/null; then
+        ok "uniwill_laptop loaded (force=1)"
+    else
+        warn "could not load uniwill_laptop; the qc71 EC fallback may still work"
+    fi
+    sleep 0.2
+
+    local dir
+    for dir in "$LED_DIR" "$LED_DIR_ALT" "$LED_DIR_COMPAT"; do
+        if [ -e "$dir/multi_intensity" ]; then
+            ok "keyboard LED interface present: $dir"
+            return 0
+        fi
+    done
+    warn "keyboard LED interface not present"
+}
+
 install_unit() {
     mkdir -p "$STATE_DIR"
     cat > "$UNIT" <<EOF
@@ -134,27 +176,41 @@ remove_legacy() {
 # verification (shared by install and --check)
 # ---------------------------------------------------------------------------
 check_module() {
-    if ! grep -q '^qc71_laptop ' /proc/modules 2>/dev/null; then
-        fail "qc71_laptop not loaded (check /etc/modules-load.d/qc71-laptop.conf)"
-        return
-    fi
-    ok "qc71_laptop loaded"
-    if [ -r /sys/module/qc71_laptop/parameters/debugregs ]; then
-        if [ "$(cat /sys/module/qc71_laptop/parameters/debugregs)" = "Y" ]; then
-            ok "debugregs=1 (raw EC RAM exposed in debugfs)"
-        else
-            fail "debugregs is off: set 'options qc71_laptop debugregs=1' in /etc/modprobe.d/qc71_laptop.conf and reboot"
+    local dir found=0
+    for dir in "$LED_DIR" "$LED_DIR_ALT" "$LED_DIR_COMPAT"; do
+        if [ -r "$dir/multi_intensity" ] && [ -r "$dir/brightness" ]; then
+            ok "keyboard LED interface: $dir"
+            found=1
+            break
         fi
-    fi
+    done
+
     if [ -e "$EC_FILE" ]; then
-        ok "EC register file present: $EC_FILE"
         if [ -r "$EC_FILE" ]; then
-            ok "EC register file readable"
+            ok "qc71 EC register file present: $EC_FILE"
+            found=1
         else
             fail "$EC_FILE is not readable as root"
         fi
-    else
-        fail "missing $EC_FILE — without it there is no path to the keyboard"
+    fi
+
+    if [ "$found" -eq 0 ]; then
+        if [ "$EUID" -eq 0 ]; then
+            # An explicit load works despite the tuxedo-drivers blacklist.
+            modprobe -q uniwill_laptop force=1 2>/dev/null || true
+            sleep 0.2
+            for dir in "$LED_DIR" "$LED_DIR_ALT" "$LED_DIR_COMPAT"; do
+                if [ -r "$dir/multi_intensity" ] && [ -r "$dir/brightness" ]; then
+                    ok "keyboard LED interface: $dir (after modprobe)"
+                    found=1
+                    break
+                fi
+            done
+        fi
+    fi
+
+    if [ "$found" -eq 0 ]; then
+        fail "no keyboard backlight interface: load uniwill_laptop (force=1) or qc71_laptop with debugregs=1"
     fi
 }
 
@@ -207,6 +263,7 @@ do_install() {
     log "installing (theme user=$THEME_USER)"
     install_helper
     install_sudoers
+    install_kbd_driver
     install_unit
     remove_legacy
     verify
@@ -216,10 +273,10 @@ do_uninstall() {
     need_root
     [ -x "$HELPER_DST" ] && "$HELPER_DST" save >/dev/null 2>&1 || true
     systemctl disable --now kbd-rgb-restore.service >/dev/null 2>&1 || true
-    rm -f "$UNIT" "$SUDOERS" "$HELPER_DST"
+    rm -f "$UNIT" "$SUDOERS" "$HELPER_DST" "$MODPROBE_CONF"
     systemctl daemon-reload 2>/dev/null || true
-    log "removed: helper, sudoers, kbd-rgb-restore.service"
-    log "kept:    $STATE_DIR/kbd-rgb.state (your colour), the qc71_laptop module"
+    log "removed: helper, sudoers, kbd-rgb-restore.service, modprobe option"
+    log "kept:    $STATE_DIR/kbd-rgb.state (your colour), the loaded kernel modules"
     log "note:    the legacy restore service stays removed"
 }
 

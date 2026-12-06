@@ -2,7 +2,7 @@
 
 > Set the keyboard backlight colour from Settings, follow the wallpaper's colour, and make it work at the system level — because no LED app can drive this machine's keyboard.
 
-**Status**: Completed
+**Status**: Completed (LED class backend added 2026-12-06)
 **Created**: 2026-11-15
 **Owner**: general
 
@@ -73,6 +73,7 @@ than an app that cannot reach the hardware.
 | 2026-11-15 | Follow `Appearance.colors`, not a wallpaper sample | Same mechanism as every dynamic UI element |
 | 2026-11-15 | One switch, manual pick turns it off | One source of truth for the panel |
 | 2026-11-15 | Read 5 registers, not a 48-byte span | Each EC byte costs ~55 ms; span ×2 was 5.76 s |
+| 2026-12-06 | Prefer EC debugfs, fall back to the in-tree keyboard LED class | The EAC kernel (7.3.7) has no qc71 debugfs module but exposes `uniwill:multicolor:kbd_backlight`; EC keeps rainbow where available |
 
 ## Progress Notes
 - [2026-11-15] Diagnosis: `exec([])` in the old probe ran an **empty command**,
@@ -94,3 +95,14 @@ than an app that cannot reach the hardware.
   and off-bit writes are undone by the EC within ~2 s).
 - [2026-11-15] A rival source (`Appearance.wallpaperDominant`, sampled with
   `ColorQuantizer`) was added and then removed so exactly one mechanism remains.
+- [2026-12-06] The gaming/EAC kernel (7.3.7-2-cachyos-eac) has no
+  `qc71_laptop` debugfs module, so the helper reported "no device". Its in-tree
+  `uniwill_laptop` driver exposes the keyboard as
+  `uniwill:multicolor:kbd_backlight` (intensity 0…50, brightness 0…4,
+  brightness 0 = true off, no keyboard rainbow). Added that as a second
+  backend, with the EC debugfs path still preferred when present because it
+  exposes the rainbow bit. `setup-keyboard-rgb.sh` now loads
+  `uniwill_laptop force=1`; the helper repeats the explicit modprobe on first
+  probe. LED writes are verified with a brightness retry (the EC applies the
+  brightness store asynchronously, ~250 ms), and the Settings rainbow switch is
+  hidden when the backend reports `rainbowSupported:false`.

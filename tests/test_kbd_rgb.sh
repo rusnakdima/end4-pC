@@ -2,19 +2,22 @@
 #
 # Regression test for the keyboard RGB helper (scripts/keyboard-rgb/kbd-rgb).
 #
-# The helper writes a real EC through debugfs, which only exists as root on
-# real hardware, so every case runs against a synthetic EC image injected with
-# KBD_RGB_EC. That keeps the test hermetic and pins down the contract the shell
-# depends on:
+# The helper normally writes a real EC through debugfs or the kernel LED class,
+# and both only exist as root on real hardware, so every case runs against a
+# synthetic EC image (KBD_RGB_EC) or a synthetic LED directory
+# (KBD_RGB_LED_DIR). That keeps the test hermetic and pins down the contract
+# the shell depends on:
 #
 #   * exactly one line of valid JSON on stdout, whatever happens
 #   * exit 0 on success, 1 on a rejected argument or a failed write
 #   * colour converted with the driver's own formula, 0..255 -> 0..50
-#   * brightness clamped to levels 1..4 (level 0 is rejected by the EC), held
-#     in bits 7-5 of 0x078c with the 0x10 latch set
-#   * the colour latch 0x20 is set in mode 0x0767
-#   * "off" is the darkest state that holds (1 per channel at level 1), because
-#     the EC rejects both brightness 0 and rewrites 0,0,0 with its own default
+#   * EC: brightness clamped to levels 1..4 (level 0 is rejected by the EC),
+#     held in bits 7-5 of 0x078c with the 0x10 latch set
+#   * EC: the colour latch 0x20 is set in mode 0x0767
+#   * EC: "off" is the darkest state that holds (1 per channel at level 1),
+#     because the EC rejects both brightness 0 and rewrites 0,0,0
+#   * LED: multi_intensity 0..50, brightness 0..4 (0 is true off), and the
+#     keyboard rainbow mode is rejected because the kernel driver has none
 #
 # Run:  bash tests/test_kbd_rgb.sh
 set -u
@@ -42,6 +45,17 @@ EC_SIZE=2048      # must cover 0x078f
 
 EC_FILE="$WORK/ec"
 STATE="$WORK/state"
+LED_DIR="$WORK/led"
+NO_LED="$WORK/no-led"
+
+reset_led() {
+    mkdir -p "$LED_DIR"
+    printf '0 50 50\n' > "$LED_DIR/multi_intensity"
+    printf '50 50 50\n' > "$LED_DIR/multi_max_intensity"
+    printf '1\n' > "$LED_DIR/brightness"
+    printf '4\n' > "$LED_DIR/max_brightness"
+    rm -f "$STATE"
+}
 
 reset_ec() {
     # A sparse file of zeros: a clean EC image.
@@ -56,6 +70,8 @@ reset_ec() {
 
 export KBD_RGB_EC="$EC_FILE"
 export KBD_RGB_STATE="$STATE"
+# Keep the EC cases hermetic even on a machine that has the real LED device.
+export KBD_RGB_LED_DIR="$NO_LED"
 
 poke() { printf '%b' "$(printf '\\x%02x' "$2")" | dd of="$EC_FILE" bs=1 seek="$1" conv=notrunc 2>/dev/null; }
 peek() { dd if="$EC_FILE" bs=1 skip="$1" count=1 2>/dev/null | od -An -tu1 | tr -d ' \n'; }
@@ -95,6 +111,8 @@ else:
 }
 
 status_level() { printf '%d' $(( ( $(peek $M_STATUS) >> 5 ) & 0x07 )); }
+led_intensity() { tr -d '\n' < "$LED_DIR/multi_intensity"; }
+led_brightness() { tr -d '\n' < "$LED_DIR/brightness"; }
 
 # ---------------------------------------------------------------------------
 echo "test: a missing EC image is a clean error, not a crash"
@@ -229,6 +247,66 @@ rm -f "$STATE"
 run 0 restore
 field restored; [ "$VAL" = "false" ] || die "empty restore said restored=$VAL"
 say "state round-trip holds"
+
+# ---------------------------------------------------------------------------
+echo "test: LED backend probe reports the device's current state"
+reset_led
+export KBD_RGB_LED_DIR="$LED_DIR"
+run 0 probe
+field available;        [ "$VAL" = "true" ]  || die "LED available=$VAL"
+field backend;          [ "$VAL" = "led" ]   || die "LED backend=$VAL"
+field color;            [ "$VAL" = "#00ffff" ] || die "LED color=$VAL, expected #00ffff"
+field brightness;       [ "$VAL" = "25" ]    || die "LED brightness=$VAL, expected 25"
+field brightnessLevel;  [ "$VAL" = "1" ]     || die "LED brightnessLevel=$VAL, expected 1"
+field rainbowSupported; [ "$VAL" = "false" ] || die "LED rainbowSupported=$VAL"
+say "LED probe: $OUT"
+
+echo "test: LED colour uses the same 0..255 -> 0..50 levels"
+reset_led
+run 0 set --color "#ff9800" --brightness 100
+[ "$(led_intensity)" = "50 29 0" ] || die "LED intensity=$(led_intensity), expected 50 29 0"
+[ "$(led_brightness)" = "4" ] || die "LED brightness=$(led_brightness), expected 4"
+run 0 probe
+field color; [ "$VAL" = "#ff9400" ] || die "LED snapped colour=$VAL, expected #ff9400"
+say "#ff9800 -> LED 50 29 0, preview #ff9400"
+
+echo "test: LED brightness maps 25/50/75/100 onto levels 1/2/3/4"
+for pair in "100 4" "75 3" "50 2" "25 1"; do
+    set -- $pair
+    run 0 set --color "#ffffff" --brightness "$1"
+    [ "$(led_brightness)" = "$2" ] || die "${1}% -> LED level $(led_brightness), expected $2"
+done
+say "LED brightness levels hold"
+
+echo "test: black is the true off state on the LED backend"
+reset_led
+run 0 set --color "#ff0000" --brightness 100
+run 0 set --color "#000000" --brightness 100
+[ "$(led_brightness)" = "0" ] || die "black left LED brightness $(led_brightness), expected 0"
+[ "$(led_intensity)" = "1 1 1" ] || die "black left LED intensity $(led_intensity), expected 1 1 1"
+run 0 probe
+field off; [ "$VAL" = "true" ] || die "LED probe did not report off"
+field brightness; [ "$VAL" = "0" ] || die "LED probe brightness=$VAL while off"
+say "black -> brightness 0, off:true"
+
+echo "test: the LED backend rejects the keyboard rainbow mode"
+reset_led
+BEFORE="$(led_intensity)/$(led_brightness)"
+run 1 set --color "#ff0000" --mode rainbow
+field error; [ -n "$VAL" ] || die "no error for rainbow on LED"
+[ "$(led_intensity)/$(led_brightness)" = "$BEFORE" ] || die "rejected rainbow changed the LED"
+say "rainbow rejected without touching the device"
+
+echo "test: LED state round-trips through save and restore"
+reset_led
+run 0 set --color "#4caf50" --brightness 75
+run 0 restore
+run 0 probe
+field color; [ "$VAL" = "#47ad4d" ] || die "LED restored colour=$VAL, expected #47ad4d"
+field brightness; [ "$VAL" = "75" ] || die "LED restored brightness=$VAL"
+say "LED state round-trip holds"
+
+export KBD_RGB_LED_DIR="$NO_LED"
 
 # ---------------------------------------------------------------------------
 echo "test: the installed helper is byte-identical to the repo copy"
