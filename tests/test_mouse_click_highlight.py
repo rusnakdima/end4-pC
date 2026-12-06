@@ -84,5 +84,29 @@ class MouseClickServiceTest(unittest.TestCase):
             self.assertIn(needle, text)
 
 
+class MouseClickOverlayTest(unittest.TestCase):
+    def overlay(self):
+        return source("modules/ii/utilities/MouseClickRipple.qml")
+
+    def test_overlay_is_click_through(self):
+        text = self.overlay()
+        for needle in ("mask: Region { item: null }",
+                       "WlrLayershell.keyboardFocus: WlrKeyboardFocus.None",
+                       "WlrLayershell.layer: WlrLayer.Overlay"):
+            self.assertIn(needle, text)
+
+    def test_overlay_uses_global_coordinates_and_both_colors(self):
+        text = self.overlay()
+        self.assertIn("screen?.x", text)
+        self.assertIn("screen?.y", text)
+        self.assertIn("colPrimary", text)
+        self.assertIn("colSecondary", text)
+
+    def test_both_families_load_the_overlay(self):
+        for family in ("panelFamilies/IllogicalImpulseFamily.qml",
+                       "panelFamilies/WaffleFamily.qml"):
+            self.assertIn("PanelLoader { component: MouseClickRipple", source(family))
+
+
 if __name__ == "__main__":
     unittest.main()

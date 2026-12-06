@@ -57,6 +57,7 @@ Scope {
     PanelLoader { component: ScreenCorners {} }
     PanelLoader { component: ScreenTranslator {} }
     PanelLoader { component: FindMouseOverlay {} }
+    PanelLoader { component: MouseClickRipple {} }
     PanelLoader { component: ScreenRuler {} }
     PanelLoader { component: SessionScreen {} }
     PanelLoader { component: SidebarLeft {} }

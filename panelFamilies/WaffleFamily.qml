@@ -51,6 +51,7 @@ Scope {
     PanelLoader { component: Overlay {} }
     PanelLoader { component: ScreenTranslator {} }
     PanelLoader { component: FindMouseOverlay {} }
+    PanelLoader { component: MouseClickRipple {} }
     PanelLoader { component: ScreenRuler {} }
     PanelLoader { component: WallpaperSelector {} }
     PanelLoader { component: WindowSwitcher {} }
