@@ -34,7 +34,9 @@ Scope {
     function triggerOsd() {
         // Purely visual: never close panels or touch focus.
         GlobalStates.osdVolumeOpen = true;
-        osdTimeout.restart();
+        // Repeated volume events (including held-key repeats) must not push
+        // the hide deadline back indefinitely: the first event owns the timer.
+        if (!osdTimeout.running) osdTimeout.restart();
     }
 
     Timer {
