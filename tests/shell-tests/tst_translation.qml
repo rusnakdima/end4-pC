@@ -71,8 +71,8 @@ TestCase {
         // The hosted fixture symlinks en_US.json; keep this count in sync with
         // that file (including the 10 global-search tab keys, the 3 app rule
         // pin keys and the 2 app rule status keys added in 2026-12).
-        verify(waitForTranslations(2020));
-        verify(Object.keys(Translation.translations).length >= 2020,
+        verify(waitForTranslations(2039));
+        verify(Object.keys(Translation.translations).length >= 2039,
             "English translations are missing keys added by this checkout");
         for (const title of ["Display & Appearance", "Account", "Control Center",
                              "Config & Backups", "Sidebar quick toggles"]) {
@@ -82,19 +82,19 @@ TestCase {
     }
 
     function test_tr_returns_the_translation_of_an_existing_key() {
-        verify(waitForTranslations(2020));
+        verify(waitForTranslations(2039));
         verify("Unknown device" in Translation.translations);
         compare(Translation.tr("Unknown device"), Translation.translations["Unknown device"]);
         compare(Translation.tr("Unknown device"), "Unknown device");
     }
 
     function test_tr_returns_the_key_when_the_translation_is_missing() {
-        verify(waitForTranslations(2020));
+        verify(waitForTranslations(2039));
         compare(Translation.tr("No Such Key At All"), "No Such Key At All");
     }
 
     function test_tr_of_an_empty_string_is_empty() {
-        verify(waitForTranslations(2020));
+        verify(waitForTranslations(2039));
         compare(Translation.tr(""), "");
     }
 }

@@ -2033,5 +2033,9 @@
     "Install hypr-persist with yay to save sessions": "Install hypr-persist with yay to save sessions",
     "Open with": "Open with",
     "Files": "Files",
-    "Images": "Images"
+    "Images": "Images",
+    "MoeWalls": "MoeWalls",
+    "Search MoeWalls": "Search MoeWalls",
+    "Source": "Source",
+    "No live wallpapers found": "No live wallpapers found"
 }
