@@ -64,5 +64,25 @@ class MouseClickBindsTest(unittest.TestCase):
         self.assertIn("quickshell:mouseClickRipple:toggle", generated)
 
 
+class MouseClickServiceTest(unittest.TestCase):
+    def service(self):
+        return source("services/MouseClickHighlight.qml")
+
+    def test_service_registers_three_global_shortcuts(self):
+        text = self.service()
+        for name in ("mouseClickRipple:left", "mouseClickRipple:right",
+                     "mouseClickRipple:toggle"):
+            self.assertIn('name: "%s"' % name, text)
+
+    def test_service_reads_cursor_from_hyprctl(self):
+        self.assertIn('command: ["hyprctl", "-j", "cursorpos"]', self.service())
+
+    def test_service_exposes_position_button_and_sequence(self):
+        text = self.service()
+        for needle in ("property int sequence", "property string button",
+                       "property var position", "function toggle()"):
+            self.assertIn(needle, text)
+
+
 if __name__ == "__main__":
     unittest.main()
