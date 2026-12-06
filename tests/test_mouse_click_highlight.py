@@ -20,5 +20,49 @@ class MouseClickHighlightConfigTest(unittest.TestCase):
         self.assertIn("Mouse click ripple", source("translations/en_US.json"))
 
 
+class MouseClickBindsTest(unittest.TestCase):
+    def binds(self):
+        import json
+        return json.loads(source("defaults/hyprland/keybinds.json"))["binds"]
+
+    def by_combo(self):
+        return {b.get("combo", ""): b for b in self.binds()}
+
+    def test_both_mouse_binds_are_non_consuming(self):
+        combos = self.by_combo()
+        for combo in ("mouse:272", "mouse:273"):
+            self.assertIn(combo, combos)
+            self.assertIs(combos[combo].get("options", {}).get("non_consuming"), True)
+
+    def test_toggle_bind_is_super_shift_h(self):
+        combos = self.by_combo()
+        self.assertIn("SUPER + SHIFT + H", combos)
+        self.assertEqual(
+            combos["SUPER + SHIFT + H"]["dispatch"]["arg"]["value"],
+            "quickshell:mouseClickRipple:toggle",
+        )
+
+    def test_generated_code_has_no_monitor_names(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / "main.lua"
+            custom = Path(tmp) / "custom.lua"
+            commands = Path(tmp) / "commands.json"
+            subprocess.run([
+                "python3", str(REPO / "scripts/hyprland/generate_keybinds.py"),
+                "--catalog", str(REPO / "defaults/hyprland/keybinds.json"),
+                "--main-out", str(main), "--custom-out", str(custom),
+                "--commands-out", str(commands),
+            ], check=True, capture_output=True)
+            generated = main.read_text() + custom.read_text()
+        for name in ("DP-", "eDP-", "HDMI-"):
+            self.assertNotIn(name, generated)
+        self.assertIn('hl.bind("mouse:272"', generated)
+        self.assertIn('hl.bind("mouse:273"', generated)
+        self.assertIn("non_consuming = true", generated)
+        self.assertIn("quickshell:mouseClickRipple:toggle", generated)
+
+
 if __name__ == "__main__":
     unittest.main()
