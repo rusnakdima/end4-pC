@@ -15,4 +15,9 @@ restore_layout = true         # dwindle + master tiling reconstruction
 exclude = [
     "^xdg-desktop-portal.*",
     "^org\\.kde\\.polkit.*",
+    # The terminal must open tiled like any other app. hypr-persist reapplies
+    # a saved fullscreen flag on spawn, which made every new kitty window
+    # open maximized over the rest of the desktop. SUPER+D still maximizes
+    # it when asked.
+    "^kitty$",
 ]
