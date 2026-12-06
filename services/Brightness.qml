@@ -185,7 +185,9 @@ Singleton {
         }
 
         Behavior on multipliedBrightness {
-            enabled: monitor.animateChanges
+            // Do not animate from the default 0 when the backend is still
+            // initializing after a reload -- that briefly paints full black.
+            enabled: monitor.ready && monitor.animateChanges
             NumberAnimation {
                 duration: 200
                 easing.type: Easing.BezierSpline
@@ -321,6 +323,10 @@ Singleton {
         property string color: "#ffffff"
         property var levels: [0, 0, 0]
         property bool rainbow: false
+        // The EC backend exposes the panel's firmware rainbow bit. The kernel
+        // LED driver only exposes a static RGB colour, so the switch is hidden
+        // rather than pretending it works.
+        property bool rainbowSupported: true
         property bool off: false
         property string backend: ""
         property bool available: false
@@ -417,6 +423,10 @@ Singleton {
 
         function setMode(mode: string): void {
             if (!kbMonitor.available) return;
+            if (mode === "rainbow" && !kbMonitor.rainbowSupported) {
+                kbMonitor.report(false, Translation.tr("Rainbow cycling is not available with this keyboard driver"));
+                return;
+            }
             kbMonitor.rainbow = mode === "rainbow";
             kbMonitor.off = false;
             kbMonitor.schedule();
@@ -558,6 +568,8 @@ Singleton {
             if (typeof data.color === "string") kbMonitor.color = data.color;
             if (Array.isArray(data.levels)) kbMonitor.levels = data.levels;
             if (typeof data.off === "boolean") kbMonitor.off = data.off;
+            if (typeof data.rainbowSupported === "boolean")
+                kbMonitor.rainbowSupported = data.rainbowSupported;
             if (!applyTimer.running) {
                 if (typeof data.mode === "string") kbMonitor.rainbow = data.mode === "rainbow";
                 if (typeof data.brightness === "number")
@@ -569,6 +581,8 @@ Singleton {
             kbMonitor.available = data.available !== false;
             if (!kbMonitor.available) return;
             kbMonitor.backend = typeof data.backend === "string" ? data.backend : "";
+            if (typeof data.rainbowSupported === "boolean")
+                kbMonitor.rainbowSupported = data.rainbowSupported;
             // The helper reports the closest colour it could display, which is
             // what the page must preview -- not the value that was requested.
             if (typeof data.color === "string") kbMonitor.color = data.color;
@@ -811,7 +825,7 @@ Singleton {
 
             screen: modelData
             color: Qt.rgba(0, 0, 0, dimWindow.dimOpacity)
-            visible: dimWindow.dimOpacity > 0.001
+            visible: dimWindow.monitor?.ready === true && dimWindow.dimOpacity > 0.001
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.namespace: "quickshell:brightness-dim"

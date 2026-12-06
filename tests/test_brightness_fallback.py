@@ -37,6 +37,13 @@ class BrightnessFallbackTest(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, BRIGHTNESS)
 
+    def test_dim_layer_waits_for_the_backend_before_painting(self):
+        # During a theme reload the monitor object exists before its DDC/sysfs
+        # probe and saved software level are loaded. Painting then uses the
+        # default brightness 0, which covers the whole screen in black.
+        self.assertIn("dimWindow.monitor?.ready === true", BRIGHTNESS)
+        self.assertIn("enabled: monitor.ready && monitor.animateChanges", BRIGHTNESS)
+
     def test_dim_layer_never_uses_a_non_finite_opacity(self):
         # A NaN alpha can be interpreted as fully opaque by Qt Quick, which
         # paints an almost-black fullscreen layer on the external monitor
