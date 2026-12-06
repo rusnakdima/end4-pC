@@ -60,7 +60,10 @@ push_hyprland_options() {
       (
         (.hyprland.hyprOptions // [])[]
         | select(.key != null and .value != null)
-        | [ .key, (.value | asval) ]
+        # Settings stores "" for "Default". Sending that literally writes
+        # an empty enum value into Lua; [[EMPTY]] tells hyprconfigurator to
+        # remove the key instead.
+        | [ .key, (if .value == "" then "[[EMPTY]]" else (.value | asval) end) ]
       ),
       (
         .hyprland as $h
