@@ -21,6 +21,9 @@ MouseArea {
     property string selectedColorGroup: ""
     property bool toolbarVisible: showControls || Config.options.wallpaperSelector.showSearchbar
     property bool filterFieldFocused: false
+    // The MoeWalls field lets arrows through to the grid while it is focused;
+    // the local field deliberately swallows them for its own text cursor.
+    property bool moeSearchFocused: false
     property Item activeFilterField: null
 
     // The "Live walls" shortcut follows the folder configured in
@@ -154,6 +157,7 @@ MouseArea {
         { icon: "home",       name: "Home   ",       path: `${Directories.home}`,                alwaysVisible: Config.options.wallpaperSelector.showHomePath },
         { icon: "wallpaper",  name: "Wallpapers   ", path: `${Directories.pictures}/Wallpapers`, alwaysVisible: true },
         { icon: "video_library", name: "Live walls   ", path: root.liveWallsPath, alwaysVisible: true },
+        { icon: "movie", name: "MoeWalls   ", source: "moewalls", path: root.liveWallsPath, alwaysVisible: true },
         { 
             icon: "image",     
             name: Config.options.wallpaperSelector.userPath?.trim().length > 0 
@@ -256,19 +260,19 @@ MouseArea {
             Wallpapers.navigateForward();
             event.accepted = true;
         } else if (event.key === Qt.Key_Left) {
-            if (!root.filterFieldFocused) gridLoader.item?.moveSelection(-1);
+            if (!root.filterFieldFocused || root.moeSearchFocused) gridLoader.item?.moveSelection(-1);
             event.accepted = true;
         } else if (event.key === Qt.Key_Right) {
-            if (!root.filterFieldFocused) gridLoader.item?.moveSelection(1);
+            if (!root.filterFieldFocused || root.moeSearchFocused) gridLoader.item?.moveSelection(1);
             event.accepted = true;
         } else if (event.key === Qt.Key_Up) {
-            if (!root.filterFieldFocused) gridLoader.item?.moveSelection(-root.columns);
+            if (!root.filterFieldFocused || root.moeSearchFocused) gridLoader.item?.moveSelection(-root.columns);
             event.accepted = true;
         } else if (event.key === Qt.Key_Down) {
-            if (!root.filterFieldFocused) gridLoader.item?.moveSelection(root.columns);
+            if (!root.filterFieldFocused || root.moeSearchFocused) gridLoader.item?.moveSelection(root.columns);
             event.accepted = true;
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (!root.filterFieldFocused) gridLoader.item?.activateCurrent();
+            if (!root.filterFieldFocused || root.moeSearchFocused) gridLoader.item?.activateCurrent();
             event.accepted = true;
         } else if (event.key === Qt.Key_Backspace) {
             if (!root.filterFieldFocused) {
@@ -425,7 +429,9 @@ MouseArea {
                                         implicitHeight: 38
                                         buttonRadius: height / 2
                                         visible: modelData.alwaysVisible
-                                        toggled: Wallpapers.directory === Qt.resolvedUrl(modelData.path)
+                                        toggled: modelData.source
+                                            ? root.source === modelData.source
+                                            : Wallpapers.directory === Qt.resolvedUrl(modelData.path)
                                         colBackgroundToggled: Appearance.colors.colSecondaryContainer
                                         colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
                                         colRippleToggled: Appearance.colors.colSecondaryContainerActive
@@ -440,7 +446,12 @@ MouseArea {
                                             // modelData.path already carries
                                             // the probed live-walls folder
                                             // when there is one.
-                                            Wallpapers.setDirectory(modelData.path, true);
+                                            if (modelData.source) {
+                                                root.source = modelData.source;
+                                                root.forceActiveFocus();
+                                            } else {
+                                                Wallpapers.setDirectory(modelData.path, true);
+                                            }
                                         }
                                         contentItem: RowLayout {
                                             anchors.fill: parent
@@ -464,7 +475,7 @@ MouseArea {
                         }
 
                         Loader {
-                            active: root.source !== "local" && root.source !== "blapples" && root.source !== "naive" && root.source !== "wallhaven"
+                            active: root.source !== "local" && root.source !== "blapples" && root.source !== "naive" && root.source !== "wallhaven" && root.source !== "moewalls"
                             visible: active
                             sourceComponent: RowLayout {
                                 spacing: 4
@@ -537,6 +548,7 @@ MouseArea {
                             implicitWidth: 120
                             model: [
                                 { value: "local",     displayName: Translation.tr("Local") },
+                { value: "moewalls",  displayName: Translation.tr("MoeWalls") },
                                 { value: "wallhaven", displayName: Translation.tr("Wallhaven") },
                                 { value: "blapples",  displayName: Translation.tr("Blapples") },
                                 { value: "naive",     displayName: Translation.tr("NA-ive") },
@@ -598,12 +610,22 @@ MouseArea {
                         }
                         sourceComponent: root.source === "local" ? localGridComponent
                             : root.source === "wallhaven" ? wallhavenGridComponent
+                            : root.source === "moewalls" ? moewallsGridComponent
                             : onlineGridComponent
                     }
 
                     Component {
                         id: localGridComponent
                         LocalWallpaperGrid {
+                            columns: root.columns
+                            previewCellAspectRatio: root.previewCellAspectRatio
+                            onWallpaperSelected: path => root.selectWallpaperPath(path)
+                        }
+                    }
+
+                    Component {
+                        id: moewallsGridComponent
+                        MoeWallsGrid {
                             columns: root.columns
                             previewCellAspectRatio: root.previewCellAspectRatio
                             onWallpaperSelected: path => root.selectWallpaperPath(path)
@@ -851,7 +873,7 @@ MouseArea {
                         }
 
                         Loader {
-                            active: root.source !== "local" && root.source !== "wallhaven"
+                            active: root.source !== "local" && root.source !== "wallhaven" && root.source !== "moewalls"
                             visible: active
                             sourceComponent: Toolbar {
                                 glass: true
@@ -886,6 +908,67 @@ MouseArea {
                                     implicitWidth: height
                                     text: "refresh"
                                     onClicked: OnlineWallpapers.fetch()
+                                }
+                            }
+                        }
+
+                        Loader {
+                            active: root.source === "moewalls"
+                            visible: active
+                            sourceComponent: Toolbar {
+                                id: moeToolbar
+                                glass: true
+                                property bool ready: false
+
+                                Timer {
+                                    id: moeSearchDebounce
+                                    interval: 500
+                                    onTriggered: MoeWalls.fetch()
+                                }
+
+                                ToolbarTextField {
+                                    id: moeSearchField
+                                    Component.onCompleted: {
+                                        root.activeFilterField = moeSearchField
+                                        Qt.callLater(() => moeToolbar.ready = true)
+                                    }
+                                    Component.onDestruction: {
+                                        if (root.activeFilterField === moeSearchField) root.activeFilterField = null
+                                        root.moeSearchFocused = false
+                                    }
+                                    placeholderText: Translation.tr("Search MoeWalls")
+                                    clip: true
+                                    font.pixelSize: Appearance.font.pixelSize.small
+                                    onTextChanged: {
+                                        MoeWalls.query = text
+                                        if (moeToolbar.ready) moeSearchDebounce.restart()
+                                    }
+                                    onAccepted: {
+                                        moeSearchDebounce.stop()
+                                        MoeWalls.fetch()
+                                    }
+                                    onActiveFocusChanged: {
+                                        root.filterFieldFocused = activeFocus
+                                        root.moeSearchFocused = activeFocus
+                                    }
+                                    Keys.onPressed: event => {
+                                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                            moeSearchDebounce.stop()
+                                            MoeWalls.fetch()
+                                            event.accepted = true
+                                            return
+                                        }
+                                        // Leave arrows to the root handler so
+                                        // they keep navigating the result grid.
+                                        event.accepted = false
+                                    }
+                                }
+
+                                IconToolbarButton {
+                                    implicitWidth: height
+                                    text: "refresh"
+                                    onClicked: MoeWalls.fetch()
+                                    StyledToolTip { text: Translation.tr("Refresh search results") }
                                 }
                             }
                         }
