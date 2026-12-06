@@ -536,16 +536,6 @@ install_session_env_config() {
 }
 
 # ---------------------------------------------------------------------------
-# Terminal window rules (terminals start tiled, SUPER+D maximizes on demand)
-# ---------------------------------------------------------------------------
-install_terminal_rules_config() {
-    bash "$SOURCE_DIR/scripts/hyprland/deploy-terminal-rules.sh" \
-        --source-dir "$SOURCE_DIR" \
-        --target-home "$TARGET_HOME" \
-        --target-user "${TARGET_USER:-}"
-}
-
-# ---------------------------------------------------------------------------
 # Hyprland env vars
 # ---------------------------------------------------------------------------
 patch_hyprland_env() {
@@ -1586,8 +1576,6 @@ main() {
     install_session_restore_config
     step "Configuring session environment"
     install_session_env_config
-    step "Configuring terminal window rules"
-    install_terminal_rules_config
     step "Configuring window decorations"
     configure_window_decorations
     step "Installing fish config"
