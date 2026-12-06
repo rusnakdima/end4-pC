@@ -1045,6 +1045,22 @@ sync_session_env() {
 }
 
 # ---------------------------------------------------------------------------
+# Terminal windows: Hyprland inheriting fullscreen from the focused app made
+# SUPER+T open kitty maximized over everything. Patch the live-only rules.lua
+# so terminals always start tiled (SUPER+D still maximizes on demand).
+# ---------------------------------------------------------------------------
+sync_terminal_rules() {
+    echo "== terminal window rules =="
+    local dry_args=()
+    [[ $dry_run -eq 1 ]] && dry_args=(--dry-run)
+    bash "$src/scripts/hyprland/deploy-terminal-rules.sh" \
+        --source-dir "$src" \
+        --target-home "$TARGET_HOME" \
+        --target-user "$TARGET_USER" \
+        "${dry_args[@]}"
+}
+
+# ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
 
@@ -1161,6 +1177,7 @@ if [[ $keybinds_only -eq 0 ]]; then
     # After user edits are restored: these touch live-only Hyprland files.
     sync_session_restore
     sync_session_env || fail=1
+    sync_terminal_rules || fail=1
 
     # Files restored from the user layer are expected to differ from the
     # checkout, so exclude them from the drift check (they were reported above).

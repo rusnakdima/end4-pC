@@ -19,6 +19,8 @@ SYNC_HELPER_FILES = (
     "scripts/lock/end4pc-lock-guard",
     "scripts/hyprland/deploy-session-env.sh",
     "scripts/hyprland/patch-session-env.py",
+    "scripts/hyprland/deploy-terminal-rules.sh",
+    "scripts/hyprland/patch-terminal-rules.py",
 )
 
 REGISTRY = {
