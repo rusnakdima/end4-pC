@@ -521,6 +521,21 @@ install_session_restore_config() {
 }
 
 # ---------------------------------------------------------------------------
+# Session environment (systemd display refresh)
+# ---------------------------------------------------------------------------
+# Hyprland's children get the live DISPLAY/WAYLAND_DISPLAY, but the systemd
+# user manager keeps stale values from an earlier login. A shell started
+# through systemd then gives X11 clients a dead DISPLAY (Steam fails with
+# "Unable to open X11 display"). Wire sync-session-env.sh into the Hyprland
+# start so the user manager is refreshed every login.
+install_session_env_config() {
+    bash "$SOURCE_DIR/scripts/hyprland/deploy-session-env.sh" \
+        --source-dir "$SOURCE_DIR" \
+        --target-home "$TARGET_HOME" \
+        --target-user "${TARGET_USER:-}"
+}
+
+# ---------------------------------------------------------------------------
 # Hyprland env vars
 # ---------------------------------------------------------------------------
 patch_hyprland_env() {
@@ -1559,6 +1574,8 @@ main() {
     patch_clipboard_watchers
     step "Configuring session restore"
     install_session_restore_config
+    step "Configuring session environment"
+    install_session_env_config
     step "Configuring window decorations"
     configure_window_decorations
     step "Installing fish config"

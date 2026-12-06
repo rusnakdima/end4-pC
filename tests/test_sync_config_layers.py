@@ -19,6 +19,8 @@ SYNC_HELPER_FILES = (
     "systemd/user/end4pc-keep-awake.service",
     "systemd/user/end4pc-lock-guard.service",
     "scripts/lock/end4pc-lock-guard",
+    "scripts/hyprland/deploy-session-env.sh",
+    "scripts/hyprland/patch-session-env.py",
 )
 
 

@@ -1028,6 +1028,23 @@ sync_session_restore() {
 }
 
 # ---------------------------------------------------------------------------
+# Session environment: the systemd user manager keeps the DISPLAY it imported
+# at login, so a later Hyprland session can hand X11 clients a dead display.
+# Live-only Hyprland files are not part of the rsync trees; patch execs.lua to
+# refresh the manager from the live session at every compositor start.
+# ---------------------------------------------------------------------------
+sync_session_env() {
+    echo "== session environment =="
+    local dry_args=()
+    [[ $dry_run -eq 1 ]] && dry_args=(--dry-run)
+    bash "$src/scripts/hyprland/deploy-session-env.sh" \
+        --source-dir "$src" \
+        --target-home "$TARGET_HOME" \
+        --target-user "$TARGET_USER" \
+        "${dry_args[@]}"
+}
+
+# ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
 
@@ -1141,8 +1158,9 @@ if [[ $keybinds_only -eq 0 ]]; then
         deploy_patches
     fi
 
-    # After user edits are restored: this touches a live-only Hyprland file.
+    # After user edits are restored: these touch live-only Hyprland files.
     sync_session_restore
+    sync_session_env || fail=1
 
     # Files restored from the user layer are expected to differ from the
     # checkout, so exclude them from the drift check (they were reported above).

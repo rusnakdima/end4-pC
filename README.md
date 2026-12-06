@@ -434,6 +434,18 @@ Scripts can target a specific window with `minimizeAddress` / `restoreAddress`.
 
 It doesn't need one — the launcher already does that job. Open the launcher (`SUPER`) and just type what you're looking for (e.g. `wallpaper`, `bar`, `blur`); it'll match against page names and section keywords and jump you straight to the right Settings page, so there's no need for a separate search inside Settings itself.
 
+### Why doesn't Steam (or another X11 app) open from the launcher?
+
+Steam is an X11 client, so it uses the `DISPLAY` inherited from the Quickshell shell. If that shell was started by a systemd service carrying an old login environment, `DISPLAY` can point at a dead Xwayland display (`:1` when the live one is `:0`). Steam then exits with `Unable to open X11 display`.
+
+The theme refreshes the systemd user environment from the live Hyprland session at every login (`scripts/hyprland/sync-session-env.sh`). For the current session, check the resolved values without changing anything:
+
+```bash
+~/.config/quickshell/end4-pC/scripts/hyprland/sync-session-env.sh --print
+```
+
+If they are correct, restart the Quickshell shell (or log out and back in) so it inherits the refreshed environment. A running process cannot change its own environment, so the restart is required.
+
 ---
 
 ## 🙏 Credits
