@@ -323,6 +323,7 @@ Singleton {
         "interface:Extra wallpaper zoom (%)": root.optionScaledSpin("lock.blur.extraZoom", 1, 150, 2, 100),
         "interface:Enable opening zoom animation": root.optionSwitch("overlay.openingZoomAnimation"),
         "interface:Darken screen": root.optionSwitch("overlay.darkenScreen"),
+        "interface:Mouse click ripple": root.optionSwitch("overlay.mouseClickRipple"),
         "tools:Region selector (screen snipping/Google Lens)/Windows": root.optionSwitch("regionSelector.targetRegions.windows"),
         "tools:Region selector (screen snipping/Google Lens)/Layers": root.optionSwitch("regionSelector.targetRegions.layers"),
         "tools:Region selector (screen snipping/Google Lens)/Content": root.optionSwitch("regionSelector.targetRegions.content"),

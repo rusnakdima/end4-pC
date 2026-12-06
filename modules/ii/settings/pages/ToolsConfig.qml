@@ -46,6 +46,14 @@ ContentPage {
                         Config.options.overlay.darkenScreen = checked;
                     }
                 }
+                ConfigSwitch {
+                    buttonIcon: "mouse"
+                    text: Translation.tr("Mouse click ripple")
+                    checked: Config.options.overlay.mouseClickRipple
+                    onCheckedChanged: {
+                        Config.options.overlay.mouseClickRipple = checked;
+                    }
+                }
             }
 
             ContentSubsection {
