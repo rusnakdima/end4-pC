@@ -100,6 +100,18 @@ Official Hyprland docs confirm:
 - The harness mirror directories are symlinks to the real `services/` and
   `modules/common/` trees, so only the real files are committed.
 
+## Touchpad gesture extension (added after review)
+
+`hl.gesture` supports 2–9 fingers natively, so no evdev helper is needed. The
+user's plain 3-finger swipe/pinch and 4-finger workspace gestures were already
+in use, so the new hooks use `mods = "ALT"` for 3/4/5 fingers to avoid
+overriding them. Plain 5-finger swipe is free and gets a hook too. Each hook
+calls a pcall-wrapped Lua function that dispatches
+`quickshell:mouseClickRipple:finger3|4|5`; a failed dispatch shows a
+notification instead of breaking the compositor callback. Each finger count
+has its own config color (`mouseClickRippleFinger3Color` green,
+`mouseClickRippleFinger4Color` blue, `mouseClickRippleFinger5Color` purple).
+
 ## What is left to the builder
 
 - Nothing; live verification remains the user's own check.

@@ -115,5 +115,33 @@ class MouseClickOverlayTest(unittest.TestCase):
             self.assertIn("PanelLoader { component: MouseClickRipple", source(family))
 
 
+class MouseClickGestureTest(unittest.TestCase):
+    def service(self):
+        return source("services/MouseClickHighlight.qml")
+
+    def test_service_registers_three_finger_shortcuts(self):
+        text = self.service()
+        for name in ("mouseClickRipple:finger3", "mouseClickRipple:finger4",
+                     "mouseClickRipple:finger5"):
+            self.assertIn('name: "%s"' % name, text)
+
+    def test_three_distinct_gesture_colors_are_configurable(self):
+        config = source("modules/common/Config.qml")
+        overlay = source("modules/ii/utilities/MouseClickRipple.qml")
+        for n in (3, 4, 5):
+            self.assertIn("property string mouseClickRippleFinger%dColor" % n, config)
+            self.assertIn("mouseClickRippleFinger%dColor" % n, overlay)
+
+    def test_gesture_patch_is_wired_into_deploy(self):
+        deploy = source("scripts/hypr-session-restore/deploy.sh")
+        patch = source("scripts/hyprland/patch-click-gestures.py")
+        self.assertIn("patch-click-gestures.py", deploy)
+        for n in (3, 4, 5):
+            self.assertIn('fingers = %d' % n, patch)
+        self.assertIn('mods = "ALT"', patch)
+        self.assertIn("pcall", patch)
+        self.assertIn('quickshell:mouseClickRipple:finger" .. fingers', patch)
+
+
 if __name__ == "__main__":
     unittest.main()

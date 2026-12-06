@@ -46,9 +46,16 @@ Scope {
                     property real localY: MouseClickHighlight.position.y - (window.screen?.y ?? 0)
                     readonly property bool onThisScreen: localX >= 0 && localY >= 0
                         && localX <= window.width && localY <= window.height
-                    readonly property color rippleColor: MouseClickHighlight.button === "right"
-                        ? Config.options.overlay.mouseClickRippleSecondaryColor
-                        : Config.options.overlay.mouseClickRipplePrimaryColor
+                    readonly property color rippleColor: {
+                        const overlay = Config.options.overlay;
+                        switch (MouseClickHighlight.button) {
+                        case "right": return overlay.mouseClickRippleSecondaryColor;
+                        case "finger3": return overlay.mouseClickRippleFinger3Color;
+                        case "finger4": return overlay.mouseClickRippleFinger4Color;
+                        case "finger5": return overlay.mouseClickRippleFinger5Color;
+                        default: return overlay.mouseClickRipplePrimaryColor;
+                        }
+                    }
 
                     x: localX - 60
                     y: localY - 60

@@ -46,6 +46,7 @@ done
 source_dir=$(cd "$source_dir" && pwd)
 patch="$source_dir/scripts/hyprland/patch-session-restore.py"
 workspace_patch="$source_dir/scripts/hyprland/patch-session-workspaces.py"
+gesture_patch="$source_dir/scripts/hyprland/patch-click-gestures.py"
 template="$source_dir/defaults/hypr/hypr-persist.toml"
 
 execs="$target_home/.config/hypr/hyprland/execs.lua"
@@ -69,6 +70,15 @@ if [[ -f "$hyprland_lua" ]]; then
     fi
 else
     echo "[session-restore] WARN: $hyprland_lua not found; workspace bindings not loaded" >&2
+fi
+
+# Alt + 3/4/5-finger hooks for the PowerToys-style click ripple.
+if [[ -f "$hyprland_lua" ]]; then
+    if [[ $dry_run -eq 1 ]]; then
+        echo "[session-restore] DRY RUN: would patch gesture hooks in $hyprland_lua"
+    else
+        python3 "$gesture_patch" --file "$hyprland_lua"
+    fi
 fi
 
 dest="$target_home/.config/hypr/hypr-persist.toml"

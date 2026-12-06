@@ -741,6 +741,9 @@
     "mouseClickRipple": false,
     "mouseClickRipplePrimaryColor": "#A6BFFF00",
     "mouseClickRippleSecondaryColor": "#A600BFFF",
+    "mouseClickRippleFinger3Color": "#A6BFFF00",
+    "mouseClickRippleFinger4Color": "#A600BFFF",
+    "mouseClickRippleFinger5Color": "#A6B388FF",
     "clickthroughOpacity": 0.8
   },
   "overview": {

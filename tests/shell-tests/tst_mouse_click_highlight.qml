@@ -31,6 +31,18 @@ TestCase {
         Config.options.overlay.mouseClickRipple = false;
     }
 
+    function test_gesture_buttons_are_published_separately() {
+        Config.options.overlay.mouseClickRipple = true;
+        const before = MouseClickHighlight.sequence;
+        for (const button of ["finger3", "finger4", "finger5"]) {
+            MouseClickHighlight.activate(button);
+            wait(400);
+            compare(MouseClickHighlight.button, button);
+        }
+        compare(MouseClickHighlight.sequence, before + 3);
+        Config.options.overlay.mouseClickRipple = false;
+    }
+
     function test_toggle_flips_the_same_option() {
         Config.options.overlay.mouseClickRipple = false;
         MouseClickHighlight.toggle();

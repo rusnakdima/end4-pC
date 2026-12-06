@@ -71,4 +71,23 @@ Singleton {
         description: "Mouse click ripple: toggle"
         onPressed: root.toggle()
     }
+
+    // Alt + 3/4/5-finger touchpad gestures (and plain 5-finger) call these.
+    CompositorGlobalShortcut {
+        name: "mouseClickRipple:finger3"
+        description: "Mouse click ripple: three-finger gesture"
+        onPressed: root.activate("finger3")
+    }
+
+    CompositorGlobalShortcut {
+        name: "mouseClickRipple:finger4"
+        description: "Mouse click ripple: four-finger gesture"
+        onPressed: root.activate("finger4")
+    }
+
+    CompositorGlobalShortcut {
+        name: "mouseClickRipple:finger5"
+        description: "Mouse click ripple: five-finger gesture"
+        onPressed: root.activate("finger5")
+    }
 }
