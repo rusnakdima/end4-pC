@@ -95,12 +95,19 @@ class MouseClickOverlayTest(unittest.TestCase):
                        "WlrLayershell.layer: WlrLayer.Overlay"):
             self.assertIn(needle, text)
 
-    def test_overlay_uses_global_coordinates_and_both_colors(self):
+    def test_overlay_uses_global_coordinates_and_distinct_colors(self):
         text = self.overlay()
         self.assertIn("screen?.x", text)
         self.assertIn("screen?.y", text)
-        self.assertIn("colPrimary", text)
-        self.assertIn("colSecondary", text)
+        self.assertIn("mouseClickRipplePrimaryColor", text)
+        self.assertIn("mouseClickRippleSecondaryColor", text)
+        self.assertNotIn("colPrimary", text)
+        self.assertNotIn("colSecondary", text)
+
+    def test_default_click_colors_are_powertoys_green_and_blue(self):
+        config = source("modules/common/Config.qml")
+        self.assertIn('property string mouseClickRipplePrimaryColor: "#A6BFFF00"', config)
+        self.assertIn('property string mouseClickRippleSecondaryColor: "#A600BFFF"', config)
 
     def test_both_families_load_the_overlay(self):
         for family in ("panelFamilies/IllogicalImpulseFamily.qml",

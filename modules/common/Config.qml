@@ -1093,8 +1093,12 @@ Singleton {
             property JsonObject overlay: JsonObject {
                 property bool openingZoomAnimation: true
                 property bool darkenScreen: true
-                // PowerToys-style ripple on every left/right click.
+                // PowerToys-style ripple on every left/right click. The two
+                // defaults are deliberately different hues (green/blue) with
+                // alpha, like PowerToys Mouse Highlighter.
                 property bool mouseClickRipple: false
+                property string mouseClickRipplePrimaryColor: "#A6BFFF00"
+                property string mouseClickRippleSecondaryColor: "#A600BFFF"
                 property real clickthroughOpacity: 0.8
                 property JsonObject floatingImage: JsonObject {
                     property string imageSource: "https://media.tenor.com/H5U5bJzj3oAAAAAi/kukuru.gif"

@@ -739,6 +739,8 @@
     "openingZoomAnimation": true,
     "darkenScreen": true,
     "mouseClickRipple": false,
+    "mouseClickRipplePrimaryColor": "#A6BFFF00",
+    "mouseClickRippleSecondaryColor": "#A600BFFF",
     "clickthroughOpacity": 0.8
   },
   "overview": {

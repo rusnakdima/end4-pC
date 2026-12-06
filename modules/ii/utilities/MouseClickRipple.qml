@@ -47,8 +47,8 @@ Scope {
                     readonly property bool onThisScreen: localX >= 0 && localY >= 0
                         && localX <= window.width && localY <= window.height
                     readonly property color rippleColor: MouseClickHighlight.button === "right"
-                        ? Appearance.colors.colSecondary
-                        : Appearance.colors.colPrimary
+                        ? Config.options.overlay.mouseClickRippleSecondaryColor
+                        : Config.options.overlay.mouseClickRipplePrimaryColor
 
                     x: localX - 60
                     y: localY - 60
