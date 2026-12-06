@@ -30,13 +30,18 @@ Singleton {
     // known-missing icon never reaches an Image.source.
     function defaultIconPath(name, fallback) {
         // An already-resolved path is not an icon name; never feed it back
-        // into the lookup or the resolver queue.
-        if (typeof name === "string" && (name.startsWith("/") || name.startsWith("file:")))
+        // into the lookup or the resolver queue. A bare absolute path must
+        // become a file URL: QML resolves a plain "/..." string against the
+        // widget's qrc: base, producing "qrc:/..." load failures on refresh.
+        if (typeof name === "string" && name.startsWith("/"))
+            return "file://" + name;
+        if (typeof name === "string" && (name.startsWith("file:") || name.startsWith("qrc:")))
             return name;
         const found = Quickshell.iconPath(name, true);
         if (found.length > 0) return found;
         if (typeof fallback === "string" && fallback.length > 0) {
-            if (fallback.startsWith("/") || fallback.startsWith("file:")) return fallback;
+            if (fallback.startsWith("/")) return "file://" + fallback;
+            if (fallback.startsWith("file:") || fallback.startsWith("qrc:")) return fallback;
             const fb = Quickshell.iconPath(fallback, true);
             if (fb.length > 0) return fb;
         }
@@ -52,7 +57,7 @@ Singleton {
     // the placeholder.
     function iconPath(name, fallback) {
         void root.iconRevision
-        if (!name || name.startsWith("/") || name.startsWith("file:")) {
+        if (!name || name.startsWith("/") || name.startsWith("file:") || name.startsWith("qrc:")) {
             return root.defaultIconPath(name, fallback);
         }
         // Before the configured theme name has loaded there is nothing to
@@ -87,8 +92,10 @@ Singleton {
     }
 
     function queueIcon(name) {
-        // Paths are already resolved; the resolver only takes names.
-        if (!name || name.startsWith("/") || name.startsWith("file:")) return
+        // Paths and resource URLs are already resolved; the resolver only
+        // takes icon names. Queuing a qrc: string can never succeed and makes
+        // the resolver re-invalidate every icon binding on each answer.
+        if (!name || name.startsWith("/") || name.startsWith("file:") || name.startsWith("qrc:")) return
         if (root.iconQueue.names.includes(name)) return
         root.iconQueue.names.push(name)
         resolveTimer.restart()
@@ -118,11 +125,15 @@ Singleton {
         onExited: (code, status) => {
             try {
                 const found = JSON.parse(resolveOutput.text)
-                const merged = Object.assign({}, root.resolvedIcons[resolveProc.theme] ?? {}, found)
-                const all = Object.assign({}, root.resolvedIcons)
-                all[resolveProc.theme] = merged
-                root.resolvedIcons = all
-                root.iconRevision += 1
+                const previous = root.resolvedIcons[resolveProc.theme] ?? {}
+                const changedKeys = Object.keys(found).filter(key => previous[key] !== found[key])
+                if (changedKeys.length > 0) {
+                    const merged = Object.assign({}, previous, found)
+                    const all = Object.assign({}, root.resolvedIcons)
+                    all[resolveProc.theme] = merged
+                    root.resolvedIcons = all
+                    root.iconRevision += 1
+                }
             } catch (e) {
                 console.log("[SystemAppearance] icon resolve failed", code, e)
             }

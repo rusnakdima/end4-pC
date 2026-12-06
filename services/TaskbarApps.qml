@@ -52,21 +52,13 @@ Singleton {
 
         var values = [];
 
+        // Plain data, not QML objects: creating delegates inside this binding
+        // makes it re-entrant (each re-evaluation recreates the dock model),
+        // which stalls the shell when windows update appId/title frequently.
         for (const [key, value] of map) {
-            values.push(appEntryComp.createObject(null, { appId: key, toplevels: value.toplevels, pinned: value.pinned }));
+            values.push({ appId: key, toplevels: value.toplevels, pinned: value.pinned });
         }
 
         return values;
-    }
-
-    component TaskbarAppEntry: QtObject {
-        id: wrapper
-        required property string appId
-        required property list<var> toplevels
-        required property bool pinned
-    }
-    Component {
-        id: appEntryComp
-        TaskbarAppEntry {}
     }
 }
