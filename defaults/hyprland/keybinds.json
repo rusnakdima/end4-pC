@@ -3634,10 +3634,11 @@
    "label": "App: Terminal",
    "options": {},
    "dispatch": {
-    "kind": "command",
-    "command": "kitty"
+    "kind": "raw",
+    "command": "kitty",
+    "code": "hl.bind(\"SUPER + Return\", hl.dsp.exec_cmd(\"kitty\", { tile = true, fullscreen = false, fullscreen_state = \"0\" }), { description = \"App: Terminal\" })"
    },
-   "code": "hl.bind(\"SUPER + Return\", hl.dsp.global(\"quickshell:runCommand:apps\"), { description = \"App: Terminal\" })"
+   "code": "hl.bind(\"SUPER + Return\", hl.dsp.exec_cmd(\"kitty\", { tile = true, fullscreen = false, fullscreen_state = \"0\" }), { description = \"App: Terminal\" })"
   },
   {
    "id": "apps-2",
@@ -3650,10 +3651,11 @@
    "label": "Apps: SUPER + T",
    "options": {},
    "dispatch": {
-    "kind": "command",
-    "command": "kitty"
+    "kind": "raw",
+    "command": "kitty",
+    "code": "hl.bind(\"SUPER + code:28\", hl.dsp.exec_cmd(\"kitty\", { tile = true, fullscreen = false, fullscreen_state = \"0\" }), nil)"
    },
-   "code": "hl.bind(\"SUPER + code:28\", hl.dsp.global(\"quickshell:runCommand:apps-2\"), nil)"
+   "code": "hl.bind(\"SUPER + code:28\", hl.dsp.exec_cmd(\"kitty\", { tile = true, fullscreen = false, fullscreen_state = \"0\" }), nil)"
   },
   {
    "id": "apps-3",
@@ -3666,10 +3668,11 @@
    "label": "Apps: CTRL + ALT + T",
    "options": {},
    "dispatch": {
-    "kind": "command",
-    "command": "kitty"
+    "kind": "raw",
+    "command": "kitty",
+    "code": "hl.bind(\"CTRL + ALT + code:28\", hl.dsp.exec_cmd(\"kitty\", { tile = true, fullscreen = false, fullscreen_state = \"0\" }), nil)"
    },
-   "code": "hl.bind(\"CTRL + ALT + code:28\", hl.dsp.global(\"quickshell:runCommand:apps-3\"), nil)"
+   "code": "hl.bind(\"CTRL + ALT + code:28\", hl.dsp.exec_cmd(\"kitty\", { tile = true, fullscreen = false, fullscreen_state = \"0\" }), nil)"
   },
   {
    "id": "apps-4",
