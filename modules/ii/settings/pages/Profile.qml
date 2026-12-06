@@ -107,15 +107,11 @@ ContentPage {
         function onAvatarPictureChanged() {
             const path = Config.options.profile.avatarPicture;
             if (path !== "") {
-                // Always update the user's face files (no root needed).
+                // Do the conversion and the root helper in a detached,
+                // low-priority job. The shell must stay responsive while
+                // an avatar is being applied.
                 Quickshell.execDetached([
-                    FileUtils.trimFileProtocol(Directories.scriptPath) + "/profile/apply-avatar-user.sh",
-                    path
-                ]);
-                // Best effort: system SDDM/AccountsService faces need the
-                // sudo helper installed by install.sh.
-                Quickshell.execDetached([
-                    "sudo", "-n", "/usr/local/bin/end4pc-apply-avatar",
+                    FileUtils.trimFileProtocol(Directories.scriptPath) + "/profile/apply-avatar-bg.sh",
                     path, SystemInfo.username
                 ]);
             }
