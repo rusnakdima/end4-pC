@@ -18,6 +18,16 @@ function max2(a, b) {
     return a > b ? a : b;
 }
 
+// Scoring runs from QML bindings on every window and clipboard change. A
+// pasted long query made partialRatio() cubic and stalled the shell for
+// minutes; rank on a bounded prefix instead (search results only need a
+// bounded amount of text to rank sensibly).
+var MAX_SCORE_LENGTH = 200;
+
+function boundedScoreText(value) {
+    return String(value ?? "").slice(0, MAX_SCORE_LENGTH);
+}
+
 function levenshteinDistance(s1, s2) {
     let len1 = s1.length;
     let len2 = s2.length;
@@ -67,6 +77,8 @@ function partialRatio(shortS, longS) {
 }
 
 function computeScore(s1, s2) {
+    s1 = boundedScoreText(s1);
+    s2 = boundedScoreText(s2);
     if (s1 === s2) return 1.0;
 
     let dist = levenshteinDistance(s1, s2);
@@ -106,6 +118,8 @@ function computeScore(s1, s2) {
 }
 
 function computeTextMatchScore(s1, s2) {
+    s1 = boundedScoreText(s1);
+    s2 = boundedScoreText(s2);
     if (s1 === s2) return 1.0;
 
     let dist = levenshteinDistance(s1, s2);
