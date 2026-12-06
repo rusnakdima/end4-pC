@@ -22,6 +22,9 @@ Singleton {
     property string error: ""
     property bool hasMore: false
     readonly property int maxPage: 5
+    // Results accumulate across pages; hasMore must compare what THIS request
+    // added, not the accumulated total (which never shrinks).
+    property int _startCount: 0
 
     signal fetched()
     signal fetchError(string message)
@@ -51,6 +54,7 @@ Singleton {
     }
 
     function _start() {
+        root._startCount = root.results.length;
         root.loading = true;
         searchProc.command = ["python3",
             `${FileUtils.trimFileProtocol(Directories.scriptPath)}/wallpapers/moewalls-search.py`,
@@ -86,7 +90,8 @@ Singleton {
             // A page that produced nothing means there is nothing further to
             // page through; an empty first page still shows the grid's empty
             // state rather than a dead next-page button.
-            root.hasMore = root.results.length > 0 && root.page < root.maxPage
+            const added = root.results.length - root._startCount;
+            root.hasMore = added > 0 && root.page < root.maxPage
                 && root.error.length === 0;
             if (exitCode !== 0 || root.error.length > 0)
                 root.fetchError(root.error.length > 0 ? root.error : `search exited with code ${exitCode}`);

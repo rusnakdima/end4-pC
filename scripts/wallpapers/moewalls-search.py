@@ -40,10 +40,15 @@ def build_url(query: str, page: int) -> str:
     return f"{BASE}/page/{n}/?s={encoded}"
 
 
+def _full_thumb(url: str) -> str:
+    """WordPress also serves sized copies like -thumb-364x205.jpg."""
+    return re.sub(r"-\d+x\d+(?=\.(?:jpe?g|png)$)", "", str(url or ""), flags=re.I)
+
+
 def preview_url(thumb_url: str) -> str:
     match = re.match(
-        r"^https://moewalls\.com/wp-content/uploads/(\d{4})/\d{2}/(.+)-thumb\.(?:jpe?g|png)$",
-        str(thumb_url or ""),
+        r"^https://moewalls\.com/wp-content/uploads/(\d{4})/\d{2}/(.+)-thumb(?:-\d+x\d+)?\.(?:jpe?g|png)$",
+        str(thumb_url or ""), re.I,
     )
     if not match:
         return ""
@@ -100,7 +105,7 @@ def parse_cards(html: str) -> list:
                 parts = entry.strip().split()
                 if not parts:
                     continue
-                candidate = _abs_url(parts[0])
+                candidate = _full_thumb(_abs_url(parts[0]))
                 if not re.search(r"-thumb\.(?:jpe?g|png)$", candidate):
                     continue
                 width = int(parts[1][:-1]) if len(parts) > 1 and parts[1].endswith("w") and parts[1][:-1].isdigit() else 0
@@ -108,9 +113,9 @@ def parse_cards(html: str) -> list:
                     best_width = width
                     thumb = candidate
         if not thumb:
-            src = re.search(r'\bsrc=["\']([^"\']+-thumb\.(?:jpe?g|png))["\']', body, re.I)
+            src = re.search(r'\bsrc=["\']([^"\']+-thumb(?:-\d+x\d+)?\.(?:jpe?g|png))["\']', body, re.I)
             if src:
-                thumb = _abs_url(src.group(1))
+                thumb = _full_thumb(_abs_url(src.group(1)))
         slug = urllib.parse.urlparse(url).path.rstrip("/").split("/")[-1]
         title = re.sub(r"-live-wallpaper$", "", slug).replace("-", " ").strip()
         cards.append({
@@ -159,12 +164,17 @@ def fetch_text(url: str) -> str:
 def preview_available(url: str) -> bool:
     if not url:
         return False
+    delay = _last_fetch[0] + 1.0 - time.monotonic()
+    if delay > 0:
+        time.sleep(delay)
     request = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": BASE + "/"}, method="GET")
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
-            return 200 <= response.status < 400
+            ok = 200 <= response.status < 400
     except (urllib.error.HTTPError, urllib.error.URLError, OSError):
-        return False
+        ok = False
+    _last_fetch[0] = time.monotonic()
+    return ok
 
 
 def main(argv: list) -> int:

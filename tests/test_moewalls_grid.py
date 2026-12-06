@@ -22,6 +22,10 @@ class MoeWallsGridTest(unittest.TestCase):
         # The grid only emits the path; WallpaperSelectorContent owns the apply.
         self.assertIn("wallpaperSelected(path)", text)
         self.assertIn("notify-send", text)
+        # A failed curl/ffmpeg must never emit a path to apply.
+        self.assertIn("&&", text)
+        self.assertIn("rm -f", text)
+        self.assertIn("exitCode === 0", text)
 
 
 if __name__ == "__main__":

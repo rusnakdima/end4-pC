@@ -64,6 +64,9 @@ Item {
     Connections {
         target: MoeWalls
         function onFetched() {
+            // A later page only appends results; resetting here would jump the
+            // highlight back to row 0 while the view stayed scrolled down.
+            if (MoeWalls.page !== 1) return;
             root.currentIndex = 0;
             root.stopPlayback();
         }
@@ -86,10 +89,10 @@ Item {
             const quote = root.shellQuote;
             downloadProc.command = ["bash", "-c",
                 `mkdir -p ${quote(root.liveWallsDir)} `
-                + `&& curl -fL --silent ${quote(item.video)} -o ${quote(temp)} `
+                + `&& { curl -fL --silent --connect-timeout 15 --max-time 120 ${quote(item.video)} -o ${quote(temp)} `
                 + `&& ffmpeg -y -loglevel error -i ${quote(temp)} -c:v libx264 -pix_fmt yuv420p `
-                + `-movflags +faststart ${quote(downloadProc.finalPath)} `
-                + `&& rm -f ${quote(temp)}`];
+                + `-movflags +faststart ${quote(downloadProc.finalPath)}; `
+                + `status=$?; rm -f ${quote(temp)}; exit $status; }`];
             downloadProc.running = true;
         }
 

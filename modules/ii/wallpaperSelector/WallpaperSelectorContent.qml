@@ -953,8 +953,9 @@ MouseArea {
                                     }
                                     Keys.onPressed: event => {
                                         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                            // onAccepted owns the fetch; doing
+                                            // it here as well sends two searches.
                                             moeSearchDebounce.stop()
-                                            MoeWalls.fetch()
                                             event.accepted = true
                                             return
                                         }
