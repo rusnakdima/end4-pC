@@ -38,7 +38,12 @@ class NoPipLmbBindTest(unittest.TestCase):
                 text=True,
             )
             lua = main.read_text() + custom.read_text()
-        self.assertEqual(lua.count('hl.bind("mouse:272"'), 0)
+        # A bare LMB bind is allowed only when it is non-consuming (the click
+        # ripple feature). The old PiP bind consumed the event and broke
+        # Super+LMB move, which is what this test originally guarded.
+        plain = [line for line in lua.splitlines() if 'hl.bind("mouse:272"' in line]
+        for line in plain:
+            self.assertIn("non_consuming = true", line)
         self.assertEqual(lua.count('hl.unbind("mouse:272"'), 0)
         self.assertEqual(lua.count('hl.bind("SUPER + mouse:272"'), 1)
 

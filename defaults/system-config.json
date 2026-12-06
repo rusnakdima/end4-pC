@@ -738,6 +738,7 @@
     },
     "openingZoomAnimation": true,
     "darkenScreen": true,
+    "mouseClickRipple": false,
     "clickthroughOpacity": 0.8
   },
   "overview": {

@@ -357,6 +357,7 @@ theme yourself. See `docs/design/theme-stack.md` for the full design.
 The same keybind snippet also installs three small PowerToys-style shortcuts:
 
 - `Super + Shift + F` — **Find My Mouse**: highlights the pointer with animated rings for a couple of seconds.
+- **Mouse click ripple** — a PowerToys-style short colored ring on every left (primary) or right (secondary) click, useful in demos and recordings. Toggle it in **Settings → Tools → Overlay → Mouse click ripple**, or with `Super + Shift + H`. Both controls flip the same switch. The ring is drawn on the monitor that contains the pointer; mouse events are `non_consuming`, so the click still reaches the app underneath.
 - `Super + Shift + U` — **Screen Ruler** (PowerToys-style measure tool): pick Bounds, Spacing, Horizontal or Vertical from the toolbar (or `Ctrl+1`–`Ctrl+4`), hover or drag to measure pixels, click to copy the result, and dismiss with `Esc` or the toolbar ✕.
 - **Keep Awake** (Caffeine) is the existing `Idle` service — toggle it from the quick toggles, or with `qs -c end4-pC ipc call awake toggle`.
 - **Always On Top** is Hyprland's window pin (`Super + P` by default), also available as `qs -c end4-pC ipc call utilities alwaysOnTop`.
