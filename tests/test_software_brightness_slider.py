@@ -19,10 +19,36 @@ class SoftwareBrightnessSliderTest(unittest.TestCase):
         self.assertIn("setNativeBrightness", SLIDER)
         self.assertIn("setSoftwareBrightness", SLIDER)
 
-    def test_software_brightness_uses_gamma_then_dim_without_stacking(self):
+    def test_helpers_are_declared_on_the_root_item(self):
+        # The Loader reads these as `root.displayBrightness` and calls
+        # `root.setSoftwareBrightness` / `root.setNativeBrightness`. Declaring
+        # them on the child Column compiles but leaves the root without the
+        # property: the live shell logged "Unable to assign [undefined] to
+        # double" and "Property 'setSoftwareBrightness' ... is not a function",
+        # so dragging the brightness slider did nothing.
+        for declaration in (
+            "property real displayBrightness",
+            "function setNativeBrightness",
+            "function setSoftwareBrightness",
+        ):
+            with self.subTest(declaration=declaration):
+                lines = [line for line in SLIDER.splitlines() if declaration in line]
+                self.assertTrue(lines, "missing " + declaration)
+                for line in lines:
+                    indent = len(line) - len(line.lstrip())
+                    self.assertEqual(indent, 4,
+                        declaration + " must be at root scope (4 spaces), got "
+                        + repr(line))
+
+    def test_software_brightness_splits_dim_then_gamma(self):
+        # The corner wheel and the keyboard/IPC steps run the dim layer down
+        # first and only then lower gamma. The slider must read and write the
+        # same order or it stops tracking the zones.
         self.assertIn("Hyprsunset.gammaLowerLimit", SLIDER)
         self.assertIn("Hyprsunset.setGamma(100)", SLIDER)
         self.assertIn("value >= 0.5", SLIDER)
+        self.assertIn("0.5 + Math.min(1, dim) * 0.5", SLIDER)
+        self.assertIn("(value - 0.5) / 0.5", SLIDER)
 
     def test_slider_value_is_a_plain_0_to_1_brightness(self):
         self.assertIn("value: root.displayBrightness", SLIDER)

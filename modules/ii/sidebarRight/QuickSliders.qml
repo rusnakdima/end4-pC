@@ -21,6 +21,45 @@ Rectangle {
     property var screen: root.QsWindow.window?.screen
     property var brightnessMonitor: Brightness.getMonitorForScreen(screen)
 
+    // One plain 0..1 brightness value for every kind of monitor. A screen
+    // with DDC/CI or a sysfs backlight uses its native control. A screen with
+    // neither uses its software dim layer first (1 -> 0.5), then gamma below
+    // that (0.5 -> 0). That is the same order Brightness.increaseBrightness /
+    // decreaseBrightness use for the corner wheel and the keyboard/IPC steps,
+    // so the slider and the zones always move the same screen by the same
+    // amount instead of disagreeing once dimming starts. These live on the
+    // root Rectangle: the Loader below reads them as `root.displayBrightness`,
+    // and a property declared on the Column is not visible there.
+    property real displayBrightness: {
+        const monitor = root.brightnessMonitor;
+        if (!monitor) return 1;
+        if (!monitor.isSoftware) return monitor.brightness;
+        const lower = Hyprsunset.gammaLowerLimit;
+        const dim = monitor.brightness ?? 1;
+        // Once the dim layer is exhausted the remaining range is gamma.
+        if (dim <= 0)
+            return Math.max(0, Math.min(0.5,
+                (Hyprsunset.gamma - lower) / (100 - lower) * 0.5));
+        return 0.5 + Math.min(1, dim) * 0.5;
+    }
+
+    function setNativeBrightness(value): void {
+        root.brightnessMonitor?.setBrightness(value);
+        if (Hyprsunset.gamma !== 100) Hyprsunset.setGamma(100);
+    }
+
+    function setSoftwareBrightness(value): void {
+        value = Math.max(0, Math.min(1, value));
+        const lower = Hyprsunset.gammaLowerLimit;
+        if (value >= 0.5) {
+            if (Hyprsunset.gamma !== 100) Hyprsunset.setGamma(100);
+            root.brightnessMonitor?.setBrightness((value - 0.5) / 0.5);
+        } else {
+            root.brightnessMonitor?.setBrightness(0);
+            Hyprsunset.setGamma(lower + (value / 0.5) * (100 - lower));
+        }
+    }
+
     implicitWidth: contentItem.implicitWidth + root.horizontalPadding * 2
     implicitHeight: contentItem.implicitHeight + root.verticalPadding * 2
     radius: Appearance.rounding.normal
@@ -59,36 +98,6 @@ Rectangle {
             // The header only reports the tap; the state is written here so
             // the Persistent binding is never broken by the child.
             onCollapseToggled: Persistent.states.sidebar.sliders.collapsed = !Persistent.states.sidebar.sliders.collapsed
-        }
-
-        // One plain 0..1 brightness value for every kind of monitor. A screen
-        // with DDC/CI or a sysfs backlight uses its native control. A screen
-        // with neither uses gamma first (100 -> lower limit), then the dim
-        // layer only below that, so the two never stack into a black screen.
-        // Nothing here depends on a monitor name or connector.
-        property real displayBrightness: {
-            const monitor = root.brightnessMonitor;
-            if (!monitor) return 1;
-            if (!monitor.isSoftware) return monitor.brightness;
-            const lower = Hyprsunset.gammaLowerLimit;
-            if (Hyprsunset.gamma <= lower + 0.5) return (monitor.brightness ?? 1) * 0.5;
-            return 0.5 + (Hyprsunset.gamma - lower) / (100 - lower) * 0.5;
-        }
-
-        function setNativeBrightness(value): void {
-            root.brightnessMonitor?.setBrightness(value);
-            if (Hyprsunset.gamma !== 100) Hyprsunset.setGamma(100);
-        }
-
-        function setSoftwareBrightness(value): void {
-            const lower = Hyprsunset.gammaLowerLimit;
-            if (value >= 0.5) {
-                root.brightnessMonitor?.setBrightness(1);
-                Hyprsunset.setGamma(100 + (value - 0.5) / 0.5 * (lower - 100));
-            } else {
-                Hyprsunset.setGamma(lower);
-                root.brightnessMonitor?.setBrightness(value / 0.5);
-            }
         }
 
         Loader {
