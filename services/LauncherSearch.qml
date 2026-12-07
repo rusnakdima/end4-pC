@@ -494,6 +494,17 @@ Singleton {
 
     property string mathResult: ""
     property string helperScriptPath: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/super_menu_helper.py"))
+    // Apps launched from search must not inherit Quickshell's possibly stale
+    // DISPLAY/XAUTHORITY. The wrapper sources scripts/gui-env.sh first, which
+    // matters for X11/Electron apps (YouTube Music, Antigravity, Outlook, ...).
+    property string guiLaunchScriptPath: FileUtils.trimFileProtocol(Quickshell.shellPath("scripts/launch-gui-app.sh"))
+
+    function guiLaunchArgs(command): var {
+        const args = ["bash", root.guiLaunchScriptPath];
+        for (let i = 0; i < (command?.length ?? 0); i++)
+            args.push(String(command[i]));
+        return args;
+    }
     property var fileSearchResults: []
     property string lastFileQuery: ""
     property var spotifySearchResults: []
@@ -1073,10 +1084,11 @@ Singleton {
                 verb: Translation.tr("Open"),
                 execute: () => {
                     if (!entry.runInTerminal)
-                        entry.execute();
+                        Quickshell.execDetached(root.guiLaunchArgs(entry.command));
                     else {
                         // Probably needs more proper escaping, but this will do for now
-                        Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(entry.command.join(' '))}'`]);
+                        const terminalCommand = `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(entry.command.join(' '))}'`;
+                        Quickshell.execDetached(root.guiLaunchArgs(["bash", "-c", terminalCommand]));
                     }
                 },
                 comment: entry.comment,
@@ -1090,9 +1102,10 @@ Singleton {
                         iconType: LauncherSearchResult.IconType.System,
                         execute: () => {
                             if (!action.runInTerminal)
-                                action.execute();
+                                Quickshell.execDetached(root.guiLaunchArgs(action.command));
                             else {
-                                Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(action.command.join(' '))}'`]);
+                                const terminalCommand = `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(action.command.join(' '))}'`;
+                                Quickshell.execDetached(root.guiLaunchArgs(["bash", "-c", terminalCommand]));
                             }
                         }
                     });

@@ -71,6 +71,24 @@ class PatchSessionEnvTests(unittest.TestCase):
         self.assertIn("dbus-update-activation-environment", patched)
         self.assertIn(SYNC, patched)
 
+    def test_shell_launch_gets_gui_env_wrapper(self):
+        launch = 'hl.exec_cmd("qs -c $qsConfig")\n'
+        patched, count = patch(NEW + launch)
+        self.assertEqual(count, 1)
+        self.assertIn("bash " + module.LAUNCH_SCRIPT + " -c $qsConfig", patched)
+        self.assertNotIn('hl.exec_cmd("qs -c $qsConfig")', patched)
+
+    def test_shell_launch_wrap_is_idempotent(self):
+        launch = 'hl.exec_cmd("qs -c $qsConfig")\n'
+        once, count = patch(NEW + launch)
+        self.assertEqual(count, 1)
+        self.assertEqual(patch(once), (once, 0))
+
+    def test_shell_launch_wrap_preserves_crlf(self):
+        patched, count = patch((NEW + 'hl.exec_cmd("qs -c $qsConfig")\n').replace("\n", "\r\n"))
+        self.assertEqual(count, 1)
+        self.assertTrue(patched.endswith(")\r\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

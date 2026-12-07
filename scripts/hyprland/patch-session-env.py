@@ -22,7 +22,15 @@ from pathlib import Path
 START = "-- >>> end4-pC session environment (managed)"
 END = "-- <<< end4-pC session environment"
 SYNC = "$HOME/.config/quickshell/end4-pC/scripts/hyprland/sync-session-env.sh"
+LAUNCH_SCRIPT = "$HOME/.config/quickshell/end4-pC/scripts/launch-shell.sh"
 COMMAND = f'hl.exec_cmd("sleep 1 && {SYNC}")'
+
+# The shell is started before the environment refresh above runs, so it can
+# inherit an empty DISPLAY and no XAUTHORITY. Start it through launch-shell.sh,
+# which sources gui-env.sh first, so every app the shell launches gets a live
+# X11/Wayland environment regardless of when the systemd refresh happens.
+QS_LAUNCH = re.compile(r'(hl\.exec_cmd\(")qs (-c \$qsConfig[^"]*)("\))')
+QS_LAUNCH_PREFIX = f"bash {LAUNCH_SCRIPT} "
 
 MANAGED_BLOCK = "\n".join((
     START,
@@ -43,7 +51,10 @@ REPLACEMENT = r'\1sleep 1 && ' + SYNC + r'\2'
 
 def patch(text: str) -> tuple[str, int]:
     """Return (new text, number of lines changed)."""
-    if SYNC in text:
+    # Once the old dbus line is replaced and the shell launch is wrapped,
+    # there is nothing left to do. A text that only has the sync line (older
+    # installs) still needs its shell launch wrapped.
+    if SYNC in text and not QS_LAUNCH.search(text):
         return text, 0
 
     out: list[str] = []
@@ -52,11 +63,16 @@ def patch(text: str) -> tuple[str, int]:
         newline = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
         content = line[: -len(newline)] if newline else line
         new_content, count = DBUS_CALL.subn(REPLACEMENT, content)
-        if count:
-            out.append(new_content + newline)
+        changed += count
+        # Wrap the shell launch itself: the sync command below it runs too
+        # late for a shell that is already running.
+        if QS_LAUNCH_PREFIX not in new_content:
+            new_content, count = QS_LAUNCH.subn(
+                lambda m: m.group(1) + QS_LAUNCH_PREFIX + m.group(2) + m.group(3),
+                new_content,
+            )
             changed += count
-        else:
-            out.append(line)
+        out.append(new_content + newline)
 
     if changed:
         return "".join(out), changed
