@@ -102,8 +102,10 @@ sed -i 's/^\$primary:.*/\$primary: #ff00ff;/' \
 APP_THEMING_NO_EXTERNAL=0 bash "$APP_THEMING" dark --refresh
 check 'refresh updates the palette-derived QQC2 accent' \
     "grep -qx 'Accent=#ff00ff' '$QQC'"
-check 'refresh does not push environment or restart KDE Connect' \
-    "test ! -s '$CAPTURE/systemctl' && test ! -s '$CAPTURE/dbus-update-activation-environment' && test ! -s '$CAPTURE/pkill'"
+check 'refresh does not push Qt Quick environment or restart KDE Connect' \
+    "! grep -q -- '--user set-environment' '$CAPTURE/systemctl' && ! grep -q -- '--systemd QT_QPA_PLATFORMTHEME=' '$CAPTURE/dbus-update-activation-environment' && test ! -s '$CAPTURE/pkill'"
+check 'refresh still clears a stale QT_STYLE_OVERRIDE' \
+    "grep -qx -- '--user unset-environment QT_STYLE_OVERRIDE' '$CAPTURE/systemctl' && grep -qx -- '--systemd QT_STYLE_OVERRIDE=' '$CAPTURE/dbus-update-activation-environment'"
 check 'refresh still sends the KDE palette-change signal' \
     "grep -q -- '--session --type=signal /KGlobalSettings' '$CAPTURE/dbus-send'"
 
@@ -211,6 +213,16 @@ check 'D-Bus activation environment never receives a stale override value' \
     "! grep -Eq 'QT_STYLE_OVERRIDE=.+' '$CAPTURE/dbus-update-activation-environment'"
 check 'D-Bus activation environment explicitly clears the stale override' \
     "grep -qx -- '--systemd QT_STYLE_OVERRIDE=' '$CAPTURE/dbus-update-activation-environment'"
+
+# --- an empty palette must never leak template placeholders -----------------
+empty_palette="$TMP_DIR/empty-palette.scss"
+: > "$empty_palette"
+APP_THEMING_PALETTE_FILE="$empty_palette" APP_THEMING_NO_EXTERNAL=1 \
+    bash "$APP_THEMING" dark >/dev/null 2>&1
+check 'empty palette: QQC2 config has a real accent' \
+    "grep -q '^Accent=#[0-9a-fA-F]\{6\}$' '$QQC'"
+check 'empty palette: no unresolved template placeholders' \
+    "! grep -q '{{' '$QQC'"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

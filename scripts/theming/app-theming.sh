@@ -97,6 +97,19 @@ enabled() {
 
 declare -A TOKENS=()
 
+# A palette can be absent or empty (matugen has not run yet on a fresh host).
+# Templates must still render a usable dark theme, never a literal {{token}}:
+# these fallbacks match the Qt/KDE defaults used below by write_qt6ct_scheme.
+declare -A TOKEN_FALLBACK=(
+    [primary]=3daee9
+    [onPrimary]=ffffff
+    [surface]=1e1e1e
+    [onSurface]=eff0f1
+    [surfaceContainer]=1e1e1e
+    [outline]=7f7f7f
+    [error]=ff0000
+)
+
 load_palette() {
     local file="$PALETTE_FILE"
     [[ -f "$file" ]] || file="$PALETTE_FALLBACK"
@@ -121,7 +134,7 @@ render_template() {
     content="$(cat "$template")"
 
     for token in primary onPrimary surface onSurface surfaceContainer outline error; do
-        value="${TOKENS[$token]:-}"
+        value="${TOKENS[$token]:-${TOKEN_FALLBACK[$token]:-}}"
         [[ -z "$value" ]] && continue
         content="${content//\{\{$token\}\}/$value}"
     done
@@ -489,6 +502,21 @@ apply_qtquick() {
     write_environment_dropin "$conf" "$theme"
 }
 
+# A stale QT_STYLE_OVERRIDE in the systemd/D-Bus environment overrides qt6ct's
+# Fusion style and the Matugen palette, leaving some KDE/Qt apps light while
+# others follow dark mode. Clear it on every apply, including --refresh, so a
+# wallpaper change cannot make one host diverge from a fresh install.
+clear_stale_qt_style_override() {
+    [[ "$NO_EXTERNAL" == "1" ]] && return 0
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --user unset-environment QT_STYLE_OVERRIDE >/dev/null 2>&1 || true
+    fi
+    # D-Bus has no unset operation; Qt treats an empty value as no override.
+    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+        dbus-update-activation-environment --systemd QT_STYLE_OVERRIDE= >/dev/null 2>&1 || true
+    fi
+}
+
 signal_apps() {
     [[ "$NOSIGNAL" == "1" || "$NO_EXTERNAL" == "1" ]] && return 0
     enabled '.appearance.appTheming.refreshRunningApps' 'true' || return 0
@@ -519,19 +547,15 @@ signal_apps() {
 
     # import-environment would ignore unset shell variables. Pass explicit
     # values instead; systemd --user does not re-read environment.d on change.
-    # The base installer also set QT_STYLE_OVERRIDE=kvantum; that style and the
-    # Qt Quick Material style make kdeconnect-app exit immediately, and a stale
-    # override in systemd/D-Bus survives into every restarted app.
+    # Clearing the stale override happens on every apply (see
+    # clear_stale_qt_style_override); here we only push the positive values.
     if command -v systemctl >/dev/null 2>&1; then
-        systemctl --user unset-environment QT_STYLE_OVERRIDE >/dev/null 2>&1 || true
         systemctl --user set-environment "${qenv[@]}" >/dev/null 2>&1 || true
     fi
     # KDE Connect's daemon is D-Bus activated, not a systemd user unit, so it
-    # does not inherit the user manager's environment either. D-Bus has no
-    # unset operation; an empty value is treated as "no override" by Qt.
+    # does not inherit the user manager's environment either.
     if command -v dbus-update-activation-environment >/dev/null 2>&1; then
         dbus-update-activation-environment --systemd "${qenv[@]}" >/dev/null 2>&1 || true
-        dbus-update-activation-environment --systemd QT_STYLE_OVERRIDE= >/dev/null 2>&1 || true
     fi
     if command -v pkill >/dev/null 2>&1; then
         pkill -TERM -x kdeconnect-app >/dev/null 2>&1 || true
@@ -560,6 +584,7 @@ if enabled '.appearance.appTheming.provision' 'true'; then
     fi
 fi
 load_resolved
+clear_stale_qt_style_override
 
 apply_gtk
 # The QQC2 Accent comes from the live palette, so a --refresh must rewrite it

@@ -829,10 +829,16 @@ apply_qt_style_env() {
     # app-theming.sh sets qt6ct's style (fusion) and the matugen palette.
     if grep -q 'QT_STYLE_OVERRIDE' "$env_file"; then
         # Remove any stale override so KDE apps follow qt6ct/widgetStyle.
-        local tmp
+        local tmp owner mode
+        owner="$(stat -c '%u:%g' "$env_file" 2>/dev/null || printf '%s:%s' "$(id -u)" "$(id -g)")"
+        mode="$(stat -c '%a' "$env_file" 2>/dev/null || printf '644')"
         tmp=$(mktemp "${env_file}.XXXXXX")
         grep -v 'QT_STYLE_OVERRIDE' "$env_file" > "$tmp" || true
         mv -f "$tmp" "$env_file"
+        # mktemp is root-owned 0600 when install.sh runs under sudo. Restore
+        # the user's ownership and mode or Hyprland can no longer read it.
+        chown "$owner" "$env_file" 2>/dev/null || true
+        chmod "$mode" "$env_file" 2>/dev/null || true
     fi
     echo "[install] Qt style routed via qt6ct (log out and back in for running apps)."
 }
@@ -851,6 +857,9 @@ install_matugen_app_hooks() {
         return 0
     fi
     cp -p "$cfg" "$cfg.app-theming-backup" 2>/dev/null || true
+    local owner mode
+    owner="$(stat -c '%u:%g' "$cfg" 2>/dev/null || printf '%s:%s' "$(id -u)" "$(id -g)")"
+    mode="$(stat -c '%a' "$cfg" 2>/dev/null || printf '644')"
     local script="$TARGET_HOME/.config/quickshell/end4-pC/scripts/theming/app-theming.sh"
     local hook="post_hook = 'bash $script --refresh >/dev/null 2>&1 || true'"
     local section tmp
@@ -866,6 +875,11 @@ install_matugen_app_hooks() {
             END { if (insec && !has && !printed) print hook }
         ' "$cfg" > "$tmp"
         mv "$tmp" "$cfg"
+        # Under sudo the replacement is root-owned 0600; matugen runs as the
+        # desktop user and would silently fail to read it (empty palette,
+        # light Qt apps). Restore the original owner and mode.
+        chown "$owner" "$cfg" 2>/dev/null || true
+        chmod "$mode" "$cfg" 2>/dev/null || true
     done
     echo "[install] Matugen post-hooks installed for gtk3/gtk4."
 }
