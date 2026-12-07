@@ -102,6 +102,12 @@ sed -i 's/^\$primary:.*/\$primary: #ff00ff;/' \
 APP_THEMING_NO_EXTERNAL=0 bash "$APP_THEMING" dark --refresh
 check 'refresh updates the palette-derived QQC2 accent' \
     "grep -qx 'Accent=#ff00ff' '$QQC'"
+check 'refresh updates the qt6ct palette from the same source' \
+    "grep -q 'ff00ff' '$XDG_CONFIG_HOME/qt6ct/colors/Matugen.conf'"
+check 'refresh updates the KDE colour scheme from the same source' \
+    "grep -qi '#ff00ff' '$XDG_DATA_HOME/color-schemes/Matugen.colors'"
+check 'refresh keeps KDE app scheme pins' \
+    "grep -q '^ColorScheme=Matugen$' '$XDG_CONFIG_HOME/dolphinrc' && grep -q '^ColorScheme=Matugen$' '$XDG_CONFIG_HOME/konsolerc'"
 check 'refresh does not push Qt Quick environment or restart KDE Connect' \
     "! grep -q -- '--user set-environment' '$CAPTURE/systemctl' && ! grep -q -- '--systemd QT_QPA_PLATFORMTHEME=' '$CAPTURE/dbus-update-activation-environment' && test ! -s '$CAPTURE/pkill'"
 check 'refresh still clears a stale QT_STYLE_OVERRIDE' \

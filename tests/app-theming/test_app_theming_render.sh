@@ -140,7 +140,7 @@ lum() {
 
 sample() { magick "$1" -format "%[pixel:p{$2,$3}]" info: 2>/dev/null; }
 
-declare -A SIDE LIST HEAD
+declare -A SIDE LIST HEAD ROW
 for mode in light dark; do
     echo "--- switching deploy to $mode ---"
     bash "$SWITCHWALL" --mode "$mode" --noswitch >"$RESULTS/switch-$mode.log" 2>&1
@@ -158,6 +158,9 @@ for mode in light dark; do
 
     SIDE[$mode]="$(sample "$RESULTS/dolphin-$mode.png" 150 400)"
     HEAD[$mode]="$(sample "$RESULTS/dolphin-$mode.png" 500 120)"
+    # A file-list row: catches the light/transparent alternating rows that a
+    # sidebar-only sample misses.
+    ROW[$mode]="$(sample "$RESULTS/dolphin-$mode.png" 400 200)"
     echo "  dolphin sidebar=${SIDE[$mode]} header=${HEAD[$mode]}"
     sl="$(lum "${SIDE[$mode]}")"
     if [[ "$mode" == "light" ]]; then
@@ -186,6 +189,13 @@ sl_l="$(lum "${SIDE[light]}")"
 sl_d="$(lum "${SIDE[dark]}")"
 delta=$(( sl_l > sl_d ? sl_l - sl_d : sl_d - sl_l ))
 check "dolphin: light/dark sidebar luminance delta > 140" "$([[ "$delta" -gt 140 ]] && echo 1 || echo 0)"
+
+rl="$(lum "${ROW[light]}")"
+rd="$(lum "${ROW[dark]}")"
+rdelta=$(( rl > rd ? rl - rd : rd - rl ))
+echo "  dolphin file row=light:$rl dark:$rd"
+check "dolphin: light/dark file-row luminance delta > 80 (light=$rl dark=$rd)" \
+    "$([[ "$rdelta" -gt 80 ]] && echo 1 || echo 0)"
 
 echo ""
 echo "$pass passed, $fail failed"

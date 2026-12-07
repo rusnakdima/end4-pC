@@ -456,6 +456,7 @@ apply_qt() {
     # light/transparent rows and the sidebar stays light even though kdeglobals
     # points at Matugen. Pin the per-app scheme to the file generated above.
     set_config_key "$XDG_CONFIG_HOME/dolphinrc" UiSettings ColorScheme Matugen
+    set_config_key "$XDG_CONFIG_HOME/konsolerc" UiSettings ColorScheme Matugen
 
     if [[ "$NO_EXTERNAL" != "1" && -f "$MATERIAL_QT" ]]; then
         bash "$MATERIAL_QT" "$MODE" >/dev/null 2>&1 || true
@@ -591,12 +592,14 @@ load_resolved
 clear_stale_qt_style_override
 
 apply_gtk
-# The QQC2 Accent comes from the live palette, so a --refresh must rewrite it
-# too; only the one-shot settings/style writes are skipped in refresh mode.
+# Every palette-derived sink must follow the same live palette. A --refresh is
+# what applycolor.sh and matugen call on each wallpaper/colour change, so it
+# must rewrite Qt Quick, qt6ct, the KDE scheme and Kvantum too — otherwise the
+# shell moves on while external windows keep the previous palette.
 apply_qtquick
-if [[ "$REFRESH" != "1" ]]; then
-    apply_qt
-fi
+apply_qt
+# Refresh still never pushes the environment or restarts running apps; that
+# stays entirely inside signal_apps.
 signal_apps
 
 exit 0

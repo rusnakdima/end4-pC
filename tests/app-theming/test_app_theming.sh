@@ -110,6 +110,8 @@ check 'light: dolphin is pinned to the generated scheme' \
     "grep -q '^ColorScheme=Matugen$' '$XDG_CONFIG_HOME/dolphinrc'"
 check 'light: dolphin pin sits in UiSettings' \
     "grep -q '^\\[UiSettings\\]$' '$XDG_CONFIG_HOME/dolphinrc'"
+check 'light: konsole is pinned to the generated scheme' \
+    "grep -q '^ColorScheme=Matugen$' '$XDG_CONFIG_HOME/konsolerc'"
 check 'light: kvantum theme driven by app-theming' \
     "grep -q '^theme=MaterialAdw$' '$XDG_CONFIG_HOME/Kvantum/kvantum.kvconfig'"
 check 'light: qt6ct colour scheme set' \
