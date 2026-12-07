@@ -37,6 +37,14 @@ class SystemConfigSnapshotTests(unittest.TestCase):
         self.assertNotIn("adds", data)
         self.assertNotIn("tool", data)
 
+    def test_clipboard_preview_is_on_by_default(self):
+        data = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+        self.assertIs(data["search"]["clipboardPreviewPopup"], True)
+        self.assertIn(
+            "property bool clipboardPreviewPopup: true",
+            (REPO / "modules/common/Config.qml").read_text(encoding="utf-8"),
+        )
+
     def test_regeneration_is_byte_stable(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "system-config.json"

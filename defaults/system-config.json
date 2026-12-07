@@ -892,7 +892,7 @@
       "facebook.com"
     ],
     "clipboardPins": [],
-    "clipboardPreviewPopup": false,
+    "clipboardPreviewPopup": true,
     "sloppy": false
   },
   "sidebar": {
