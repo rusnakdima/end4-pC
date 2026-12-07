@@ -26,7 +26,22 @@ Singleton {
     property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
     property string fileUploadApiEndpoint: "https://uguu.se/upload"
 
-    function getCommand(x, y, width, height, screenshotPath, action, saveDir = "", systemAudio = false, microphone = false) {
+    /**
+     * Translate a selection local to one monitor into the compositor layout
+     * coordinates that `wf-recorder --geometry` expects.
+     *
+     * The crop coordinates used for screenshots are monitor-local and scaled
+     * to the output's physical buffer, but wf-recorder works in the same
+     * global logical space that slurp reports. Passing the crop numbers
+     * unchanged recorded the primary monitor (offset 0,0) instead of the
+     * selected zone on any other monitor, and the wrong size on HiDPI.
+     */
+    function recordingRegionFor(x, y, width, height, offsetX, offsetY) {
+        return `${Math.round(offsetX + x)},${Math.round(offsetY + y)} `
+            + `${Math.round(width)}x${Math.round(height)}`;
+    }
+
+    function getCommand(x, y, width, height, screenshotPath, action, saveDir = "", systemAudio = false, microphone = false, recordingRegion = "") {
         // Set command for action
         const rx = Math.round(x);
         const ry = Math.round(y);
@@ -37,7 +52,9 @@ Singleton {
         const cropToStdout = `${cropBase} PNG:-`
         const cropInPlace = `${cropBase} '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`
         const cleanup = `rm '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`
-        const slurpRegion = `${rx},${ry} ${rw}x${rh}`
+        // Older callers that do not know their monitor offset keep the old
+        // behaviour; callers that do pass recordingRegion in layout space.
+        const recordRegion = recordingRegion !== "" ? recordingRegion : `${rx},${ry} ${rw}x${rh}`
         const uploadAndGetUrl = (filePath) => {
             return `curl -sF files[]=@'${StringUtils.shellSingleQuoteEscape(filePath)}' ${root.fileUploadApiEndpoint} | jq -r '.files[0].url'`
         }
@@ -80,10 +97,10 @@ Singleton {
                 return ["bash", "-c", `${cropInPlace} && { if ! command -v ZXingReader >/dev/null; then notify-send -a "Screen Snip" "QR scan unavailable" "Install the zxing-cpp package"; else qrText=$(ZXingReader -single -bytes '${StringUtils.shellSingleQuoteEscape(screenshotPath)}' 2>/dev/null); if [ -n "$qrText" ]; then printf '%s' "$qrText" | wl-copy && notify-send -a "Screen Snip" "QR code copied" "$qrText"; else notify-send -a "Screen Snip" "No QR code found" "Try a larger or sharper selection"; fi; fi; }; ${cleanup}`]
                 break;
             case ScreenshotAction.Action.Record:
-                return ["bash", "-c", `${Directories.recordScriptPath} --region '${slurpRegion}'${audioFlags}`]
+                return ["bash", "-c", `${Directories.recordScriptPath} --region '${recordRegion}'${audioFlags}`]
                 break;
             case ScreenshotAction.Action.RecordWithSound:
-                return ["bash", "-c", `${Directories.recordScriptPath} --region '${slurpRegion}' --sound${microphone ? " --mic" : ""}`]
+                return ["bash", "-c", `${Directories.recordScriptPath} --region '${recordRegion}' --sound${microphone ? " --mic" : ""}`]
                 break;
             default:
                 console.warn("[Region Selector] Unknown snip action, skipping snip.");

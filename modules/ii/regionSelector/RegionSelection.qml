@@ -298,6 +298,18 @@ PanelWindow {
         const screenshotDir = Config.options.screenSnip.savePath !== "" ? //
             Config.options.screenSnip.savePath : "";
         var screenshotAction = root.getScreenshotAction();
+        // The values above are monitor-local and scaled for the screenshot
+        // crop. wf-recorder needs the global logical layout region instead,
+        // otherwise a recording of a zone on any monitor but the first one
+        // captures the first monitor's area.
+        const recordingRegion = ScreenshotAction.recordingRegionFor(
+            root.regionX, //
+            root.regionY, //
+            root.regionWidth, //
+            root.regionHeight, //
+            root.monitorOffsetX, //
+            root.monitorOffsetY
+        );
         const command = ScreenshotAction.getCommand(
             root.regionX * root.monitorScale, //
             root.regionY * root.monitorScale, //
@@ -307,7 +319,8 @@ PanelWindow {
             screenshotAction, //
             screenshotDir, //
             Config.options.screenRecord.systemAudio, //
-            Config.options.screenRecord.microphone
+            Config.options.screenRecord.microphone, //
+            recordingRegion
         )
         Quickshell.execDetached(command);
         if (root.action == RegionSelection.SnipAction.Record || root.action == RegionSelection.SnipAction.RecordWithSound) {
