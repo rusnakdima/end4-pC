@@ -105,6 +105,10 @@ write_mpv_conf() {
         # mpv config syntax: one option per line, no leading dashes.
         printf '%s\n' "no-audio"
         printf '%s\n' "loop=inf"
+        # mpvpaper's VAAPI is stable here; the iHD segfault was in QtMultimedia's
+        # texture converter (the shell), not in libmpv. Software decoding the
+        # 2134x1200 proxy costs ~40% of a core and starves the compositor's
+        # background layer, which shows up as the video freezing while typing.
         printf '%s\n' "hwdec=vaapi,auto"
         printf '%s\n' "panscan=1"
         printf '%s\n' "input-ipc-server=${MPV_SOCKET}"
@@ -382,6 +386,11 @@ supervise() {
 # --------------------------------------------------------------------------
 stop_video_wallpaper() {
     local sup="" child="" signalled=0
+    # The supervisor now lives in its own transient scope (see start below);
+    # stopping that unit is the deterministic way to take it down.
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --user stop end4pc-video-wallpaper.scope >/dev/null 2>&1 || true
+    fi
     if [ -f "$PIDFILE" ]; then
         sup="$(cat "$PIDFILE" 2>/dev/null || true)"
     fi
@@ -448,7 +457,16 @@ start_video_wallpaper() {
     }
     ensure_session_env
     stop_video_wallpaper
-    setsid "$SCRIPT_PATH" --supervise "$src" </dev/null >>"$LOGFILE" 2>&1 &
+    # The supervisor must not share the shell's cgroup: the lock watchdog
+    # stops the whole end4pc-shell scope when it restarts the theme, which
+    # killed the detached supervisor (setsid only changes signals, not the
+    # cgroup) and left the desktop on a still with nothing to restart it.
+    if command -v systemd-run >/dev/null 2>&1; then
+        systemd-run --user --scope --collect --unit=end4pc-video-wallpaper \
+            "$SCRIPT_PATH" --supervise "$src" </dev/null >>"$LOGFILE" 2>&1 &
+    else
+        setsid "$SCRIPT_PATH" --supervise "$src" </dev/null >>"$LOGFILE" 2>&1 &
+    fi
     # Wait for the supervisor to publish its pid.
     local i
     for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do

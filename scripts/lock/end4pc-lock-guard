@@ -40,8 +40,11 @@ STATE_HOME = os.environ.get(
 LOG_PATH = Path(os.environ.get(
     "END4PC_LOCK_GUARD_LOG", f"{STATE_HOME}/end4pc-lock-guard.log"))
 POLL_SECONDS = float(os.environ.get("END4PC_LOCK_GUARD_POLL", "2"))
-WAIT_SECONDS = float(os.environ.get("END4PC_LOCK_GUARD_WAIT", "12"))
-RETRY_SECONDS = float(os.environ.get("END4PC_LOCK_GUARD_RETRY", "30"))
+# Give the shell time to finish loading before declaring the lock surface
+# broken. A restart while the shell is still painting the lock screen is what
+# the user sees as "the theme restarts after unlocking".
+WAIT_SECONDS = float(os.environ.get("END4PC_LOCK_GUARD_WAIT", "25"))
+RETRY_SECONDS = float(os.environ.get("END4PC_LOCK_GUARD_RETRY", "45"))
 STOP_WAIT_SECONDS = float(os.environ.get("END4PC_STOP_WAIT", "5"))
 PROC_ROOT = Path(os.environ.get("END4PC_PROC_ROOT", "/proc"))
 
@@ -192,6 +195,11 @@ def x_display():
 
 def child_env():
     env = os.environ.copy()
+    # The Intel iHD VAAPI driver segfaults (vaSyncSurface) when QtMultimedia
+    # decodes a video in the shell. Disable decoding hardware backends for
+    # every shell this guard starts; the unit also sets this, and this keeps a
+    # manually started guard working.
+    env.setdefault("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", ",")
     env.update(
         XDG_RUNTIME_DIR=RT,
         WAYLAND_DISPLAY=wayland_display(),

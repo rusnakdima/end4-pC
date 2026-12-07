@@ -30,6 +30,18 @@ Item {
     // of the same file on the desktop is what made both stutter.
     property string pendingDesktopPreview: ""
 
+    // The cell under the pointer or the keyboard selection plays its clip
+    // in-shell. These flags only drive that cell player; they never touch
+    // Wallpapers.previewPath, so browsing the grid cannot switch, restart or
+    // otherwise disturb the wallpaper that is already playing on the desktop.
+    property bool hoverPlaying: false
+    property bool keyboardPlaying: false
+
+    function stopCellPlayback() {
+        root.hoverPlaying = false;
+        root.keyboardPlaying = false;
+    }
+
     function previewDesktopForCurrent() {
         if (!Config.options.background.enableWallpaperPreview) return;
         const filePath = grid.getModelProp(grid.currentIndex, "filePath");
@@ -59,6 +71,7 @@ Item {
 
     Component.onDestruction: {
         desktopPreviewTimer.stop();
+        root.stopCellPlayback();
     }
 
     // Drag-and-drop state
@@ -70,6 +83,7 @@ Item {
     property var draggedItemData: null
 
     function startDrag(fromIdx, data, pos) {
+        root.stopCellPlayback();
         grid.currentIndex = fromIdx;
         dragFromIndex = fromIdx;
         dropTargetIndex = fromIdx;
@@ -121,6 +135,7 @@ Item {
         dragFromIndex = -1;
         dropTargetIndex = -1;
         draggedItemData = null;
+        root.stopCellPlayback();
     }
 
     Timer {
@@ -410,6 +425,11 @@ Item {
         function moveSelection(delta) {
             currentIndex = Math.max(0, Math.min(grid.model.count - 1, currentIndex + delta));
             positionViewAtIndex(currentIndex, GridView.Contain);
+            // A keyboard move takes playback over from the pointer: the
+            // selected cell starts its clip after the settle delay, so a held
+            // arrow key does not build a decoder for every step.
+            root.keyboardPlaying = true;
+            root.hoverPlaying = false;
             // Update the desktop preview once the selection settles. Keeping
             // it on every step made mpvpaper reload the clip from the start
             // while an arrow key was held.
@@ -422,7 +442,7 @@ Item {
         }
 
         model: Wallpapers.wallpaperModel
-        onModelChanged: { currentIndex = 0; Wallpapers.stopPreview(); }
+        onModelChanged: { currentIndex = 0; Wallpapers.stopPreview(); root.stopCellPlayback(); }
 
         Connections {
             target: Wallpapers
@@ -430,6 +450,7 @@ Item {
                 if (Wallpapers.searchQuery.trim().length > 0) {
                     grid.currentIndex = 0;
                     Wallpapers.stopPreview();
+                    root.stopCellPlayback();
                 }
             }
         }
@@ -469,6 +490,11 @@ Item {
                     introAnim.start();
                 }
                 fileModelData: delegateCell.modelData
+                // Exactly one cell can be live: the pointer/keyboard current
+                // one, and only while the picker is open.
+                playSelected: delegateCell.index === grid.currentIndex
+                    && (root.hoverPlaying || root.keyboardPlaying)
+                    && GlobalStates.wallpaperSelectorOpen
                 // The cells are styled like the icon view of a file manager:
                 // a themed surface with a themed label. The hovered and the
                 // selected cells keep their accent color.
@@ -550,7 +576,19 @@ Item {
                 onEntered: {
                     if (!root.isDragging) {
                         grid.currentIndex = delegateCell.index;
+                        root.hoverPlaying = true;
+                        root.keyboardPlaying = false;
+                        // Take keyboard focus from the filter field so the
+                        // arrow keys navigate the grid (and play the selected
+                        // clip) instead of moving the text cursor. A printable
+                        // key still reaches the field through the picker's
+                        // key handler, so typing a search is unaffected.
+                        root.forceActiveFocus();
                     }
+                }
+
+                onExited: {
+                    if (!root.isDragging) root.hoverPlaying = false;
                 }
 
                 onPressed: (mouse) => {

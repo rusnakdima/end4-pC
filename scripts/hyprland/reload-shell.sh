@@ -117,7 +117,8 @@ if [[ -z "$display" ]]; then
     exit 0
 fi
 
-env_args=("WAYLAND_DISPLAY=$display" "XDG_RUNTIME_DIR=$runtime_dir")
+env_args=("WAYLAND_DISPLAY=$display" "XDG_RUNTIME_DIR=$runtime_dir"
+    "QT_FFMPEG_DECODING_HW_DEVICE_TYPES=,")
 [[ -n "$x_display" ]] && env_args+=("DISPLAY=$x_display")
 if [[ -r "$target_home/.Xauthority" ]]; then
     env_args+=("XAUTHORITY=$target_home/.Xauthority")

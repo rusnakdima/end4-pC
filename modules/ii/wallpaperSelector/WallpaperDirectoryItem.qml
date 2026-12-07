@@ -12,7 +12,35 @@ Item {
 
     required property var fileModelData
     property bool isDirectory: fileModelData ? Boolean(fileModelData.fileIsDir) : false
+    // A video cell. Only a video can be played live; the thumbnail stays for
+    // images and folders.
+    readonly property bool isVideoSource: fileModelData ? Images.isVideoPath(fileModelData.fileName) : false
+    readonly property string videoPath: (fileModelData && fileModelData.filePath) ? fileModelData.filePath : ""
     property bool useThumbnail: fileModelData ? (!root.isDirectory && Images.isValidImageByName(fileModelData.fileName)) : false
+    // Set by the grid for the one cell the pointer or the keyboard selection
+    // is on, so at most one live decoder exists. A short delay keeps a
+    // sweeping pointer or a held arrow key from starting a decoder for every
+    // cell it crosses.
+    property bool playSelected: false
+    property bool playSettled: false
+
+    onPlaySelectedChanged: {
+        if (root.playSelected) {
+            playDelay.restart();
+        } else {
+            playDelay.stop();
+            root.playSettled = false;
+        }
+    }
+    Component.onCompleted: {
+        if (root.playSelected) playDelay.restart();
+    }
+
+    Timer {
+        id: playDelay
+        interval: 90
+        onTriggered: root.playSettled = root.playSelected
+    }
     // The colors of the cell. The shell theme provides the defaults, the
     // grid overrides them for the selected and the hovered cells.
     property color colBackground: Appearance.colors.colLayer1
@@ -71,8 +99,9 @@ Item {
                 // a file manager, the picture keeps its aspect ratio and is
                 // centered in the picture area of the cell, so the surface of
                 // the cell stays visible around it. For a video this is a
-                // generated frame of the clip, not a live player: only the
-                // desktop decodes the wallpaper.
+                // generated frame of the clip; the selected cell gets a live
+                // player on top of it (see the Loader below), while every
+                // other cell stays static.
                 StyledRectangularShadow {
                     target: thumbnailFrame
                     visible: root.useThumbnail && thumbnailImage.status === Image.Ready
@@ -120,6 +149,33 @@ Item {
                             }
 
                             target: Wallpapers
+                        }
+                    }
+
+                    // Live playback for the one selected cell. Only that cell
+                    // has playSelected set, so at most one decoder exists; the
+                    // settle delay stops a sweeping pointer or a held arrow key
+                    // from churning through MediaPlayers. The still underneath
+                    // stays visible until the first frame arrives and remains
+                    // the fallback when the clip cannot be opened.
+                    Loader {
+                        anchors.fill: parent
+                        active: root.playSettled && root.isVideoSource
+
+                        sourceComponent: WallpaperMedia {
+                            anchors.fill: parent
+                            source: root.videoPath
+                            // Play the cached desktop proxy, never the raw 4K60
+                            // original: decoding that in-shell is what the
+                            // wallpaper script documents as freezing the
+                            // compositor (and what made the live picker fail
+                            // to open QtMultimedia). The still stays visible
+                            // until the proxy is ready.
+                            useProxy: true
+                            showStill: false
+                            allowLive: true
+                            playing: root.playSettled
+                            fillMode: Image.PreserveAspectCrop
                         }
                     }
                 }

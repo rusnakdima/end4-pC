@@ -9,6 +9,7 @@ import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 
 /**
  * MoeWalls result grid. Only ONE WallpaperMedia exists: it follows the current
@@ -74,6 +75,9 @@ Item {
     }
 
     onActiveChanged: if (!root.active) root.stopPlayback()
+    // Opening the tab starts with the default category. Without this the grid
+    // showed "No live wallpapers found" until the user typed or refreshed.
+    Component.onCompleted: MoeWalls.fetch()
     Component.onDestruction: root.currentIndex = -1
 
     Process {
@@ -257,14 +261,23 @@ Item {
         width: grid.cellWidth - 2 * Appearance.sizes.wallpaperSelectorItemMargins
         height: grid.cellHeight - 2 * Appearance.sizes.wallpaperSelectorItemMargins
 
-        WallpaperMedia {
+        // The player is a sibling of the grid so it is not inside the grid's
+        // OpacityMask layer; clip it here so the hovering clip keeps the same
+        // rounded corners as the poster it covers.
+        ClippingRectangle {
             anchors.fill: parent
-            source: playerOverlay.item ? playerOverlay.item.video : ""
-            useProxy: false
-            showStill: false
-            allowLive: true
-            playing: playerOverlay.wanted
-            fillMode: Image.PreserveAspectCrop
+            radius: Appearance.rounding.normal
+            color: "transparent"
+
+            WallpaperMedia {
+                anchors.fill: parent
+                source: playerOverlay.item ? playerOverlay.item.video : ""
+                useProxy: false
+                showStill: false
+                allowLive: true
+                playing: playerOverlay.wanted
+                fillMode: Image.PreserveAspectCrop
+            }
         }
     }
 

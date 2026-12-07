@@ -562,6 +562,18 @@ MouseArea {
                             }
                         }
 
+                        // The Live walls pills and the MoeWalls shortcut set
+                        // root.source directly, so the combo used to keep
+                        // saying "Local" while MoeWalls results were shown.
+                        Connections {
+                            target: root
+                            function onSourceChanged() {
+                                const idx = sourceCombo.model.findIndex(entry => entry.value === root.source);
+                                if (idx >= 0 && sourceCombo.currentIndex !== idx)
+                                    sourceCombo.currentIndex = idx;
+                            }
+                        }
+
                         RippleButton {
                             implicitWidth: 36
                             implicitHeight: 36

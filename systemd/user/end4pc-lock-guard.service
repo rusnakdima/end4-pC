@@ -6,6 +6,9 @@ Wants=graphical-session.target
 [Service]
 Type=simple
 Environment=XDG_RUNTIME_DIR=%t
+# The guard restarts the shell; pass the VAAPI workaround to every shell it
+# starts (the Intel iHD driver segfaults in vaSyncSurface under QtMultimedia).
+Environment=QT_FFMPEG_DECODING_HW_DEVICE_TYPES=,
 ExecStart=%h/.local/bin/end4pc-lock-guard
 Restart=always
 RestartSec=2

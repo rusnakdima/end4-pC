@@ -528,6 +528,40 @@ sk.close()`
         onTriggered: pollProc.running = true
     }
 
+    // The desktop player is a separate process now, but a shell start must
+    // still bring the configured clip back if the supervisor did not survive
+    // (old cgroup, crash, manual stop). A single attempt at startup; the
+    // supervisor itself is the long-term keeper.
+    function ensureExternalPlayer(): void {
+        if (root.inShell || root.previewing || root.queryInFlight) return;
+        if (!root.configuredIsVideo()) return;
+        if (root.mpvAvailable) return;
+        Quickshell.execDetached([Directories.videoWallpaperScriptPath,
+            String(Config.options.background.wallpaperPath)]);
+        recoveryTimer.restart();
+    }
+
+    Timer {
+        id: ensureStartTimer
+        interval: 5000
+        repeat: false
+        onTriggered: root.ensureExternalPlayer()
+    }
+
+    Timer {
+        id: recoveryTimer
+        interval: 2500
+        repeat: false
+        onTriggered: root.refresh()
+    }
+
+    Connections {
+        target: Config
+        function onReadyChanged() {
+            if (Config.ready) ensureStartTimer.restart();
+        }
+    }
+
     // Policies: a laptop on battery has better things to do than loop a video
     readonly property bool shouldPauseForPower: root.available
         && Battery.available && !Battery.isPluggedIn
@@ -538,7 +572,10 @@ sk.close()`
 
     // VNC suppression pauses the video for as long as a client is connected.
     onVncSuppressesWallpaperChanged: root.vncPaused = root.vncSuppressesWallpaper
-    Component.onCompleted: root.vncPaused = root.vncSuppressesWallpaper
+    Component.onCompleted: {
+        root.vncPaused = root.vncSuppressesWallpaper;
+        if (Config.ready) ensureStartTimer.restart();
+    }
 
     // Diagnostics and CLI control:
     //   qs -c end4-pC ipc call livewallpaper status
