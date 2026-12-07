@@ -15,8 +15,8 @@ TestCase {
     name: "NavigationRail"
     when: true
 
-    property string sandboxPath: "/tmp/end4-pc-shell-test-nav-rail-config.json"
-    property string originalPath: ""
+    // The shared suite sandbox (END4PC_CONFIG_ROOT) receives the config
+    // writes these tests make, so no per-test redirect is needed.
     property var rail: null
 
     Component {
@@ -49,9 +49,6 @@ TestCase {
 
     function init() {
         testCase.rail = null;
-        testCase.originalPath = Config.filePath;
-        if (Config.filePath !== testCase.sandboxPath)
-            Config.filePath = testCase.sandboxPath;
         for (let i = 0; i < 100 && !Config.ready; ++i) wait(100);
     }
 
@@ -60,8 +57,6 @@ TestCase {
             testCase.rail.destroy();
             testCase.rail = null;
         }
-        if (Config.filePath === testCase.sandboxPath)
-            Config.filePath = testCase.originalPath;
     }
 
     function test_compact_highlight_is_a_circle_centred_on_the_icon() {

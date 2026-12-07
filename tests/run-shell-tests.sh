@@ -60,8 +60,30 @@ fi
 # headless harness, which makes the shell exit before printing any results.
 export QT_QPA_PLATFORM=wayland
 
+# Hermetic user-config root. Config.qml writes the debounced user layer to
+# Directories.userOverridePath, which honours END4PC_CONFIG_ROOT. Point it at
+# a disposable tree so a test that touches Config.options can never rewrite
+# ~/.config/illogical-impulse/user-overrides.json. An external value is kept
+# (for CI or a caller that wants a fixture); otherwise we own and remove it.
+created_sandbox=0
+if [[ -z "${END4PC_CONFIG_ROOT:-}" ]]; then
+    END4PC_CONFIG_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/end4pc-shell-tests.XXXXXX")
+    created_sandbox=1
+fi
+export END4PC_CONFIG_ROOT
+mkdir -p "$END4PC_CONFIG_ROOT/illogical-impulse" \
+         "$END4PC_CONFIG_ROOT/quickshell/end4-pC/state/config"
+if [[ ! -f "$END4PC_CONFIG_ROOT/illogical-impulse/user-overrides.json" ]]; then
+    printf '{}\n' > "$END4PC_CONFIG_ROOT/illogical-impulse/user-overrides.json"
+fi
+echo "config sandbox: $END4PC_CONFIG_ROOT"
+
 output=$(mktemp)
-trap 'rm -f "$output"' EXIT
+cleanup() {
+    rm -f "$output"
+    [[ $created_sandbox -eq 1 ]] && rm -rf "$END4PC_CONFIG_ROOT"
+}
+trap cleanup EXIT
 
 qs -p "$HARNESS_DIR" > "$output" 2>&1 &
 shell_pid=$!

@@ -45,7 +45,7 @@ ShellRoot {
         "tst_surface_tokens.qml",
         "tst_dates.qml", "tst_objects.qml", "tst_notifications.qml", "tst_shapes.qml",
         "tst_fuzzy.qml", "tst_levenshtein.qml", "tst_keycombos.qml", "tst_translation.qml",
-        "tst_appearance.qml", "tst_images.qml", "tst_config.qml", "tst_config_backups.qml", "tst_hyprland_config.qml",
+        "tst_appearance.qml", "tst_images.qml", "tst_config.qml", "tst_config_persist.qml", "tst_config_backups.qml", "tst_hyprland_config.qml",
         "tst_idle_persistence.qml",
         "tst_mpris.qml", "tst_presets.qml",
         "tst_settings_search.qml", "tst_config_layers.qml", "tst_managed_keybinds_user_config.qml", "tst_settings_option_catalog.qml", "tst_launcher_search.qml", "tst_search_item_compact.qml", "tst_search_keyboard.qml", "tst_search_app_context_menu.qml", "tst_search_open_with.qml", "tst_default_apps_media.qml", "tst_CategoryTabs.qml", "tst_online_wallpapers.qml", "tst_ai.qml",
@@ -117,6 +117,26 @@ ShellRoot {
     Component.onCompleted: root.start()
 
     function start() {
+        // The suite writes Config.options and the debounced writer would
+        // persist those fixtures into the real user config. Require the
+        // disposable root that tests/run-shell-tests.sh creates, so a raw
+        // `qs -p tests/shell-tests` cannot clobber ~/.config/illogical-impulse.
+        const sandbox = Quickshell.env("END4PC_CONFIG_ROOT") ?? "";
+        const home = Quickshell.env("HOME") ?? "";
+        const realConfig = Quickshell.env("XDG_CONFIG_HOME") || (home + "/.config");
+        const normalise = value => String(value).replace(/\/+$/, "");
+        if (sandbox.length === 0
+                || normalise(sandbox) === normalise(realConfig)
+                || normalise(sandbox) === normalise(home + "/.config")) {
+            const message = "END4PC_CONFIG_ROOT must point at a disposable directory; "
+                + "refusing to run the hosted suite against the live config. "
+                + "Use tests/run-shell-tests.sh (or set END4PC_CONFIG_ROOT yourself).";
+            console.log("ASSERTION_FAILED harness.qml " + message);
+            console.log("TESTFILE harness.qml passed=0 failed=1 skipped=0");
+            console.log("SHELL_TEST_RESULT passed=0 failed=1 skipped=0 total=1");
+            Qt.exit(1);
+            return;
+        }
         for (let i = 0; i < root.selectedFiles.length; ++i) {
             root.loadTest(root.selectedFiles[i]);
         }

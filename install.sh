@@ -1092,31 +1092,82 @@ install_python_venv() {
 # ---------------------------------------------------------------------------
 install_ii_config() {
     echo "[install] Seeding illogical-impulse config..."
-    local cfg="$TARGET_HOME/.config/illogical-impulse/config.json"
-    [[ -f "$cfg" ]] && { echo "[install] Config already exists, skipping seed."; return; }
-    mkdir -p "$(dirname "$cfg")"
-    cat > "$cfg" << 'JSONEOF'
+    local dir="$TARGET_HOME/.config/illogical-impulse"
+    local cfg="$dir/config.json"
+    local overrides="$dir/user-overrides.json"
+    local default_wallpaper="~/.config/quickshell/end4-pC/assets/images/default_wallpaper.png"
+    local had_legacy=0
+    [[ -f "$cfg" ]] && had_legacy=1
+    mkdir -p "$dir"
+
+    # The layered shell reads the user file; config.json is only its generated
+    # compatibility mirror. A fresh install therefore has to seed the user
+    # file, or the default wallpaper would never reach the shell.
+    if [[ ! -f "$overrides" ]]; then
+        if [[ $had_legacy -eq 1 ]]; then
+            # Upgrade from an install that kept everything in config.json.
+            # Migrate the differences once against the shipped system
+            # defaults; Config.qml then finds the file and does not migrate
+            # again with a different answer.
+            python3 - "$cfg" "$SOURCE_DIR/defaults/system-config.json" "$overrides" <<'PY'
+import json
+import sys
+
+legacy_path, system_path, out_path = sys.argv[1:4]
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return {}
+
+def diff(base, current):
+    if not isinstance(current, dict):
+        return {}
+    out = {}
+    for key, value in current.items():
+        old = base.get(key) if isinstance(base, dict) else None
+        if isinstance(value, dict) and isinstance(old, dict):
+            child = diff(old, value)
+            if child:
+                out[key] = child
+        elif old is not None and json.dumps(old, sort_keys=True) == json.dumps(value, sort_keys=True):
+            continue
+        else:
+            out[key] = value
+    return out
+
+with open(out_path, "w", encoding="utf-8") as handle:
+    json.dump(diff(load(system_path), load(legacy_path)), handle,
+              ensure_ascii=False, separators=(",", ":"))
+PY
+        else
+            cat > "$overrides" <<JSONEOF
 {
   "background": {
-    "wallpaperPath": "~/.config/quickshell/end4-pC/assets/images/default_wallpaper.png"
-  },
-  "appearance": {
-    "palette": {
-      "seed": "#6B4C9A",
-      "namedScheme": ""
-    },
-    "wallpaperTheming": {
-      "enableQtApps": true
-    }
+    "wallpaperPath": "$default_wallpaper"
   }
 }
 JSONEOF
-    local overrides="$TARGET_HOME/.config/illogical-impulse/user-overrides.json"
-    if [[ ! -f "$overrides" ]]; then
-        printf '{}\n' > "$overrides"
+        fi
     fi
+
+    # Seed the legacy mirror only when there was none, so pre-shell tools and
+    # old readers still find a file. The shell overwrites it with the merged
+    # tree on its first run.
+    if [[ $had_legacy -eq 0 ]]; then
+        cat > "$cfg" <<JSONEOF
+{
+  "background": {
+    "wallpaperPath": "$default_wallpaper"
+  }
+}
+JSONEOF
+    fi
+
     if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" ]]; then
-        chown "$TARGET_USER:" "$cfg" 2>/dev/null || true
+        chown "$TARGET_USER:" "$cfg" "$overrides" 2>/dev/null || true
     fi
 }
 

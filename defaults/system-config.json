@@ -22,7 +22,21 @@
     "vllmEndpoint": "http://localhost:8000",
     "ollamaEndpoint": "http://localhost:11434",
     "lmStudioEndpoint": "http://localhost:1234",
-    "defaultProvider": "auto"
+    "defaultProvider": "auto",
+    "extraModels": [
+      {
+        "api_format": "openai",
+        "description": "This is a custom model. Edit the config to add more! | Anyway, this is DeepSeek R1 Distill LLaMA 70B",
+        "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+        "homepage": "https://openrouter.ai/deepseek/deepseek-r1-distill-llama-70b:free",
+        "icon": "spark-symbolic",
+        "key_get_link": "https://openrouter.ai/settings/keys",
+        "key_id": "openrouter",
+        "model": "deepseek/deepseek-r1-distill-llama-70b:free",
+        "name": "Custom: DS R1 Dstl. LLaMA 70B",
+        "requires_key": true
+      }
+    ]
   },
   "stt": {
     "enabled": false,
@@ -640,6 +654,10 @@
     "hoverRegionHeight": 2,
     "pinnedOnStartup": false,
     "hoverToReveal": true,
+    "pinnedApps": [
+      "org.kde.dolphin",
+      "kitty"
+    ],
     "ignoredAppRegexes": []
   },
   "interactions": {
@@ -930,7 +948,41 @@
     },
     "quickToggles": {
       "android": {
-        "columns": 5
+        "columns": 5,
+        "toggles": [
+          {
+            "size": 2,
+            "type": "network"
+          },
+          {
+            "size": 2,
+            "type": "bluetooth"
+          },
+          {
+            "size": 1,
+            "type": "idleInhibitor"
+          },
+          {
+            "size": 1,
+            "type": "mic"
+          },
+          {
+            "size": 2,
+            "type": "audio"
+          },
+          {
+            "size": 2,
+            "type": "nightLight"
+          },
+          {
+            "size": 1,
+            "type": "liveWallpaper"
+          },
+          {
+            "size": 1,
+            "type": "waydroid"
+          }
+        ]
       },
       "classic": {
         "toggles": [

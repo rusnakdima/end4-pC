@@ -50,8 +50,11 @@ TestCase {
     }
 
     function test_the_scanned_directories_are_the_ones_of_the_user_config() {
-        compare(Directories.userPresetsPath, Quickshell.env("HOME") + "/.config/illogical-impulse/presets");
-        compare(Directories.shellConfig, Quickshell.env("HOME") + "/.config/illogical-impulse");
+        // The harness points configRoot at a disposable tree; the shipped
+        // script still resolves the real ~/.config path, so assert the
+        // service and the script agree on the layout below their own root.
+        compare(Directories.userPresetsPath, Directories.configRoot + "/illogical-impulse/presets");
+        compare(Directories.shellConfig, Directories.configRoot + "/illogical-impulse");
     }
 
     function test_the_apply_script_uses_the_same_directories_as_the_service() {

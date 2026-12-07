@@ -36,9 +36,14 @@ TestCase {
     }
 
     function test_the_shell_config_path_is_the_config_file() {
-        compare(Directories.shellConfig, Directories.config.replace("file://", "") + "/illogical-impulse");
+        compare(Directories.shellConfig, Directories.configRoot + "/illogical-impulse");
         compare(Directories.shellConfigPath, Directories.shellConfig + "/" + Directories.shellConfigName);
         compare(Directories.shellConfigName, "config.json");
+    }
+
+    function test_the_config_root_is_disposable_in_the_harness() {
+        const sandbox = Quickshell.env("END4PC_CONFIG_ROOT") ?? "";
+        if (sandbox.length > 0) compare(Directories.configRoot, sandbox);
     }
 
     function test_the_todo_path_is_below_the_state_directory() {

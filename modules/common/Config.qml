@@ -8,7 +8,6 @@ import "functions/ConfigLayers.js" as Layers
 
 Singleton {
     id: root
-    property string filePath: Directories.shellConfigPath
     property alias options: configOptionsJsonAdapter
     property bool ready: false
     property int readWriteDelay: 50 // milliseconds
@@ -24,8 +23,17 @@ Singleton {
     property bool needMigration: false
     property bool layersInitialised: false
     property bool userReady: false
+    // True only while the adapter holds the fully merged system+user tree.
+    // A write to the user file must never be driven by an adapter that is
+    // still showing system defaults: diffing that state against the system
+    // tree yields an empty diff and would erase every user choice.
+    property bool mergedApplied: false
 
     function applyValues(tree, prefix) {
+        // Dynamic maps declared as `property var` cannot be merged key by key:
+        // a new key has no leaf in the typed adapter yet, so the recursion
+        // would drop it. Assign these maps whole, like an array.
+        const wholesale = ["keybinds.overrides", "keybinds.seriesOverrides"];
         for (const key of Object.keys(tree ?? {})) {
             const value = tree[key];
             const path = prefix ? `${prefix}.${key}` : key;
@@ -33,10 +41,13 @@ Singleton {
             // is resolved at runtime; writing it would replace a live path with
             // a literal marker string.
             if (typeof value === "string" && value.startsWith("@runtime:")) continue;
-            if (value !== null && typeof value === "object" && !Array.isArray(value))
-                applyValues(value, path);
-            else
+            if (wholesale.includes(path)) {
                 root.setNestedValue(path, value);
+            } else if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+                applyValues(value, path);
+            } else {
+                root.setNestedValue(path, value);
+            }
         }
     }
 
@@ -48,6 +59,11 @@ Singleton {
 
     function writeUserOverrides() {
         if (!root.layersInitialised || root.applyingLayers || root.blockWrites) return;
+        // The adapter can only be diffed once it holds system+user. During a
+        // startup or hot-reload apply it still carries system defaults for a
+        // short window; writing then would store the empty diff (system ==
+        // adapter) and delete the user's file. Skip and let the apply finish.
+        if (!root.mergedApplied) return;
         // A pending layer apply would re-apply the old userTree over this
         // in-flight value; defer it until the new tree is stored.
         applyTimer.stop();
@@ -56,9 +72,16 @@ Singleton {
         // The diff is authoritative: restoring a system default removes the
         // key from the user file instead of leaving a stale override behind.
         const complete = diff;
+        const nextText = JSON.stringify(complete);
+        // Do not rewrite the file when the tree did not change. The merged
+        // reload at the end of every apply re-diffs the same tree, and a
+        // needless setText() would race the next apply.
+        const unchanged = nextText === JSON.stringify(root.userTree);
         root.userTree = complete;
-        root.suppressUserReload = true;
-        userView.setText(JSON.stringify(complete));
+        if (!unchanged) {
+            root.suppressUserReload = true;
+            userView.setText(nextText);
+        }
         // The suppressed watcher load must not be the only path back to the
         // merged file; regenerate it explicitly after the user write.
         applyTimer.restart();
@@ -130,12 +153,19 @@ Singleton {
         repeat: false
         onTriggered: {
             root.applyingLayers = true;
+            root.mergedApplied = false;
             const merged = Layers.deepMerge(root.systemTree, root.userTree);
             root.blockWrites = true;
             root.applyValues(merged, "");
             root.blockWrites = false;
-            mergedView.setText(JSON.stringify(merged));
-            legacyOutView.setText(JSON.stringify(merged));
+            // Mirror the applied tree, not the raw system tree: the system
+            // snapshot carries @runtime: markers for machine-derived values,
+            // and scripts that read the merged/legacy JSON need the real
+            // value the adapter resolved (e.g. screenRecord.savePath).
+            const applied = Layers.stripMeta(
+                JSON.parse(JSON.stringify(configOptionsJsonAdapter)));
+            mergedView.setText(JSON.stringify(applied));
+            legacyOutView.setText(JSON.stringify(applied));
             mergedReloadTimer.restart();
         }
     }
@@ -241,12 +271,19 @@ Singleton {
         blockWrites: root.blockWrites
         onFileChanged: fileReloadTimer.restart()
         onAdapterUpdated: {
-            if (!root.applyingLayers && !root.blockWrites)
+            if (!root.applyingLayers && !root.blockWrites && root.mergedApplied)
                 fileWriteTimer.restart();
         }
         onLoaded: {
             root.ready = true;
             root.applyingLayers = false;
+            // Only a load that follows a completed layer apply reflects the
+            // merged tree. The first load of the persisted merged.json
+            // happens before the system and user files are merged, so it
+            // must not arm user-file writes; neither may a load that races
+            // the reload this apply just queued.
+            root.mergedApplied = root.layersInitialised
+                && !applyTimer.running && !mergedReloadTimer.running;
         }
         onLoadFailed: error => {
             if (error == FileViewError.FileNotFound)

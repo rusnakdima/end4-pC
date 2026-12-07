@@ -176,6 +176,11 @@ commands_json="$qs_dest/state/generated-commands.json"
 sync_state="$qs_dest/.sync"
 user_layer="$sync_state/user"
 backups_dir="$sync_state/backups"
+# The layered config's user file. Every Settings choice (including the app
+# window rules) lives here, outside every synced tree. The guard around the
+# deploy proves no step touched it and restores it if one ever does.
+user_config_file="$TARGET_HOME/.config/illogical-impulse/user-overrides.json"
+user_config_backup="$sync_state/user-config.sync-backup"
 
 # Never write to a locked session. quickshell hot-reloads on every config
 # file change, and reloading while the session-lock surface is up destroys
@@ -1062,6 +1067,14 @@ echo "target: $TARGET_USER ($TARGET_HOME)"
 if [[ $keybinds_only -eq 0 ]]; then
     # Snapshot user edits BEFORE rsync --delete can overwrite them.
     [[ $dry_run -eq 1 ]] || build_hash_cache
+    # Keep a private copy of the layered user file across the deploy. It is
+    # not part of any synced tree, so a change after the deploy means a step
+    # wrote it behind the user's back; the guard after the restore puts it
+    # back. The copy lives in .sync/, which rsync excludes.
+    if [[ $dry_run -eq 0 && -f "$user_config_file" ]]; then
+        mkdir -p "$sync_state"
+        cp -p "$user_config_file" "$user_config_backup" || user_config_backup=""
+    fi
     snapshot_user_edits
 
     sync_tree "quickshell ($qs_dest)" \
@@ -1149,6 +1162,24 @@ if [[ $keybinds_only -eq 0 ]]; then
 
     # User edits win: put them back on top of the fresh deploy.
     restore_user_edits
+
+    # User choices outrank system defaults: the layered user file must be
+    # byte-identical to what it was before the deploy. Restore the saved copy
+    # if any deploy step touched it. Migrations below are the only code that
+    # may change it deliberately, so this check runs before them.
+    if [[ -n "$user_config_backup" && -f "$user_config_backup" ]]; then
+        if ! cmp -s "$user_config_backup" "$user_config_file"; then
+            echo "!! user config changed during the deploy; restoring the saved copy" >&2
+            if cp -p "$user_config_backup" "$user_config_file"; then
+                echo "   restored $user_config_file"
+            else
+                echo "  !! could not restore $user_config_file" >&2
+                fail=1
+            fi
+        fi
+        rm -f "$user_config_backup"
+        user_config_backup=""
+    fi
 
     # Declared user config changes only through a versioned migration.
     run_user_migrations || true

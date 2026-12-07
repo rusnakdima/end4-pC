@@ -37,7 +37,26 @@ class SyncConfigLayerTests(unittest.TestCase):
     def test_install_seeds_and_verifies_user_config(self):
         self.assertIn('user-overrides.json', self.install)
         self.assertIn('user-overrides.json exists', self.install)
-        self.assertIn(r"printf '{}\n'", self.install)
+        start = self.install.index("install_ii_config()")
+        body = self.install[start:self.install.index("\n}\n", start)]
+        # Fresh install: the wallpaper becomes a user-layer value, because
+        # the layered shell ignores the legacy config.json seed.
+        self.assertIn('default_wallpaper', body)
+        self.assertIn('"wallpaperPath"', body)
+        # Upgrade: an existing config.json is migrated once instead of being
+        # dropped or overwritten.
+        self.assertIn('if [[ $had_legacy -eq 1 ]]', body)
+        self.assertIn('json.dump(diff(', body)
+        # An existing user file is never replaced.
+        self.assertIn('if [[ ! -f "$overrides" ]]', body)
+
+    def test_sync_snapshots_and_restores_the_user_file(self):
+        # A deploy step that writes the user file must not win: sync keeps a
+        # pre-deploy copy and puts it back before migrations run.
+        self.assertIn("user-config.sync-backup", self.sync)
+        self.assertIn("user_config_file", self.sync)
+        self.assertIn("cmp -s \"$user_config_backup\" \"$user_config_file\"", self.sync)
+        self.assertIn("restoring the saved copy", self.sync)
 
     def test_sync_preserves_user_value_and_deploys_new_system_default(self):
         """Run the real sync.sh against a temp HOME/checkout, not the live tree."""
@@ -67,7 +86,20 @@ class SyncConfigLayerTests(unittest.TestCase):
             (qs_dir / "defaults/system-config.json").write_text('{"stale": true}')
 
             user_file = home / ".config/illogical-impulse/user-overrides.json"
-            user_text = '{"search":{"prefix":{"clipboard":"USER-VALUE"}}}\n'
+            user_tree = {
+                "search": {"prefix": {"clipboard": "USER-VALUE"}},
+                # App window rules are the reported regression: they are a
+                # list<var> in the user layer and must survive sync verbatim.
+                "hyprland": {"windowMode": {"appRules": [{
+                    "class": "zen",
+                    "title": "Picture-in-Picture",
+                    "mode": "stacking",
+                    "disableOpacity": True,
+                    "pin": False,
+                    "enabled": True,
+                }]}},
+            }
+            user_text = json.dumps(user_tree, indent=2) + "\n"
             user_file.write_text(user_text)
 
             env = dict(os.environ)
@@ -89,6 +121,9 @@ class SyncConfigLayerTests(unittest.TestCase):
                              "sync must never overwrite the user's override file")
             self.assertEqual(json.loads(user_file.read_text())["search"]["prefix"]["clipboard"],
                              "USER-VALUE")
+            rules = json.loads(user_file.read_text())["hyprland"]["windowMode"]["appRules"]
+            self.assertEqual(rules, user_tree["hyprland"]["windowMode"]["appRules"],
+                             "app window rules must survive sync unchanged")
             live_system = (qs_dir / "defaults/system-config.json").read_text()
             self.assertEqual(live_system, system_json,
                              "live system defaults must match the checkout")

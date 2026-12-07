@@ -56,6 +56,43 @@ class ConfigPrecedenceTests(unittest.TestCase):
         self.assertIn("root.suppressUserReload = false", failed.group(1),
                       "a failed suppressed write must not freeze user reloads")
 
+    def test_user_write_requires_a_completed_layer_apply(self):
+        start = self.config.index("function writeUserOverrides()")
+        body = self.config[start:self.config.index("\n    }", start)]
+        self.assertIn("root.mergedApplied", body,
+                      "a stale adapter must not be diffed into the user file")
+        self.assertLess(body.index("root.mergedApplied"),
+                        body.index("Layers.diffFromSystem"),
+                        "the guard must run before the diff")
+
+    def test_dynamic_keybind_maps_are_applied_wholesale(self):
+        # overrides/seriesOverrides are `property var` maps with user-defined
+        # keys. Merging them key by key would drop every new override.
+        start = self.config.index("function applyValues(")
+        body = self.config[start:self.config.index("\n    }", start)]
+        self.assertIn('"keybinds.overrides"', body)
+        self.assertIn('"keybinds.seriesOverrides"', body)
+        self.assertIn("wholesale.includes(path)", body)
+
+    def test_the_apply_clears_and_the_reload_rearms_the_write_guard(self):
+        self.assertIn("root.mergedApplied = false", self.config)
+        self.assertIn(
+            "root.mergedApplied = root.layersInitialised",
+            self.config,
+            "the persisted merged.json load must not arm user-file writes")
+        self.assertIn("!applyTimer.running", self.config)
+        self.assertIn("!mergedReloadTimer.running", self.config)
+
+    def test_the_hosted_suite_uses_a_disposable_config_root(self):
+        runner = (REPO / "tests/run-shell-tests.sh").read_text()
+        self.assertIn("END4PC_CONFIG_ROOT", runner)
+        self.assertIn("mktemp -d", runner)
+        self.assertIn("user-overrides.json", runner)
+        harness = (REPO / "tests/shell-tests/shell.qml").read_text()
+        self.assertIn("END4PC_CONFIG_ROOT", harness)
+        self.assertIn("refusing to run the hosted suite against the live config",
+                      harness)
+
     def test_runtime_marker_values_are_not_written_to_typed_defaults(self):
         apply_values = re.search(
             r"function applyValues\(tree, prefix\) \{(.*?)\n    \}", self.config, re.S)

@@ -19,6 +19,15 @@ class SystemConfigSnapshotTests(unittest.TestCase):
         self.assertEqual(data["voiceAssistant"]["enabled"], True)
         self.assertEqual(data["stt"]["streaming"], True)
         self.assertIsInstance(data["launcher"]["pinnedApps"], list)
+        # Multi-line list literals are part of the system layer too. When
+        # they were skipped the typed QML default was diffed as if the user
+        # had chosen it, so every first settings write stored it in the user
+        # file and shadowed future system changes.
+        self.assertGreater(len(data["ai"]["extraModels"]), 0)
+        self.assertEqual(data["ai"]["extraModels"][0]["model"],
+                         "deepseek/deepseek-r1-distill-llama-70b:free")
+        self.assertEqual(data["dock"]["pinnedApps"], ["org.kde.dolphin", "kitty"])
+        self.assertEqual(len(data["sidebar"]["quickToggles"]["android"]["toggles"]), 8)
         self.assertIn("adds", data["keybinds"])
         self.assertIn("seriesOverrides", data["keybinds"])
         self.assertIn("tool", data["ai"])

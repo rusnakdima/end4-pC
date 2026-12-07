@@ -75,6 +75,45 @@ process.stdout.write(JSON.stringify(out));
     return json.loads(result.stdout)
 
 
+def balance(text):
+    """How many (), [] and {} are still open in a value expression.
+
+    Strings and `//` comments are ignored, so a brace in a prompt or a URL
+    cannot end a block early.
+    """
+    curly = square = paren = 0
+    quote = None
+    escaped = False
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char in "\"'":
+            quote = char
+        elif char == "/" and index + 1 < len(text) and text[index + 1] == "/":
+            break
+        elif char == "{":
+            curly += 1
+        elif char == "}":
+            curly -= 1
+        elif char == "[":
+            square += 1
+        elif char == "]":
+            square -= 1
+        elif char == "(":
+            paren += 1
+        elif char == ")":
+            paren -= 1
+        index += 1
+    return curly, square, paren
+
+
 def parse(source):
     stack = [{}]
     depths = [0]
@@ -82,7 +121,11 @@ def parse(source):
     started = False
     expressions = {}
     pending = []
-    for line in source.splitlines():
+    lines = source.splitlines()
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        index += 1
         if not started:
             if re.match(r"^\s*JsonAdapter\s*\{", line):
                 started = True
@@ -98,23 +141,38 @@ def parse(source):
             continue
         match = PROP.match(line)
         if match and not match.group(2).endswith("{"):
+            # A value may span several lines (arrays and object literals do).
+            # Accumulate until its (), [] and {} close, stripping comments per
+            # line so an inline comment cannot leak into the evaluated value.
             expr = strip_comment(match.group(2))
+            curly, square, paren = balance(expr)
+            while (curly > 0 or square > 0 or paren > 0) and index < len(lines):
+                more = strip_comment(lines[index])
+                index += 1
+                expr += "\n" + more
+                add_curly, add_square, add_paren = balance(more)
+                curly += add_curly
+                square += add_square
+                paren += add_paren
+            expr = expr.strip()
             if expr in RUNTIME_MARKERS:
                 expr = json.dumps(RUNTIME_MARKERS[expr])
             if expr:
-                index = str(len(pending))
+                item = str(len(pending))
                 pending.append((stack[-1], match.group(1), expr))
-                expressions[index] = expr
-        # Brace balance from the cleaned line: braces inside literal
-        # expressions and quoted strings do not close a JsonObject block.
+                expressions[item] = expr
+            # Braces in a property value belong to the literal, never to a
+            # JsonObject block; do not let them change the block depth.
+            continue
+        # A plain line (a closing brace or a comment): only block braces here.
         clean = strip_comment(line)
         depth += clean.count("{") - clean.count("}")
         while len(stack) > 1 and depth < depths[-1]:
             stack.pop()
             depths.pop()
     values = evaluate(expressions)
-    for index, (target, key, expr) in enumerate(pending):
-        result = values.get(str(index), {})
+    for item, (target, key, expr) in enumerate(pending):
+        result = values.get(str(item), {})
         if result.get("ok"):
             target[key] = result["value"]
     return stack[0]
