@@ -214,6 +214,9 @@ check 'D-Bus activation environment never receives a stale override value' \
 check 'D-Bus activation environment explicitly clears the stale override' \
     "grep -qx -- '--systemd QT_STYLE_OVERRIDE=' '$CAPTURE/dbus-update-activation-environment'"
 
+check 'shell launch strips a stale Qt style override' \
+    "grep -qF 'unset QT_STYLE_OVERRIDE' '$REPO_ROOT/scripts/launch-shell.sh'"
+
 # --- an empty palette must never leak template placeholders -----------------
 empty_palette="$TMP_DIR/empty-palette.scss"
 : > "$empty_palette"

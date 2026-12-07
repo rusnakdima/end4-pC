@@ -14,4 +14,9 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # only affects video decoded *inside* the shell; the desktop player
 # (mpvpaper) is a separate process and keeps its own acceleration.
 export QT_FFMPEG_DECODING_HW_DEVICE_TYPES=,
+# A legacy installer set QT_STYLE_OVERRIDE=kvantum in the login session. It
+# overrides qt6ct's Fusion style and the Matugen palette in every app the shell
+# launches, so KDE/Qt apps can stay light while the rest of the desktop is dark.
+# The launcher owns the environment of all those children: never pass it on.
+unset QT_STYLE_OVERRIDE
 exec qs "$@"

@@ -31,15 +31,15 @@ done
 # Display :99 (start it if needed)
 # ---------------------------------------------------------------------------
 export DISPLAY=:99
-if ! xdpyinfo -display :99 >/dev/null 2>&1; then
+if ! xwininfo -display :99 -root >/dev/null 2>&1; then
     Xvfb :99 -screen 0 1000x800x24 >/tmp/app-theming-xvfb.log 2>&1 &
     XVFB_PID=$!
     for _ in $(seq 1 30); do
-        xdpyinfo -display :99 >/dev/null 2>&1 && break
+        xwininfo -display :99 -root >/dev/null 2>&1 && break
         sleep 0.3
     done
 fi
-if ! xdpyinfo -display :99 >/dev/null 2>&1; then
+if ! xwininfo -display :99 -root >/dev/null 2>&1; then
     echo "SKIP: could not start Xvfb :99" >&2
     exit 0
 fi
@@ -76,6 +76,7 @@ HOME_FILES=(
     "$HOME/.config/Kvantum/kvantum.kvconfig"
     "$HOME/.config/Kvantum/MaterialAdw/MaterialAdw.kvconfig"
     "$HOME/.config/qt6ct/qt6ct.conf"
+    "$HOME/.config/qt6ct/colors/Matugen.conf"
     "$HOME/.local/state/quickshell/user/generated/material_colors.scss"
     "$HOME/.local/share/color-schemes/Matugen.colors"
     "$HOME/.config/hypr/hyprland/env.lua"
