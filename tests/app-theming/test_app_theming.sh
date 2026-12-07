@@ -106,6 +106,10 @@ check 'light: gtk4 css rendered' \
     "grep -q '#101010' '$XDG_CONFIG_HOME/gtk-4.0/gtk.css'"
 check 'light: kde colour scheme set' \
     "grep -q '^ColorScheme=Matugen$' '$XDG_CONFIG_HOME/kdeglobals'"
+check 'light: dolphin is pinned to the generated scheme' \
+    "grep -q '^ColorScheme=Matugen$' '$XDG_CONFIG_HOME/dolphinrc'"
+check 'light: dolphin pin sits in UiSettings' \
+    "grep -q '^\\[UiSettings\\]$' '$XDG_CONFIG_HOME/dolphinrc'"
 check 'light: kvantum theme driven by app-theming' \
     "grep -q '^theme=MaterialAdw$' '$XDG_CONFIG_HOME/Kvantum/kvantum.kvconfig'"
 check 'light: qt6ct colour scheme set' \

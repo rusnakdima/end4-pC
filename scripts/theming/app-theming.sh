@@ -452,6 +452,10 @@ apply_qt() {
     # kdeglobals at it. Without the file, KDE apps fall back to Breeze Light.
     write_kde_scheme
     set_config_key "$XDG_CONFIG_HOME/kdeglobals" General ColorScheme Matugen
+    # Outside Plasma, Dolphin falls back to Breeze on launch: its view alternates
+    # light/transparent rows and the sidebar stays light even though kdeglobals
+    # points at Matugen. Pin the per-app scheme to the file generated above.
+    set_config_key "$XDG_CONFIG_HOME/dolphinrc" UiSettings ColorScheme Matugen
 
     if [[ "$NO_EXTERNAL" != "1" && -f "$MATERIAL_QT" ]]; then
         bash "$MATERIAL_QT" "$MODE" >/dev/null 2>&1 || true
