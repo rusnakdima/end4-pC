@@ -59,11 +59,35 @@ ContentPage {
                         wrapMode: Text.Wrap
                     }
                 }
+                ConfigRow {
+                    StyledText { text: Translation.tr("Wi-Fi") }
+                    StyledText {
+                        text: Network.wifiStatus === "connected"
+                            ? Translation.tr("Connected")
+                            : Network.wifiEnabled ? Translation.tr("Available") : Translation.tr("Off")
+                        color: Appearance.m3colors.m3onSurfaceVariant
+                    }
+                }
                 RippleButton {
                     Layout.fillWidth: true
-                    buttonText: Translation.tr("Wi-Fi")
+                    buttonText: Translation.tr("Manage Wi-Fi networks…")
                     buttonIcon: "wifi"
                     onClicked: page.openChild("wifi")
+                }
+                ConfigRow {
+                    StyledText { text: Translation.tr("Bluetooth") }
+                    StyledText {
+                        text: !BluetoothStatus.available
+                            ? Translation.tr("Unavailable")
+                            : BluetoothStatus.enabled ? Translation.tr("On") : Translation.tr("Off")
+                        color: Appearance.m3colors.m3onSurfaceVariant
+                    }
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonText: Translation.tr("Manage Bluetooth devices…")
+                    buttonIcon: "bluetooth"
+                    onClicked: page.openChild("bluetooth")
                 }
                 RippleButton {
                     Layout.fillWidth: true

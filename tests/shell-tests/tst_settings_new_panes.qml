@@ -51,6 +51,24 @@ TestCase {
         page.destroy();
     }
 
+    function collectButtons(item, out) {
+        if (item === null || item === undefined) return out;
+        if (item.buttonText !== undefined && item.buttonIcon !== undefined) out.push(item);
+        for (const child of (item.children ?? [])) testCase.collectButtons(child, out);
+        return out;
+    }
+
+    function test_network_page_links_both_connectivity_panes() {
+        const page = testCase.loadPage("NetworkConfig.qml");
+        const buttons = testCase.collectButtons(page, []);
+        const icons = buttons.map(button => button.buttonIcon);
+        verify(icons.indexOf("wifi") !== -1,
+            "Network must link the Wi-Fi settings pane, got " + JSON.stringify(icons));
+        verify(icons.indexOf("bluetooth") !== -1,
+            "Network must link the Bluetooth settings pane, got " + JSON.stringify(icons));
+        page.destroy();
+    }
+
     function test_control_center_page_has_both_toggle_lists() {
         const page = testCase.loadPage("ControlCenterConfig.qml");
         verify(testCase.hasSection(page, "Control Center"), "Control Center page must have a Control Center section");
