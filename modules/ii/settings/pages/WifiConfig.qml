@@ -11,7 +11,6 @@ import qs.modules.ii.sidebarRight.wifiNetworks
 ContentPage {
     id: page
     forceWidth: true
-    bottomContentPadding: 15
 
     // Exposed for the hosted Qt Test harness, which cannot call findChild on
     // a QML object. The named items below are the real page items.

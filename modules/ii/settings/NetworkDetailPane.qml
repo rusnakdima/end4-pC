@@ -19,7 +19,6 @@ import qs.modules.common.functions
 ContentPage {
     id: page
     forceWidth: true
-    bottomContentPadding: 15
 
     readonly property var detail: GlobalStates.settingsDetail
     readonly property bool isWifi: (detail?.kind ?? "") === "wifi"

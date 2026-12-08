@@ -9,7 +9,6 @@ ContentPage {
     readonly property var networkOptions: Config.options.networking
 readonly property var searchOptions: Config.options.search
     forceWidth: true
-    bottomContentPadding: 15
     
     ColumnLayout {
         id: mainLayout 

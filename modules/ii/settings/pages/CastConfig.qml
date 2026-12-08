@@ -9,7 +9,6 @@ import qs.modules.common.functions
 ContentPage {
     id: page
     forceWidth: true
-    bottomContentPadding: 15
 
     property bool dirty: false
     property var draft: page.defaultDraft()

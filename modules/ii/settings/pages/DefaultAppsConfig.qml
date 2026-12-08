@@ -24,7 +24,6 @@ ContentPage {
     id: page
     forceWidth: true
     baseWidth: 680
-    bottomContentPadding: 24
 
     property string pickerRole: ""
     property string capturingRole: ""

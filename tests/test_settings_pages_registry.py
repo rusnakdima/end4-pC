@@ -72,7 +72,7 @@ class SettingsPagesRegistryTest(unittest.TestCase):
             ids.append(line.split('id: "')[1].split('"')[0])
         for page_id in ("quick", "appearance", "desktop", "bar", "interface", "docklock",
                         "tools", "advanced-paste", "general", "default-apps", "keyboard",
-                        "wifi", "bluetooth", "hotspot", "services", "vnc", "cast", "about",
+                        "wifi", "bluetooth", "hotspot", "battery", "services", "vnc", "cast", "about",
                         "hyprland-displays", "hyprland-layout", "hyprland-input",
                         "hyprland-decoration", "hyprland-behaviour", "hyprland-startup",
                         "projection", "niri-displays", "niri-layout", "niri-input", "niri-decoration"):

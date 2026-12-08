@@ -10,7 +10,6 @@ import qs.services
 ContentPage {
     id: page
     forceWidth: true
-    bottomContentPadding: 15
 
     MonitorConfigOption { id: monitorConfig }
 

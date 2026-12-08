@@ -10,7 +10,6 @@ import qs.modules.common.functions
 ContentPage {
     id: page
     forceWidth: true
-    bottomContentPadding: 15
 
     // The hosted Qt Test harness cannot call findChild on a QML object, so
     // the real items are exposed as named properties for assertions.

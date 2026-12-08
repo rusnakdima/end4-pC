@@ -17,7 +17,6 @@ ContentPage {
     property string openPopup: ""
     forceWidth: true
     baseWidth: !isMinimal ? 700 : 600
-    bottomContentPadding: 35
 
     // The Left sidebar button and Utility buttons sections were relocated out
     // of BarConfig. Keep the visibility and icon-colour helpers local so this

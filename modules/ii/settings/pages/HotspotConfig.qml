@@ -18,7 +18,6 @@ import qs.modules.common.functions
 ContentPage {
     id: page
     forceWidth: true
-    bottomContentPadding: 15
 
     readonly property var hotspotSectionItem: hotspotSection
     readonly property var statusSectionItem: statusSection
