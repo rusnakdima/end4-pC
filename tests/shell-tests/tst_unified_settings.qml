@@ -13,6 +13,7 @@ TestCase {
 
     property var savedStyle: ""
     property var savedTarget: null
+    property var savedDetail: null
     property var savedPageInstance: null
     property var capturedTarget: null
     property var content: null
@@ -36,7 +37,9 @@ TestCase {
     function init() {
         testCase.savedStyle = Config.options.settings.style;
         testCase.savedTarget = GlobalStates.settingsTarget;
+        testCase.savedDetail = GlobalStates.settingsDetail;
         testCase.savedPageInstance = GlobalStates.currentPageInstance;
+        GlobalStates.settingsDetail = null;
         Config.options.settings.style = "default";
         testCase.content = testCase.makeContent(1200);
     }
@@ -45,6 +48,7 @@ TestCase {
         if (testCase.content !== null) testCase.content.destroy();
         Config.options.settings.style = testCase.savedStyle;
         GlobalStates.settingsTarget = testCase.savedTarget;
+        GlobalStates.settingsDetail = testCase.savedDetail;
         GlobalStates.currentPageInstance = testCase.savedPageInstance;
     }
 
@@ -198,6 +202,27 @@ TestCase {
         tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
         verify(testCase.content.contentLoader.item.forceWidth !== undefined,
             "the loaded page must be a ContentPage");
+    }
+
+    function test_dynamic_network_detail_is_a_fourth_sidebar_level() {
+        GlobalStates.settingsDetail = { kind: "wifi", key: "TestNet", title: "TestNet", icon: "wifi" };
+        GlobalStates.settingsTarget = { page: "network-detail" };
+        tryVerify(() => testCase.content.selectedPageId === "network-detail", 3000);
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        verify(testCase.content.contentLoader.item.forceWidth !== undefined,
+            "the detail pane must load as a ContentPage");
+
+        const names = [];
+        const walk = item => {
+            for (const child of (item.children ?? [])) {
+                const name = child.objectName ?? "";
+                if (name.indexOf("settingsNav") === 0) names.push(name);
+                walk(child);
+            }
+        };
+        walk(testCase.content.sidebarItem);
+        verify(names.indexOf("settingsNavDetail-wifi") !== -1,
+            "the selected Wi-Fi record must appear as a level-4 sidebar row, got " + JSON.stringify(names));
     }
 
     function test_default_page_loads_content_on_creation() {

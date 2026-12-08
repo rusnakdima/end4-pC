@@ -110,6 +110,7 @@ ContentPage {
                     delegate: WifiNetworkItem {
                         required property WifiAccessPoint modelData
                         wifiNetwork: modelData
+                        showSettingsButton: true
                         Layout.fillWidth: true
                     }
                 }

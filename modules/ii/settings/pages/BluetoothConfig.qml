@@ -167,6 +167,23 @@ ContentPage {
                             Layout.preferredHeight: 32
                             buttonRadius: Appearance.rounding.small
                             colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                            onClicked: GlobalStates.openSettingsDetail(
+                                "bluetooth",
+                                modelData.address ?? "",
+                                (modelData.name ?? "") !== "" ? modelData.name : (modelData.address ?? ""),
+                                "bluetooth")
+                            contentItem: MaterialSymbol {
+                                anchors.centerIn: parent
+                                iconSize: 16
+                                text: "settings"
+                                color: Appearance.colors.colOnSurfaceVariant
+                            }
+                        }
+                        RippleButton {
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            buttonRadius: Appearance.rounding.small
+                            colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
                             enabled: BluetoothStatus.enabled
                             onClicked: modelData.connected
                                 ? page.disconnectDevice(modelData)
@@ -232,6 +249,23 @@ ContentPage {
                             color: Appearance.colors.colOnSurface
                             font.pixelSize: Appearance.font.pixelSize.normal
                             elide: Text.ElideRight
+                        }
+                        RippleButton {
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            buttonRadius: Appearance.rounding.small
+                            colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                            onClicked: GlobalStates.openSettingsDetail(
+                                "bluetooth",
+                                modelData.address ?? "",
+                                (modelData.name ?? "") !== "" ? modelData.name : (modelData.address ?? ""),
+                                "bluetooth")
+                            contentItem: MaterialSymbol {
+                                anchors.centerIn: parent
+                                iconSize: 16
+                                text: "settings"
+                                color: Appearance.colors.colOnSurfaceVariant
+                            }
                         }
                         RippleButton {
                             Layout.preferredWidth: 32

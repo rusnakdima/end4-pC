@@ -31,7 +31,7 @@ ContentPage {
         ContentSection {
             icon: "public"
             shape: MaterialShape.Shape.Bun
-            title: Translation.tr("Network")
+            title: Translation.tr("Network & internet")
             Layout.fillWidth: true
 
             GroupedList {

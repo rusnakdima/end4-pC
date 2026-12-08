@@ -45,7 +45,7 @@ Singleton {
     readonly property var pages: {
         const list = [
             { id: "profile", category: "About",          group: "profile",         order: 1,  summary: "Account and presets", name: Translation.tr("Profile"),          icon: "person",              file: "Profile.qml" },
-            { id: "network", category: "Network & internet", group: "network",      order: 2,  summary: "Connections and devices", name: Translation.tr("Network"),         icon: "router",              file: "NetworkConfig.qml" },
+            { id: "network", category: "Network & internet", group: "network",      order: 2,  summary: "Connections and devices", name: Translation.tr("Network & internet"), icon: "router",              file: "NetworkConfig.qml" },
             { id: "sound", category: "System",            group: "general",         order: 3,  summary: "Output and input",     name: Translation.tr("Sound"),            icon: "volume_up",           file: "SoundConfig.qml" },
             { id: "notifications", category: "System",    group: "general",         order: 4,  summary: "Alerts and badges",    name: Translation.tr("Notifications"),   icon: "notifications",       file: "NotificationsConfig.qml" },
             { id: "menu-bar", category: "Personalization", group: "shell-dock",     order: 5,  summary: "Top bar and clock",    name: Translation.tr("Menu Bar"),        icon: "menu",                file: "MenuBarConfig.qml" },

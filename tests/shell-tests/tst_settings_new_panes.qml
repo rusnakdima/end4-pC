@@ -45,7 +45,7 @@ TestCase {
 
     function test_network_page_has_sections_and_actions() {
         const page = testCase.loadPage("NetworkConfig.qml");
-        verify(testCase.hasSection(page, "Network"), "Network page must have a Network section");
+        verify(testCase.hasSection(page, "Network & internet"), "Network page must have a Network & internet section");
         verify(typeof page.vpnConnect === "function", "Network page must expose vpnConnect(uuid)");
         verify(typeof page.hotspotToggle === "function", "Network page must expose hotspotToggle()");
         page.destroy();

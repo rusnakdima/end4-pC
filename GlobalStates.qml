@@ -62,6 +62,9 @@ Singleton {
     property bool wallpaperSelectorOpen: false
     property bool workspaceShowNumbers: false
     property var settingsTarget: null
+    // The dynamic 4th-level Settings pane: a Wi-Fi network or Bluetooth
+    // device selected from its list. `kind` is "wifi" or "bluetooth".
+    property var settingsDetail: null
 
     // The single filter shared by the consolidated keybind block on the
     // Keyboard page and by search navigation. Activating a keybind result
@@ -183,6 +186,13 @@ Singleton {
         Qt.callLater(() => {
             root.settingsTarget = { page: pageId, label: label ?? "", section: section ?? "", subsection: subsection ?? "" };
         });
+    }
+
+    // Open the dynamic 4th-level pane for one Wi-Fi network or Bluetooth
+    // device, nested under Wi-Fi/Bluetooth in the Settings sidebar.
+    function openSettingsDetail(kind, key, title, icon) {
+        root.settingsDetail = { kind: kind, key: key, title: title, icon: icon ?? kind };
+        root.openSettingsAt("network-detail", "", "", "");
     }
     property Item currentPageInstance: null
     property list<real> visualizerPoints: []

@@ -10,6 +10,9 @@ DialogListItem {
     id: root
     required property WifiAccessPoint wifiNetwork
     property bool expanded: false
+    // The Settings → Wi-Fi pane turns this on so every row carries a
+    // 4th-level detail entry point; the right-pane dialog leaves it off.
+    property bool showSettingsButton: false
     enabled: !(Network.wifiConnectTarget === root.wifiNetwork && !wifiNetwork?.active)
     pointingHandCursor: !expanded
 
@@ -59,6 +62,25 @@ DialogListItem {
                 text: root.wifiNetwork?.active ? "check" : Network.wifiConnectTarget === root.wifiNetwork ? "settings_ethernet" : "lock"
                 iconSize: Appearance.font.pixelSize.larger
                 color: Appearance.colors.colOnSurfaceVariant
+            }
+            RippleButton {
+                visible: root.showSettingsButton
+                Layout.preferredWidth: 28
+                Layout.preferredHeight: 28
+                buttonRadius: Appearance.rounding.small
+                colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                colBackgroundHover: Appearance.colors.colTertiaryContainer
+                onClicked: GlobalStates.openSettingsDetail(
+                    "wifi",
+                    root.wifiNetwork?.ssid ?? "",
+                    root.wifiNetwork?.ssid ?? Translation.tr("Wi-Fi network"),
+                    "wifi")
+                contentItem: MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "settings"
+                    iconSize: 16
+                    color: Appearance.colors.colOnSurfaceVariant
+                }
             }
             MaterialSymbol {
                 text: "keyboard_arrow_down"

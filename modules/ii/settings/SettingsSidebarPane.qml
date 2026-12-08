@@ -323,6 +323,12 @@ Rectangle {
                     if (root.pageVisible(child.id))
                         total += 44; // 38px child row + spacing
                 }
+                const detail = GlobalStates.settingsDetail;
+                if (detail) {
+                    const parent = detail.kind === "wifi" ? "wifi" : "bluetooth";
+                    if (SettingsPages.childrenOf(page.id).some(child => child.id === parent))
+                        total += 40; // 36px dynamic detail row + spacing
+                }
             }
         }
         return total;
@@ -662,39 +668,94 @@ Rectangle {
 
                                 Repeater {
                                     model: SettingsPages.childrenOf(pageData.id)
-                                    delegate: RippleButton {
-                                        id: childRow
-                                        objectName: "settingsNavChild-" + modelData.id
+                                    delegate: Column {
+                                        id: childGroup
                                         width: paneColumn.width - 24
                                         x: 24
-                                        height: 38
-                                        visible: root.pageVisible(modelData.id)
-                                        buttonRadius: Appearance.rounding.small
-                                        colBackground: root.searchQuery && modelData.id === root.highlightedPageId
-                                            ? Appearance.colors.colSecondaryContainer
-                                            : (root.selectedPageId === modelData.id
+                                        spacing: 4
+                                        readonly property var childPage: modelData
+
+                                        RippleButton {
+                                            id: childRow
+                                            objectName: "settingsNavChild-" + childGroup.childPage.id
+                                            width: parent.width
+                                            height: 38
+                                            visible: root.pageVisible(childGroup.childPage.id)
+                                            buttonRadius: Appearance.rounding.small
+                                            colBackground: root.searchQuery && childGroup.childPage.id === root.highlightedPageId
                                                 ? Appearance.colors.colSecondaryContainer
-                                                : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7))
-                                        colBackgroundHover: (root.selectedPageId === modelData.id
-                                            || (root.searchQuery && modelData.id === root.highlightedPageId))
-                                            ? childRow.colBackground
-                                            : Appearance.colors.colTertiaryContainer
-                                        onClicked: root.pageSelected(modelData.id)
-                                        contentItem: RowLayout {
-                                            anchors.fill: parent
-                                            anchors.margins: 8
-                                            spacing: 8
-                                            MaterialSymbol {
-                                                iconSize: 18
-                                                text: modelData.icon ?? "settings"
-                                                color: Appearance.colors.colOnSurfaceVariant
+                                                : (root.selectedPageId === childGroup.childPage.id
+                                                    ? Appearance.colors.colSecondaryContainer
+                                                    : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7))
+                                            colBackgroundHover: (root.selectedPageId === childGroup.childPage.id
+                                                || (root.searchQuery && childGroup.childPage.id === root.highlightedPageId))
+                                                ? childRow.colBackground
+                                                : Appearance.colors.colTertiaryContainer
+                                            onClicked: root.pageSelected(childGroup.childPage.id)
+                                            contentItem: RowLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 8
+                                                spacing: 8
+                                                MaterialSymbol {
+                                                    iconSize: 18
+                                                    text: childGroup.childPage.icon ?? "settings"
+                                                    color: Appearance.colors.colOnSurfaceVariant
+                                                }
+                                                StyledText {
+                                                    Layout.fillWidth: true
+                                                    text: childGroup.childPage.name
+                                                    color: Appearance.colors.colOnSurface
+                                                    font.pixelSize: Appearance.font.pixelSize.small
+                                                    elide: Text.ElideRight
+                                                }
                                             }
-                                            StyledText {
-                                                Layout.fillWidth: true
-                                                text: modelData.name
-                                                color: Appearance.colors.colOnSurface
-                                                font.pixelSize: Appearance.font.pixelSize.small
-                                                elide: Text.ElideRight
+                                        }
+
+                                        // Dynamic 4th level: the selected
+                                        // network/device, nested directly
+                                        // under its Wi-Fi/Bluetooth pane.
+                                        Repeater {
+                                            model: {
+                                                const detail = GlobalStates.settingsDetail;
+                                                if (!detail) return [];
+                                                const parent = detail.kind === "wifi" ? "wifi" : "bluetooth";
+                                                return childGroup.childPage.id === parent ? [detail] : [];
+                                            }
+                                            delegate: RippleButton {
+                                                id: detailRow
+                                                objectName: "settingsNavDetail-" + modelData.kind
+                                                width: childGroup.width - 24
+                                                x: 24
+                                                height: 36
+                                                visible: root.pageVisible(childGroup.childPage.id)
+                                                buttonRadius: Appearance.rounding.small
+                                                colBackground: root.selectedPageId === "network-detail"
+                                                    ? Appearance.colors.colTertiaryContainer
+                                                    : ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                                                colBackgroundHover: Appearance.colors.colTertiaryContainer
+                                                onClicked: root.pageSelected("network-detail")
+                                                contentItem: RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 8
+                                                    spacing: 8
+                                                    MaterialSymbol {
+                                                        iconSize: 17
+                                                        text: modelData.icon ?? "settings"
+                                                        color: Appearance.colors.colOnSurfaceVariant
+                                                    }
+                                                    StyledText {
+                                                        Layout.fillWidth: true
+                                                        text: modelData.title ?? ""
+                                                        color: Appearance.colors.colOnSurface
+                                                        font.pixelSize: Appearance.font.pixelSize.small
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    MaterialSymbol {
+                                                        iconSize: 16
+                                                        text: "tune"
+                                                        color: Appearance.colors.colOnSurfaceVariant
+                                                    }
+                                                }
                                             }
                                         }
                                     }

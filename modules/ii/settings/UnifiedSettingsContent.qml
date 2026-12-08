@@ -21,7 +21,25 @@ Item {
     readonly property int minimumContentWidth: 360
 
     property string selectedPageId: ""
-    readonly property var currentPageData: SettingsPages.byId(root.selectedPageId)
+    readonly property var detailPageData: {
+        const detail = GlobalStates.settingsDetail;
+        if (!detail) return null;
+        return {
+            id: "network-detail",
+            category: "Network & internet",
+            group: "connectivity",
+            parentId: detail.kind === "wifi" ? "wifi" : "bluetooth",
+            name: detail.title ?? "",
+            summary: "",
+            icon: detail.icon ?? detail.kind,
+            file: "NetworkDetailPane.qml",
+            path: "modules/ii/settings/NetworkDetailPane.qml",
+            component: Qt.resolvedUrl("NetworkDetailPane.qml")
+        };
+    }
+    readonly property var currentPageData: root.selectedPageId === "network-detail"
+        ? root.detailPageData
+        : SettingsPages.byId(root.selectedPageId)
 
     property bool userSidebarOpen: false
     property bool userSidebarCollapsed: false
@@ -57,6 +75,16 @@ Item {
     }
 
     function openPage(pageId) {
+        if (pageId === "network-detail") {
+            if (!root.detailPageData) return;
+            sidebarLoader.item?.expandGroup(root.detailPageData.parentId);
+            root.selectedPageId = pageId;
+            if (root.narrow) root.userSidebarOpen = false;
+            return;
+        }
+        // Leaving the dynamic record means the 4th-level row goes away;
+        // opening a record again recreates it from the row's settings button.
+        if (GlobalStates.settingsDetail !== null) GlobalStates.settingsDetail = null;
         const page = SettingsPages.byId(pageId);
         if (!page) return;
         if (page.parentId) sidebarLoader.item?.expandGroup(page.parentId);
@@ -71,7 +99,9 @@ Item {
     }
 
     function goToTarget(target) {
-        const page = SettingsPages.byId(target.page);
+        const page = target.page === "network-detail"
+            ? root.detailPageData
+            : SettingsPages.byId(target.page);
         if (!page) return;
         root.openPage(page.id);
         const run = () => pageContentLoader.item?.goTo(target.label, target.section, target.subsection);
@@ -91,6 +121,7 @@ Item {
     }
 
     function ensureWidePage() {
+        if (root.selectedPageId === "network-detail" && root.detailPageData) return;
         if (root.selectedPageId && SettingsPages.byId(root.selectedPageId)) return;
         const fallback = SettingsPages.pagesInGroup("profile")[0]?.id ?? SettingsPages.pages[0].id;
         root.openPage(fallback);
