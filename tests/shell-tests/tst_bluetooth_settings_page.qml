@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import qs
 import qs.services
 
 TestCase {
@@ -81,6 +82,24 @@ TestCase {
         verify(names.indexOf("headphones") >= 0,
             "a BlueZ audio-headset icon must render as the Material headphones symbol, got "
             + JSON.stringify(names));
+    }
+
+    function test_settings_button_opens_the_bluetooth_detail() {
+        const savedDetail = GlobalStates.settingsDetail;
+        GlobalStates.settingsDetail = null;
+        testCase.page.connectedDevices = [];
+        testCase.page.pairedDevices = [{
+            address: "AA:BB", name: "Headset", icon: "audio-headset",
+            paired: true, connected: false, battery: 0.7, batteryAvailable: true
+        }];
+        const buttons = collectItems(testCase.page.pairedSectionItem,
+            item => item.buttonIcon === "settings");
+        verify(buttons.length > 0, "the paired device row has no Settings button");
+        buttons[0].clicked();
+        verify(GlobalStates.settingsDetail !== null, "the Settings button did not set a detail record");
+        compare(GlobalStates.settingsDetail.kind, "bluetooth");
+        compare(GlobalStates.settingsDetail.key, "AA:BB");
+        GlobalStates.settingsDetail = savedDetail;
     }
 
     function test_device_battery_is_a_percentage() {

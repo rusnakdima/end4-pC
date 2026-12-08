@@ -225,6 +225,27 @@ TestCase {
             "the selected Wi-Fi record must appear as a level-4 sidebar row, got " + JSON.stringify(names));
     }
 
+    function test_dynamic_bluetooth_detail_is_the_fourth_sidebar_level() {
+        GlobalStates.settingsDetail = { kind: "bluetooth", key: "AA:BB", title: "Headset", icon: "bluetooth" };
+        GlobalStates.settingsTarget = { page: "network-detail" };
+        tryVerify(() => testCase.content.selectedPageId === "network-detail", 3000);
+        tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
+        verify(testCase.content.contentLoader.item.forceWidth !== undefined,
+            "the Bluetooth detail pane must load as a ContentPage");
+
+        const names = [];
+        const walk = item => {
+            for (const child of (item.children ?? [])) {
+                const name = child.objectName ?? "";
+                if (name.indexOf("settingsNav") === 0) names.push(name);
+                walk(child);
+            }
+        };
+        walk(testCase.content.sidebarItem);
+        verify(names.indexOf("settingsNavDetail-bluetooth") !== -1,
+            "the selected Bluetooth record must appear as a level-4 sidebar row, got " + JSON.stringify(names));
+    }
+
     function test_default_page_loads_content_on_creation() {
         testCase.content.destroy();
         testCase.content = makeContent(1200);

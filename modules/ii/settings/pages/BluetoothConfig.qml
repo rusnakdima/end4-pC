@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -169,6 +170,7 @@ ContentPage {
                             colBackground: "transparent"
                             colBackgroundHover: Appearance.colors.colTertiaryContainer
                             colRipple: ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.8)
+                            buttonIcon: "settings"
                             onClicked: GlobalStates.openSettingsDetail(
                                 "bluetooth",
                                 modelData.address ?? "",
@@ -263,6 +265,7 @@ ContentPage {
                             colBackground: "transparent"
                             colBackgroundHover: Appearance.colors.colTertiaryContainer
                             colRipple: ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.8)
+                            buttonIcon: "settings"
                             onClicked: GlobalStates.openSettingsDetail(
                                 "bluetooth",
                                 modelData.address ?? "",
