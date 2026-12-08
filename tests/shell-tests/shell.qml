@@ -55,7 +55,7 @@ ShellRoot {
         "tst_app_window_rules.qml", "tst_bind_overrides.qml",
         "tst_default_apps.qml", "tst_DefaultApps.qml",
         "tst_default_apps_rows.qml", "tst_settings_deeplink.qml",
-        "tst_wifi_settings_page.qml", "tst_bluetooth_settings_page.qml",
+        "tst_wifi_settings_page.qml", "tst_bluetooth_settings_page.qml", "tst_hotspot_settings_page.qml",
         "tst_tasks_settings_page.qml",
         "tst_categories_settings.qml", "tst_unified_settings.qml", "tst_settings_tab.qml",
         "tst_google_tasks_service.qml", "tst_mongo_tasks_service.qml", "tst_todo_facade.qml", "tst_todo_widget_ui.qml", "tst_mongo_widget_ui.qml", "tst_bottom_widget_group.qml", "tst_managed_keybinds.qml",

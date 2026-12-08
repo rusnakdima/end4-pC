@@ -71,6 +71,7 @@ Singleton {
             { id: "keyboard", category: "System",         group: "keyboard",        order: 20, name: Translation.tr("Keyboard"),   icon: "keyboard",       file: "KeyboardConfig.qml" },
             { id: "wifi", category: "Network & internet", group: "connectivity",    order: 21, parentId: "network", primary: true, name: Translation.tr("Wi-Fi"),     icon: "wifi",           file: "WifiConfig.qml" },
             { id: "bluetooth", category: "Connected devices", group: "connectivity", order: 22, parentId: "network", name: Translation.tr("Bluetooth"), icon: "bluetooth",      file: "BluetoothConfig.qml" },
+            { id: "hotspot", category: "Network & internet", group: "connectivity", order: 23, parentId: "network", name: Translation.tr("Hotspot (AP)"), icon: "wifi_tethering", file: "HotspotConfig.qml" },
             { id: "services", category: "System",         group: "system",          order: 23, name: Translation.tr("AI & services"),   icon: "smart_toy",     file: "ServicesConfig.qml" },
             { id: "tasks", category: "System",            group: "system",          order: 33, summary: "Task lists and cloud sync", name: Translation.tr("Tasks & Sync"), icon: "task_alt", file: "TasksConfig.qml", keywords: "tasks todo sync google mongodb" },
             { id: "vnc", category: "Connected devices",   group: "connectivity",    order: 24, parentId: "network", name: Translation.tr("VNC"),        icon: "screen_share",   file: "VncConfig.qml" },

@@ -72,7 +72,7 @@ class SettingsPagesRegistryTest(unittest.TestCase):
             ids.append(line.split('id: "')[1].split('"')[0])
         for page_id in ("quick", "appearance", "desktop", "bar", "interface", "docklock",
                         "tools", "advanced-paste", "general", "default-apps", "keyboard",
-                        "wifi", "bluetooth", "services", "vnc", "cast", "about",
+                        "wifi", "bluetooth", "hotspot", "services", "vnc", "cast", "about",
                         "hyprland-displays", "hyprland-layout", "hyprland-input",
                         "hyprland-decoration", "hyprland-behaviour", "hyprland-startup",
                         "projection", "niri-displays", "niri-layout", "niri-input", "niri-decoration"):
@@ -83,7 +83,7 @@ class SettingsPagesRegistryTest(unittest.TestCase):
         for line in self.page_lines():
             page_id = line.split('id: "')[1].split('"')[0]
             by_id[page_id] = line
-        for child in ("wifi", "vnc", "cast", "projection"):
+        for child in ("wifi", "bluetooth", "hotspot", "vnc", "cast", "projection"):
             self.assertIn('parentId: "network"', by_id[child], child)
         self.assertIn('group: "connectivity"', by_id["wifi"])
 
