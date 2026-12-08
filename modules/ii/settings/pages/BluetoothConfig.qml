@@ -157,7 +157,7 @@ ContentPage {
                             }
                             StyledText {
                                 visible: !!modelData.batteryAvailable
-                                text: (modelData.battery ?? 0) + "%"
+                                text: Math.round(Number(modelData.battery ?? 0) * 100) + "%"
                                 color: Appearance.colors.colOnSurfaceVariant
                                 font.pixelSize: Appearance.font.pixelSize.small
                             }
@@ -165,8 +165,10 @@ ContentPage {
                         RippleButton {
                             Layout.preferredWidth: 32
                             Layout.preferredHeight: 32
-                            buttonRadius: Appearance.rounding.small
-                            colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: "transparent"
+                            colBackgroundHover: Appearance.colors.colTertiaryContainer
+                            colRipple: ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.8)
                             onClicked: GlobalStates.openSettingsDetail(
                                 "bluetooth",
                                 modelData.address ?? "",
@@ -182,8 +184,10 @@ ContentPage {
                         RippleButton {
                             Layout.preferredWidth: 32
                             Layout.preferredHeight: 32
-                            buttonRadius: Appearance.rounding.small
-                            colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: "transparent"
+                            colBackgroundHover: Appearance.colors.colTertiaryContainer
+                            colRipple: ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.8)
                             enabled: BluetoothStatus.enabled
                             onClicked: modelData.connected
                                 ? page.disconnectDevice(modelData)
@@ -198,8 +202,10 @@ ContentPage {
                         RippleButton {
                             Layout.preferredWidth: 32
                             Layout.preferredHeight: 32
-                            buttonRadius: Appearance.rounding.small
-                            colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: "transparent"
+                            colBackgroundHover: Appearance.colors.colTertiaryContainer
+                            colRipple: ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.8)
                             enabled: BluetoothStatus.enabled
                             onClicked: page.forgetDevice(modelData)
                             contentItem: MaterialSymbol {
@@ -253,8 +259,10 @@ ContentPage {
                         RippleButton {
                             Layout.preferredWidth: 32
                             Layout.preferredHeight: 32
-                            buttonRadius: Appearance.rounding.small
-                            colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: "transparent"
+                            colBackgroundHover: Appearance.colors.colTertiaryContainer
+                            colRipple: ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.8)
                             onClicked: GlobalStates.openSettingsDetail(
                                 "bluetooth",
                                 modelData.address ?? "",
@@ -270,8 +278,10 @@ ContentPage {
                         RippleButton {
                             Layout.preferredWidth: 32
                             Layout.preferredHeight: 32
-                            buttonRadius: Appearance.rounding.small
-                            colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                            buttonRadius: Appearance.rounding.full
+                            colBackground: "transparent"
+                            colBackgroundHover: Appearance.colors.colTertiaryContainer
+                            colRipple: ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.8)
                             enabled: BluetoothStatus.enabled
                             onClicked: page.pairDevice(modelData)
                             contentItem: MaterialSymbol {

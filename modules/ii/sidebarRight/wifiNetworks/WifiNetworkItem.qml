@@ -65,11 +65,12 @@ DialogListItem {
             }
             RippleButton {
                 visible: root.showSettingsButton
-                Layout.preferredWidth: 28
-                Layout.preferredHeight: 28
-                buttonRadius: Appearance.rounding.small
-                colBackground: ColorUtils.transparentize(Appearance.colors.colLayer2, 0.7)
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
+                buttonRadius: Appearance.rounding.full
+                colBackground: "transparent"
                 colBackgroundHover: Appearance.colors.colTertiaryContainer
+                colRipple: ColorUtils.transparentize(Appearance.colors.colOnSurface, 0.8)
                 onClicked: GlobalStates.openSettingsDetail(
                     "wifi",
                     root.wifiNetwork?.ssid ?? "",

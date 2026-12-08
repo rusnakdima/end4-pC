@@ -83,6 +83,18 @@ TestCase {
             + JSON.stringify(names));
     }
 
+    function test_device_battery_is_a_percentage() {
+        testCase.page.connectedDevices = [];
+        testCase.page.pairedDevices = [{
+            address: "AA:BB", name: "Headset", icon: "audio-headset",
+            paired: true, connected: false, battery: 0.7, batteryAvailable: true
+        }];
+        const labels = collectItems(testCase.page.pairedSectionItem,
+            item => item.text === "70%");
+        verify(labels.length > 0,
+            "a 0.7 battery fraction must render as 70%, not a raw fraction");
+    }
+
     function test_action_errors_are_surfaced() {
         verify(typeof BluetoothStatus.lastActionError === "string",
             "the Bluetooth service must expose action errors");
