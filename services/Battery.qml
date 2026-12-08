@@ -31,6 +31,50 @@ Singleton {
     property real timeToEmpty: UPower.displayDevice.timeToEmpty
     property real timeToFull: UPower.displayDevice.timeToFull
 
+    // Full UPower readout for the Battery settings pane. Values are zero/empty
+    // when the device or field is unavailable rather than pretending a value.
+    readonly property var device: UPower.displayDevice
+    readonly property real energy: device?.energy ?? 0
+    readonly property real energyFull: device?.energyFull ?? 0
+    readonly property real energyFullDesign: device?.energyFullDesign ?? 0
+    readonly property real voltage: device?.voltage ?? 0
+    readonly property real temperature: device?.temperature ?? 0
+    readonly property real capacity: device?.capacity ?? 0
+    readonly property int technology: device?.technology ?? 0
+    readonly property string model: device?.model ?? ""
+    readonly property string serial: device?.serial ?? ""
+    readonly property string vendor: device?.vendor ?? ""
+    readonly property bool isPresent: device?.isPresent ?? false
+    readonly property bool online: device?.online ?? false
+
+    // A small in-shell history so the Battery pane can show a usage/charge
+    // graph like Android's battery screen. One sample per minute, capped at
+    // 12 hours, reset when the shell restarts.
+    property var history: []
+    readonly property int historyLimit: 720
+
+    function recordHistory() {
+        if (!root.available) return;
+        const next = root.history.slice();
+        next.push({ t: Date.now(), p: root.percentage });
+        while (next.length > root.historyLimit) next.shift();
+        root.history = next;
+    }
+
+    function clearHistory() {
+        root.history = [];
+        root.recordHistory();
+    }
+
+    Component.onCompleted: recordHistory()
+
+    Timer {
+        interval: 60000
+        repeat: true
+        running: root.available
+        onTriggered: root.recordHistory()
+    }
+
     property real health: (function() {
         const devList = UPower.devices.values;
         for (let i = 0; i < devList.length; ++i) {

@@ -26,6 +26,9 @@ TestCase {
 
     function test_page_exposes_live_battery_info() {
         verify(testCase.page.batterySectionItem !== null, "battery section missing");
+        verify(testCase.page.usageSectionItem !== null, "battery usage section missing");
+        verify(testCase.page.usageChartItem !== null, "battery usage graph missing");
+        verify(testCase.page.detailsSectionItem !== null, "battery details section missing");
         verify(testCase.page.healthSectionItem !== null, "health section missing");
         verify(testCase.page.percentageLabelItem !== null, "percentage label missing");
         verify(testCase.page.stateLabelItem !== null, "state label missing");
