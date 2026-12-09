@@ -6,7 +6,12 @@
 # disk, logged, or passed on a command line.
 set -uo pipefail
 
-PIN_DIR="${END4PC_TPM_PIN_DIR:-/etc/tpm2-pin}"
+# pam_exec exports PAM_USER, so each user gets their own sealed object.
+PIN_DIR="${END4PC_TPM_PIN_DIR:-/etc/tpm2-pin/${PAM_USER:-$(id -un)}}"
+# Keep the original single-user enrollment working after an upgrade.
+if [[ ! -f "$PIN_DIR/seal.pub" && -f /etc/tpm2-pin/seal.pub ]]; then
+    PIN_DIR="/etc/tpm2-pin"
+fi
 [[ -f "$PIN_DIR/seal.pub" && -f "$PIN_DIR/seal.priv" ]] || exit 1
 
 IFS= read -r pin || [[ -n "${pin:-}" ]] || exit 1

@@ -1246,6 +1246,28 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
+# Credential helpers (GUI password / TPM PIN changes)
+# ---------------------------------------------------------------------------
+install_credential_helpers() {
+    require_sudo "the credential helpers" || return 0
+    echo "[install] Installing credential helpers..."
+    local pin_helper="/usr/local/bin/end4pc-set-pin"
+    local pass_helper="/usr/local/bin/end4pc-set-password"
+    $ELEVATE install -Dm755 "$SOURCE_DIR/scripts/tpm-pin/set-pin-helper.sh" "$pin_helper" || return 1
+    $ELEVATE install -Dm755 "$SOURCE_DIR/scripts/tpm-pin/set-password-helper.sh" "$pass_helper" || return 1
+    $ELEVATE install -Dm755 "$SOURCE_DIR/scripts/tpm-pin/verify.sh" /usr/local/bin/end4pc-tpm-pin || return 1
+
+    local sudoers_file="/etc/sudoers.d/end4pc-credentials-$TARGET_USER"
+    if require_sudo "the credential helper sudoers rule"; then
+        $ELEVATE tee "$sudoers_file" > /dev/null << EOF
+$TARGET_USER ALL=(ALL) NOPASSWD: $pin_helper
+$TARGET_USER ALL=(ALL) NOPASSWD: $pass_helper
+EOF
+        $ELEVATE chmod 440 "$sudoers_file"
+    fi
+}
+
+# ---------------------------------------------------------------------------
 # Wallpaper sync script
 # ---------------------------------------------------------------------------
 install_wallpaper_sync() {
@@ -1677,6 +1699,8 @@ main() {
     install_sddm_user_watch
     step "Installing avatar helper"
     install_avatar_apply
+    step "Installing credential helpers"
+    install_credential_helpers
     step "Installing wallpaper sync"
     install_wallpaper_sync
     step "Installing fonts"

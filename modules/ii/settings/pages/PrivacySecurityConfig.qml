@@ -7,10 +7,12 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
+import "."
 
 ContentPage {
     id: page
     readonly property var timeOptions: Config.options.time
+    property string credentialMode: ""
     forceWidth: true
 
     readonly property var dateFormatPresets: [
@@ -37,6 +39,34 @@ ContentPage {
         spacing: 20
 
 
+
+        ContentSection {
+            icon: "key"
+            shape: MaterialShape.Shape.PuffyDiamond
+            title: Translation.tr("Credentials")
+            GroupedList {
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonIcon: "password"
+                    buttonText: Translation.tr("Change account password")
+                    onClicked: page.credentialMode = "password"
+                }
+                RippleButton {
+                    Layout.fillWidth: true
+                    buttonIcon: "passkey"
+                    buttonText: Translation.tr("Change TPM PIN")
+                    onClicked: page.credentialMode = "pin"
+                }
+            }
+        }
+
+        Loader {
+            active: page.credentialMode !== ""
+            sourceComponent: CredentialsDialog {
+                mode: page.credentialMode
+                onDone: page.credentialMode = ""
+            }
+        }
 
         ContentSection {
             icon: "work_alert"
