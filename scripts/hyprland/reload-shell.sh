@@ -62,13 +62,29 @@ fi
 # owned by the target user; leave a host-qualified remote DISPLAY alone.
 x_display="${DISPLAY:-}"
 if [[ -z "$x_display" || "$x_display" =~ ^:[0-9]+$ ]]; then
-    if [[ -z "$x_display" || ! -S "/tmp/.X11-unix/X${x_display#:}" ]]; then
-        best_x=""
-        for sock in /tmp/.X11-unix/X[0-9]*; do
-            [[ -S "$sock" ]] || continue
-            [[ "$(stat -c %U "$sock" 2>/dev/null || true)" == "$target_user" ]] || continue
-            if [[ -z "$best_x" || "$sock" -nt "$best_x" ]]; then best_x="$sock"; fi
-        done
+    live_x=""
+    best_x=""
+    for sock in /tmp/.X11-unix/X[0-9]*; do
+        [[ -S "$sock" ]] || continue
+        [[ "$(stat -c %U "$sock" 2>/dev/null || true)" == "$target_user" ]] || continue
+        if [[ -z "$best_x" || "$sock" -nt "$best_x" ]]; then best_x="$sock"; fi
+    done
+    # Ask Xwayland for its own DISPLAY. Scanning every socket with fuser is
+    # slow and a stale Xvfb is also live and user-owned, so neither the
+    # "newest socket" nor the "user-owned socket" check is reliable.
+    for pid in $(pgrep -x Xwayland 2>/dev/null); do
+        [[ "$(stat -c %U "/proc/$pid" 2>/dev/null || true)" == "$target_user" ]] || continue
+        [[ -r "/proc/$pid/environ" ]] || continue
+        dispenv=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep '^DISPLAY=' | head -1)
+        num="${dispenv#DISPLAY=}"
+        [[ "$num" =~ ^:[0-9]+$ ]] || continue
+        [[ -S "/tmp/.X11-unix/X${num#:}" ]] || continue
+        live_x="$num"
+        break
+    done
+    if [[ -n "$live_x" ]]; then
+        [[ "$x_display" == "$live_x" ]] || x_display="$live_x"
+    elif [[ -z "$x_display" || ! -S "/tmp/.X11-unix/X${x_display#:}" ]]; then
         x_display=""
         [[ -n "$best_x" ]] && x_display=":${best_x##*/X}"
     fi

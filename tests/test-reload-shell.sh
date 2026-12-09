@@ -16,6 +16,8 @@ grep -q 'wallpapers reloadShell' "$HELPER" ||
     fail 'helper does not call the wallpapers reloadShell IPC method'
 grep -q 'WAYLAND_DISPLAY' "$HELPER" ||
     fail 'helper does not set WAYLAND_DISPLAY for the IPC call'
+grep -q 'Xwayland' "$HELPER" ||
+    fail 'helper does not distinguish Xwayland from stale Xvfb sockets'
 if grep -Eq 'killall|pkill[[:space:]]+(-x[[:space:]]+)?qs' "$HELPER"; then
     fail 'helper kills quickshell instead of using IPC'
 fi
@@ -97,6 +99,8 @@ PATH="$tmp/bin:$PATH" XDG_RUNTIME_DIR="$tmp/rt" WAYLAND_DISPLAY=wayland-1 \
     HYPRLAND_INSTANCE_SIGNATURE=LIVE MOCK_LOG="$tmp/log" \
     END4PC_SHELL_ID_HELPER="$tmp/id-helper" \
     HOME="$tmp/home" bash "$HELPER" >/dev/null 2>&1 || true
+# The reload request is deliberately fired in the background.
+sleep 0.3
 grep -q 'CALL:ipc --id DEMO_ID call wallpapers reloadShell' "$tmp/log" ||
     fail 'path-launched shell was not reloaded by instance id'
 grep -q 'DISPLAY=wayland-9' "$tmp/log" ||
