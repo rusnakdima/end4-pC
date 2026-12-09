@@ -16,6 +16,7 @@ fi
 # Enter and the on-screen button must share one submit path.
 grep -q 'function submit()' "$F" || fail "no shared submit() function"
 grep -q 'onAccepted: root.submit()' "$F" || fail "Enter does not use submit()"
-grep -q 'root.submit()' "$F" || fail "submit button does not use submit()"
+grep -q 'onReleased: {' "$F" || fail "submit button has no explicit release handler"
+grep -A4 'onReleased: {' "$F" | grep -q 'root.submit()' || fail "submit button does not use submit()"
 
 echo "PASS: lock PIN selector is visibly labelled"

@@ -59,6 +59,20 @@ PY
 env "${ENV[@]}" PATH="$BIN:/usr/bin:/bin" "$ENROLL" --check >/dev/null 2>&1 || \
     fail "--check failed after enrollment"
 
+# --enable restores the flag without asking for the PIN again.
+python3 - "$TMP/config/illogical-impulse/user-overrides.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+d["lock"]["security"]["pin"]["enabled"] = False
+json.dump(d, open(p, "w"))
+PY
+env "${ENV[@]}" PATH="$BIN:/usr/bin:/bin" "$ENROLL" --enable >/dev/null 2>&1 || fail "--enable failed"
+python3 - "$TMP/config/illogical-impulse/user-overrides.json" <<'PY' || fail "--enable did not restore the flag"
+import json, sys
+assert json.load(open(sys.argv[1]))["lock"]["security"]["pin"]["enabled"] is True
+PY
+
 # The helper accepts the enrolled PIN and rejects a wrong one.
 printf '1234' | env "${ENV[@]}" PATH="$BIN:/usr/bin:/bin" "$VERIFY" || fail "correct PIN was rejected"
 if printf '9999' | env "${ENV[@]}" PATH="$BIN:/usr/bin:/bin" "$VERIFY"; then

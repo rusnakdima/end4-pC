@@ -44,6 +44,7 @@ MouseArea {
     // One submit path for Enter and the on-screen button, so they cannot
     // disagree on which PAM method to use.
     function submit() {
+        console.log("[Lock] submit() called, pinMode =", root.pinMode);
         if (root.pinMode) root.context.tryPinUnlock(root.ctrlHeld);
         else root.context.tryUnlock(root.ctrlHeld);
     }
@@ -348,9 +349,18 @@ MouseArea {
             enabled: !root.context.unlockInProgress
             colBackgroundToggled: Appearance.colors.colPrimary
 
-            // RippleButton consumes its own mouse events and calls click(), but
-            // using releaseAction makes the submit path explicit and reliable.
-            releaseAction: () => root.submit()
+            // RippleButton's own MouseArea consumes clicks and its click()
+            // path has proven unreliable here. An explicit overlay guarantees
+            // the submit action fires; it still drives Button.down for feedback.
+            MouseArea {
+                anchors.fill: parent
+                onPressed: confirmButton.down = true
+                onReleased: {
+                    confirmButton.down = false;
+                    root.submit();
+                }
+                onCanceled: confirmButton.down = false
+            }
 
             contentItem: MaterialSymbol {
                 anchors.centerIn: parent

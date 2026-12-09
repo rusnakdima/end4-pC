@@ -42,8 +42,8 @@ assert json.load(open(sys.argv[1])).get("polkit", {}).get("pinForLowRisk", False
 PY
 
 # 3. On-screen submit buttons honour PIN mode.
-grep -q 'pinMode ? root.context.tryPinUnlock()' "$WL" || fail "Waffle submit button ignores PIN mode"
-grep -q 'pinMode ? root.context.tryPinUnlock(' "$LS" || fail "II submit button ignores PIN mode"
+grep -q 'onClicked: root.submit()' "$WL" || fail "Waffle submit button is not wired to the shared submit path"
+grep -A4 'onReleased: {' "$LS" | grep -q 'root.submit()' || fail "II submit button is not wired to the shared submit path"
 
 # 4. PIN failure clears the failure flag and the surfaces track the context.
 grep -q 'onPinTextChanged' "$LC" || fail "pinText changes do not clear the failure state"
