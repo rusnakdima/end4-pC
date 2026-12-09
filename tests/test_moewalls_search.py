@@ -1,6 +1,10 @@
+import contextlib
 import importlib.util
+import io
+import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/wallpapers/moewalls-search.py"
@@ -45,6 +49,37 @@ class MoeWallsSearchTest(unittest.TestCase):
     def test_no_cards_produces_empty_results(self):
         self.assertEqual(self.parser_call("parse_cards", "<html><body>No wallpapers found</body></html>"), [])
 
+    def test_parse_last_page_reads_the_pager_not_a_total_count(self):
+        html = ('<div class="pagination loop-pagination">'
+                '<span aria-current="page" class="page-numbers current">1</span>'
+                '<a class="page-numbers" href="https://moewalls.com/category/anime/page/2/">2</a>'
+                '<a class="page-numbers" href="https://moewalls.com/category/anime/page/3/">3</a>'
+                '<span class="page-numbers dots">&hellip;</span>'
+                '<a class="page-numbers" href="https://moewalls.com/category/anime/page/319/">319</a>'
+                '</div>')
+        self.assertEqual(self.parser_call("parse_last_page", html), 319)
+
+    def test_parse_last_page_without_a_pager_is_one(self):
+        self.assertEqual(self.parser_call("parse_last_page", "<html><body>No pager</body></html>"), 1)
+
+    def test_main_emits_the_last_page_before_the_cards(self):
+        html = ('<div class="pagination loop-pagination">'
+                '<span class="page-numbers current">1</span>'
+                '<a class="page-numbers" href="https://moewalls.com/?s=x&paged=2">2</a>'
+                '<a class="page-numbers" href="https://moewalls.com/page/27/?s=x">27</a>'
+                '</div>'
+                '<a href="https://moewalls.com/anime/sample-live-wallpaper/">'
+                '<img src="https://moewalls.com/wp-content/uploads/2026/10/sample-thumb-364x205.jpg">'
+                '</a>')
+        out = io.StringIO()
+        with patch.object(self.parser, "fetch_text", return_value=html):
+            with contextlib.redirect_stdout(out):
+                code = self.parser.main(["moewalls-search.py", "x", "1"])
+        self.assertEqual(code, 0)
+        lines = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+        self.assertEqual(lines[0], {"meta": {"page": 1, "lastPage": 27}})
+        self.assertEqual(lines[1]["url"], "https://moewalls.com/anime/sample-live-wallpaper/")
+
     def test_preview_url_falls_back_to_detail(self):
         detail = ('<video><source src="/wp-content/uploads/preview/2026/other-preview.webm" '
                   'type="video/mp4" /></video>'
@@ -52,6 +87,23 @@ class MoeWallsSearchTest(unittest.TestCase):
         self.assertEqual(self.parser_call("parse_detail", detail), {
             "video": "https://moewalls.com/wp-content/uploads/preview/2026/other-preview.webm",
             "source": "https://www.pixiv.net/artworks/123",
+        })
+
+    def test_detail_mode_prints_one_resolved_card(self):
+        html = ('<video><source src="/wp-content/uploads/preview/2026/detail-preview.webm" '
+                'type="video/webm" /></video>')
+        out = io.StringIO()
+        with patch.object(self.parser, "fetch_text", return_value=html):
+            with contextlib.redirect_stdout(out):
+                code = self.parser.main([
+                    "moewalls-search.py",
+                    "--detail",
+                    "https://moewalls.com/anime/detail-live-wallpaper/",
+                ])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue()), {
+            "video": "https://moewalls.com/wp-content/uploads/preview/2026/detail-preview.webm",
+            "source": "",
         })
 
 

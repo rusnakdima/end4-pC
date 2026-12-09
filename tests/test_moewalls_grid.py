@@ -15,6 +15,21 @@ class MoeWallsGridTest(unittest.TestCase):
         self.assertIn("onDestruction:", text)
         self.assertEqual(text.count("WallpaperMedia {"), 1)
 
+    def test_grid_appends_into_a_list_model_and_lazy_loads_posters(self):
+        text = GRID.read_text()
+        # The service owns the ListModel so later pages are rowsInserted, not
+        # a model reset that rebuilds every cell and jumps the view to top.
+        self.assertIn("model: MoeWalls.results", text)
+        self.assertIn("MoeWalls.results.count", text)
+        self.assertIn("MoeWalls.results.get(", text)
+        # Posters decode at cell size and are only created for visible cells.
+        self.assertIn("sourceSize.width", text)
+        self.assertIn("cacheBuffer: 0", text)
+        # The per-cell layer/mask was one FBO per visible poster. Only the
+        # single viewport mask remains.
+        self.assertEqual(text.count("layer.enabled: true"), 1)
+        self.assertIn("ClippingRectangle {", text)
+
     def test_download_transcodes_webm_before_apply(self):
         text = GRID.read_text()
         self.assertNotIn("--prefetch", text)

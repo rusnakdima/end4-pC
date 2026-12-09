@@ -40,11 +40,6 @@ def build_url(query: str, page: int) -> str:
     return f"{BASE}/page/{n}/?s={encoded}"
 
 
-def _full_thumb(url: str) -> str:
-    """WordPress also serves sized copies like -thumb-364x205.jpg."""
-    return re.sub(r"-\d+x\d+(?=\.(?:jpe?g|png)$)", "", str(url or ""), flags=re.I)
-
-
 def preview_url(thumb_url: str) -> str:
     match = re.match(
         r"^https://moewalls\.com/wp-content/uploads/(\d{4})/\d{2}/(.+)-thumb(?:-\d+x\d+)?\.(?:jpe?g|png)$",
@@ -84,6 +79,26 @@ def parse_detail(html: str) -> dict:
     return {"video": video, "source": source}
 
 
+def parse_last_page(html: str) -> int:
+    """The site exposes the last page in its pager, not a total item count.
+
+    A category page links 1..4, an ellipsis and the last page (for example
+    /category/anime/page/319/); search pages use /page/<n>/?s=<query>. The
+    highest page number in the pager is the number the page field must accept.
+    """
+    text = str(html or "")
+    match = re.search(
+        r'<div\b[^>]*class=["\'][^"\']*\bpagination\b[^"\']*["\'][^>]*>(.*?)</div>',
+        text, re.I | re.S,
+    )
+    scope = match.group(1) if match else text
+    pages = [int(number) for number in re.findall(r"/page/(\d+)/", scope)]
+    current = re.search(r'page-numbers\s+current[^>]*>\s*(\d+)\s*<', scope, re.I)
+    if current:
+        pages.append(int(current.group(1)))
+    return max(pages) if pages else 1
+
+
 def parse_cards(html: str) -> list:
     text = str(html or "")
     cards = []
@@ -98,24 +113,31 @@ def parse_cards(html: str) -> list:
         seen.add(url)
         body = match.group(2)
         thumb = ""
+        # Do not fetch the 1920w original for a ~300px cell. srcset usually
+        # offers 364w/728w/1920w; take the smallest one that is still sharp on
+        # a 2x display, and only fall back to the largest if none is available.
         srcset = re.search(r'\bsrcset=["\']([^"\']+)["\']', body, re.I)
-        best_width = -1
+        candidates = []
         if srcset:
             for entry in srcset.group(1).split(","):
                 parts = entry.strip().split()
                 if not parts:
                     continue
-                candidate = _full_thumb(_abs_url(parts[0]))
-                if not re.search(r"-thumb\.(?:jpe?g|png)$", candidate):
+                candidate = _abs_url(parts[0])
+                if not re.search(r"-thumb(?:-\d+x\d+)?\.(?:jpe?g|png)$", candidate, re.I):
                     continue
                 width = int(parts[1][:-1]) if len(parts) > 1 and parts[1].endswith("w") and parts[1][:-1].isdigit() else 0
-                if width > best_width:
-                    best_width = width
-                    thumb = candidate
+                candidates.append((width, candidate))
+        sized = [entry for entry in candidates if entry[0] > 0]
+        if sized:
+            preferred = [entry for entry in sized if entry[0] >= 600]
+            thumb = min(preferred or sized, key=lambda entry: entry[0])[1]
+        elif candidates:
+            thumb = candidates[0][1]
         if not thumb:
             src = re.search(r'\bsrc=["\']([^"\']+-thumb(?:-\d+x\d+)?\.(?:jpe?g|png))["\']', body, re.I)
             if src:
-                thumb = _full_thumb(_abs_url(src.group(1)))
+                thumb = _abs_url(src.group(1))
         slug = urllib.parse.urlparse(url).path.rstrip("/").split("/")[-1]
         title = re.sub(r"-live-wallpaper$", "", slug).replace("-", " ").strip()
         cards.append({
@@ -161,23 +183,16 @@ def fetch_text(url: str) -> str:
     return ""
 
 
-def preview_available(url: str) -> bool:
-    if not url:
-        return False
-    delay = _last_fetch[0] + 1.0 - time.monotonic()
-    if delay > 0:
-        time.sleep(delay)
-    request = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": BASE + "/"}, method="GET")
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            ok = 200 <= response.status < 400
-    except (urllib.error.HTTPError, urllib.error.URLError, OSError):
-        ok = False
-    _last_fetch[0] = time.monotonic()
-    return ok
-
-
 def main(argv: list) -> int:
+    if len(argv) > 2 and argv[1] == "--detail":
+        try:
+            html = fetch_text(_abs_url(argv[2]))
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            print(f"moewalls-search: {error}", file=sys.stderr)
+            return 1
+        print(json.dumps(parse_detail(html), separators=(",", ":")), flush=True)
+        return 0
+
     query = argv[1] if len(argv) > 1 else ""
     page = int(argv[2]) if len(argv) > 2 else 1
     try:
@@ -185,16 +200,17 @@ def main(argv: list) -> int:
     except (urllib.error.URLError, OSError, ValueError) as error:
         print(f"moewalls-search: {error}", file=sys.stderr)
         return 1
-    cards = parse_cards(html)
-    for card in cards:
-        if not card["video"] or not preview_available(card["video"]):
-            try:
-                detail = parse_detail(fetch_text(card["url"]))
-            except (urllib.error.URLError, OSError):
-                detail = {"video": "", "source": ""}
-            if detail["video"]:
-                card["video"] = detail["video"]
-            card["source"] = detail["source"]
+    # The pager needs the site's real last page. Emit it as a meta line before
+    # the cards; the QML service consumes it and does not append it.
+    print(json.dumps(
+        {"meta": {"page": page, "lastPage": parse_last_page(html)}},
+        separators=(",", ":"),
+    ), flush=True)
+    # Emit every parsed card immediately. Probing each preview URL here cost
+    # one throttled request per card (~20 s for a 16-card page) and made the
+    # grid rebuild over and over while results trickled in. The detail page
+    # is fetched on demand by --detail when a card is actually applied.
+    for card in parse_cards(html):
         print(json.dumps(card, separators=(",", ":")), flush=True)
     return 0
 

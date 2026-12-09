@@ -157,7 +157,6 @@ MouseArea {
         { icon: "home",       name: "Home   ",       path: `${Directories.home}`,                alwaysVisible: Config.options.wallpaperSelector.showHomePath },
         { icon: "wallpaper",  name: "Wallpapers   ", path: `${Directories.pictures}/Wallpapers`, alwaysVisible: true },
         { icon: "video_library", name: "Live walls   ", path: root.liveWallsPath, alwaysVisible: true },
-        { icon: "movie", name: "MoeWalls   ", source: "moewalls", path: root.liveWallsPath, alwaysVisible: true },
         { 
             icon: "image",     
             name: Config.options.wallpaperSelector.userPath?.trim().length > 0 
@@ -429,9 +428,7 @@ MouseArea {
                                         implicitHeight: 38
                                         buttonRadius: height / 2
                                         visible: modelData.alwaysVisible
-                                        toggled: modelData.source
-                                            ? root.source === modelData.source
-                                            : Wallpapers.directory === Qt.resolvedUrl(modelData.path)
+                                        toggled: Wallpapers.directory === Qt.resolvedUrl(modelData.path)
                                         colBackgroundToggled: Appearance.colors.colSecondaryContainer
                                         colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
                                         colRippleToggled: Appearance.colors.colSecondaryContainerActive
@@ -446,12 +443,7 @@ MouseArea {
                                             // modelData.path already carries
                                             // the probed live-walls folder
                                             // when there is one.
-                                            if (modelData.source) {
-                                                root.source = modelData.source;
-                                                root.forceActiveFocus();
-                                            } else {
-                                                Wallpapers.setDirectory(modelData.path, true);
-                                            }
+                                            Wallpapers.setDirectory(modelData.path, true);
                                         }
                                         contentItem: RowLayout {
                                             anchors.fill: parent
@@ -562,9 +554,9 @@ MouseArea {
                             }
                         }
 
-                        // The Live walls pills and the MoeWalls shortcut set
-                        // root.source directly, so the combo used to keep
-                        // saying "Local" while MoeWalls results were shown.
+                        // Keep the combo in sync if the source is ever set
+                        // outside the dropdown (for example by a restored
+                        // picker state or a shortcut).
                         Connections {
                             target: root
                             function onSourceChanged() {
@@ -640,6 +632,7 @@ MouseArea {
                         MoeWallsGrid {
                             columns: root.columns
                             previewCellAspectRatio: root.previewCellAspectRatio
+                            configuredLiveWallsDir: root.liveWallsPath
                             onWallpaperSelected: path => root.selectWallpaperPath(path)
                         }
                     }
@@ -948,7 +941,9 @@ MouseArea {
                                         if (root.activeFilterField === moeSearchField) root.activeFilterField = null
                                         root.moeSearchFocused = false
                                     }
+                                    text: MoeWalls.query
                                     placeholderText: Translation.tr("Search MoeWalls")
+                                    Layout.preferredWidth: 200
                                     clip: true
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     onTextChanged: {
@@ -974,6 +969,68 @@ MouseArea {
                                         // Leave arrows to the root handler so
                                         // they keep navigating the result grid.
                                         event.accepted = false
+                                    }
+                                }
+
+                                // Same Page X / Y controls as Wallhaven. The
+                                // parser supplies the site's real last page.
+                                RowLayout {
+                                    // Stay visible while a page is loading:
+                                    // the results model is cleared then, and
+                                    // the controls must not flicker away.
+                                    visible: MoeWalls.loading || MoeWalls.results.count > 0
+                                        || MoeWalls.lastPage > 1
+                                    spacing: 4
+
+                                    IconToolbarButton {
+                                        implicitWidth: height
+                                        enabled: !MoeWalls.loading && MoeWalls.page > 1
+                                        text: "chevron_left"
+                                        onClicked: MoeWalls.prevPage()
+                                    }
+
+                                    ToolbarTextField {
+                                        id: moePageField
+                                        implicitWidth: Math.max(40, moePageField.contentWidth + 24)
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: MoeWalls.page.toString()
+                                        font.pixelSize: Appearance.font.pixelSize.small
+                                        inputMethodHints: Qt.ImhDigitsOnly
+                                        validator: IntValidator {
+                                            bottom: 1
+                                            top: Math.max(1, MoeWalls.lastPage)
+                                        }
+                                        onAccepted: {
+                                            const p = parseInt(text);
+                                            if (p > 0 && p <= MoeWalls.lastPage) {
+                                                MoeWalls.goToPage(p);
+                                            } else {
+                                                text = MoeWalls.page.toString();
+                                            }
+                                        }
+                                        onActiveFocusChanged: {
+                                            root.filterFieldFocused = activeFocus;
+                                            root.moeSearchFocused = activeFocus;
+                                        }
+                                        Connections {
+                                            target: MoeWalls
+                                            function onFetched() {
+                                                moePageField.text = MoeWalls.page.toString();
+                                            }
+                                        }
+                                    }
+
+                                    StyledText {
+                                        text: "/ " + MoeWalls.lastPage
+                                        font.pixelSize: Appearance.font.pixelSize.small
+                                        color: Appearance.colors.colSubtext
+                                    }
+
+                                    IconToolbarButton {
+                                        implicitWidth: height
+                                        enabled: !MoeWalls.loading && MoeWalls.page < MoeWalls.lastPage
+                                        text: "chevron_right"
+                                        onClicked: MoeWalls.nextPage()
                                     }
                                 }
 

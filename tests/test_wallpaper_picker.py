@@ -19,11 +19,18 @@ class WallpaperPickerStartFolderTest(unittest.TestCase):
 class WallpaperPickerMoeWallsTest(unittest.TestCase):
     def test_moewalls_source_and_search_are_wired(self):
         text = CONTENT.read_text()
+        # The source dropdown is the single entry point; the duplicate
+        # MoeWalls pill/tab in quickDirs is gone.
         self.assertIn('{ value: "moewalls"', text)
-        self.assertIn('source: "moewalls"', text)
+        self.assertNotIn('name: "MoeWalls', text)
         self.assertIn("MoeWallsGrid {", text)
+        self.assertIn("configuredLiveWallsDir: root.liveWallsPath", text)
         self.assertIn("MoeWalls.query = text", text)
         self.assertIn("MoeWalls.fetch()", text)
+        # Wallhaven-style pagination in the MoeWalls toolbar.
+        self.assertIn("id: moePageField", text)
+        self.assertIn("MoeWalls.lastPage", text)
+        self.assertIn("MoeWalls.goToPage(p)", text)
 
     def test_arrows_keep_navigating_grid_while_search_field_is_focused(self):
         text = CONTENT.read_text()
