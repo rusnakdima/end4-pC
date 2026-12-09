@@ -1,0 +1,109 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Test: all",
+      "detail": "tests/run-all.sh — Python, QML + hosted shell, compile, coverage",
+      "type": "shell",
+      "command": "./tests/run-all.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "test", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true, "showReuseMessage": false },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: Python",
+      "type": "shell",
+      "command": "./tests/run-python-tests.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: QML + hosted shell",
+      "type": "shell",
+      "command": "./tests/run-qml-tests.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: hosted shell only",
+      "type": "shell",
+      "command": "./tests/run-shell-tests.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: QML compile",
+      "type": "shell",
+      "command": "./tests/qml-compile-check.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: functional coverage",
+      "type": "shell",
+      "command": "./tests/functional-coverage.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: current QML file",
+      "detail": "qmllint --quick on the open .qml file",
+      "type": "shell",
+      "command": "./tests/qml-compile-check.sh",
+      "args": ["--quick", "${file}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: current hosted QML",
+      "detail": "Run the open tst_*.qml in the hosted shell harness",
+      "type": "shell",
+      "command": "./tests/run-shell-tests.sh",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": { "QUICKSHELL_TEST_FILES": "${fileBasename}" }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: current Python file",
+      "type": "shell",
+      "command": "${command:python.interpreterPath}",
+      "args": ["${file}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: current shell script",
+      "type": "shell",
+      "command": "bash",
+      "args": ["${file}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run: shell from checkout",
+      "detail": "scripts/run-shell-checkout.sh — stop the live shell first",
+      "type": "shell",
+      "command": "./scripts/run-shell-checkout.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    }
+  ]
+}
