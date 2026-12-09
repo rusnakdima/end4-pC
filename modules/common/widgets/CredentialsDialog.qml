@@ -10,8 +10,9 @@ import qs.modules.common.widgets
 /**
  * Change the current user's password or TPM PIN from Settings.
  *
- * Secrets live only in these text fields, are passed to PAM or a one-shot root
- * helper, and are cleared immediately. Nothing is logged or persisted here.
+ * Step 1 verifies the current secret through PAM/TPM; only then are the new
+ * secret fields shown. Secrets live only in these fields, are handed to PAM
+ * or a one-shot root helper, and are cleared immediately. Nothing is logged.
  */
 WindowDialog {
     id: root
@@ -23,6 +24,7 @@ WindowDialog {
 
     property string errorText: ""
     property bool busy: false
+    property bool verified: false
 
     function clearSecrets() {
         currentField.text = "";
@@ -33,6 +35,17 @@ WindowDialog {
     function fail(message) {
         root.busy = false;
         root.errorText = message;
+    }
+
+    function verify() {
+        root.errorText = "";
+        if (currentField.text === "") {
+            root.fail(Translation.tr("Enter your current secret first"));
+            return;
+        }
+        root.busy = true;
+        if (root.mode === "pin") pinPam.start();
+        else verifyPam.start();
     }
 
     function callHelper() {
@@ -50,34 +63,16 @@ WindowDialog {
 
     function apply() {
         root.errorText = "";
+        if (root.mode === "pin" && !/^[0-9]{4,}$/.test(newField.text)) {
+            root.fail(Translation.tr("PIN must be at least four digits"));
+            return;
+        }
         if (newField.text !== confirmField.text) {
             root.fail(Translation.tr("New secrets do not match"));
             return;
         }
-        if (newField.text.length < (root.mode === "pin" ? 4 : 1)) {
-            root.fail(Translation.tr("New secret is too short"));
-            return;
-        }
         root.busy = true;
-        if (root.mode === "pin") {
-            // set-pin-helper verifies the current PIN itself against the TPM.
-            callHelper();
-        } else {
-            // Verify the current account password through PAM first.
-            verifyPam.start();
-        }
-    }
-
-    Process {
-        id: helperProc
-        onExited: (code) => {
-            if (code === 0) {
-                root.clearSecrets();
-                root.done();
-            } else {
-                root.fail(Translation.tr("Change failed — check the current secret and try again"));
-            }
-        }
+        callHelper();
     }
 
     PamContext {
@@ -86,8 +81,41 @@ WindowDialog {
             if (this.responseRequired) this.respond(currentField.text);
         }
         onCompleted: result => {
-            if (result === PamResult.Success) root.callHelper();
-            else root.fail(Translation.tr("Current password is incorrect"));
+            if (result === PamResult.Success) {
+                root.verified = true;
+                root.busy = false;
+            } else {
+                root.fail(Translation.tr("Current password is incorrect"));
+            }
+        }
+    }
+
+    PamContext {
+        id: pinPam
+        configDirectory: Quickshell.shellPath("modules/common/panels/lock/pam")
+        config: "pin.conf"
+        onPamMessage: {
+            if (this.responseRequired) this.respond(currentField.text);
+        }
+        onCompleted: result => {
+            if (result === PamResult.Success) {
+                root.verified = true;
+                root.busy = false;
+            } else {
+                root.fail(Translation.tr("Current PIN is incorrect"));
+            }
+        }
+    }
+
+    Process {
+        id: helperProc
+        onExited: code => {
+            if (code === 0) {
+                root.clearSecrets();
+                root.done();
+            } else {
+                root.fail(Translation.tr("Change failed — try again"));
+            }
         }
     }
 
@@ -107,42 +135,84 @@ WindowDialog {
 
     WindowDialogParagraph {
         Layout.fillWidth: true
-        text: Translation.tr("Verified by PAM/TPM. Stored only by your account, never by the shell.")
+        text: root.verified
+            ? Translation.tr("Step 2 of 2 — choose and confirm the new secret.")
+            : Translation.tr("Step 1 of 2 — confirm your current secret to continue.")
     }
 
-    MaterialTextField {
-        id: currentField
+    ColumnLayout {
         Layout.fillWidth: true
-        placeholderText: root.mode === "pin" ? Translation.tr("Current PIN")
-                                             : Translation.tr("Current password")
-        echoMode: TextInput.Password
-        inputMethodHints: Qt.ImhSensitiveData
-        enabled: !root.busy
-    }
+        visible: !root.verified
+        spacing: 8
 
-    MaterialTextField {
-        id: newField
-        Layout.fillWidth: true
-        placeholderText: root.mode === "pin" ? Translation.tr("New PIN (4+ digits)")
-                                             : Translation.tr("New password")
-        echoMode: TextInput.Password
-        inputMethodHints: root.mode === "pin" ? Qt.ImhDigitsOnly : Qt.ImhSensitiveData
-        validator: root.mode === "pin" ? pinValidator : null
-        enabled: !root.busy
+        StyledText {
+            Layout.fillWidth: true
+            text: root.mode === "pin" ? Translation.tr("Current PIN")
+                                      : Translation.tr("Current password")
+            color: Appearance.colors.colOnSurfaceVariant
+            font.pixelSize: Appearance.font.pixelSize.small
+        }
 
-        RegularExpressionValidator {
-            id: pinValidator
-            regularExpression: /^[0-9]*$/
+        PasswordField {
+            id: currentField
+            placeholderText: root.mode === "pin" ? Translation.tr("Enter your current PIN")
+                                                 : Translation.tr("Enter your current password")
+            inputMethodHints: root.mode === "pin" ? Qt.ImhDigitsOnly : Qt.ImhSensitiveData
+            enabled: !root.busy
+            onAccepted: root.verify()
+        }
+
+        DialogButton {
+            Layout.alignment: Qt.AlignRight
+            buttonText: Translation.tr("Verify")
+            enabled: !root.busy && currentField.text !== ""
+            onClicked: root.verify()
         }
     }
 
-    MaterialTextField {
-        id: confirmField
+    ColumnLayout {
         Layout.fillWidth: true
-        placeholderText: Translation.tr("Repeat new secret")
-        echoMode: TextInput.Password
-        inputMethodHints: Qt.ImhSensitiveData
-        enabled: !root.busy
+        visible: root.verified
+        spacing: 8
+
+        StyledText {
+            Layout.fillWidth: true
+            text: root.mode === "pin" ? Translation.tr("New PIN (4+ digits)")
+                                      : Translation.tr("New password")
+            color: Appearance.colors.colOnSurfaceVariant
+            font.pixelSize: Appearance.font.pixelSize.small
+        }
+
+        PasswordField {
+            id: newField
+            placeholderText: root.mode === "pin" ? Translation.tr("Enter new PIN")
+                                                 : Translation.tr("Enter new password")
+            inputMethodHints: root.mode === "pin" ? Qt.ImhDigitsOnly : Qt.ImhSensitiveData
+            enabled: !root.busy
+            onAccepted: root.apply()
+        }
+
+        StyledText {
+            Layout.fillWidth: true
+            text: Translation.tr("Repeat new secret")
+            color: Appearance.colors.colOnSurfaceVariant
+            font.pixelSize: Appearance.font.pixelSize.small
+        }
+
+        PasswordField {
+            id: confirmField
+            placeholderText: Translation.tr("Repeat the new secret")
+            inputMethodHints: Qt.ImhSensitiveData
+            enabled: !root.busy
+            onAccepted: root.apply()
+        }
+
+        DialogButton {
+            Layout.alignment: Qt.AlignRight
+            buttonText: Translation.tr("Change")
+            enabled: !root.busy && newField.text !== ""
+            onClicked: root.apply()
+        }
     }
 
     Text {
@@ -162,11 +232,6 @@ WindowDialog {
                 root.clearSecrets();
                 root.done();
             }
-        }
-        DialogButton {
-            buttonText: Translation.tr("Change")
-            enabled: !root.busy && currentField.text !== "" && newField.text !== ""
-            onClicked: root.apply()
         }
     }
 }

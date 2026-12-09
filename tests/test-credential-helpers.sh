@@ -68,8 +68,15 @@ grep -q 'PAM_USER' "$ROOT/scripts/tpm-pin/verify.sh" || fail "verifier does not 
 if grep -q 'onClosing' "$ROOT/modules/common/widgets/CredentialsDialog.qml"; then
     fail "credentials dialog still uses WindowDialog's non-existent onClosing"
 fi
-grep -q 'WindowDialog {' "$ROOT/modules/common/widgets/CredentialsDialog.qml" || \
-    fail "credentials dialog is not a WindowDialog"
+DLG="$ROOT/modules/common/widgets/CredentialsDialog.qml"
+grep -q 'WindowDialog {' "$DLG" || fail "credentials dialog is not a WindowDialog"
+# Two-step flow: current secret is verified before the new-secret fields appear.
+grep -q 'property bool verified: false' "$DLG" || fail "dialog has no verification step"
+grep -q 'visible: !root.verified' "$DLG" || fail "current-secret step is not gated"
+grep -q 'visible: root.verified' "$DLG" || fail "new-secret step is not gated"
+# Labelled fields with eye toggles, not bare text inputs.
+[[ "$(grep -c 'PasswordField {' "$DLG")" -ge 3 ]] || fail "fields lack PasswordField eye toggles"
+[[ "$(grep -c 'StyledText {' "$DLG")" -ge 3 ]] || fail "fields lack visible labels"
 
 # WindowDialog fills its parent, so the Loader must fill the settings page.
 python3 - "$ROOT/modules/ii/settings/pages/PrivacySecurityConfig.qml" <<'PY' || fail "credentials dialog Loader is not anchored to the page"
