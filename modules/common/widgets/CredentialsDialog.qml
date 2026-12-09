@@ -21,8 +21,6 @@ WindowDialog {
     backgroundWidth: 430
     show: true
 
-    onClosing: root.done()
-
     property string errorText: ""
     property bool busy: false
 

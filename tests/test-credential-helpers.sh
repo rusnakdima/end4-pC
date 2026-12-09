@@ -64,4 +64,11 @@ CHPASSWD_OUT="$TMP/chpasswd.txt" END4PC_NEW_PASSWORD='new secret' \
 
 grep -q 'PAM_USER' "$ROOT/scripts/tpm-pin/verify.sh" || fail "verifier does not scope PIN storage per user"
 
+# WindowDialog has no closing signal; adding onClosing blanks the Settings page.
+if grep -q 'onClosing' "$ROOT/modules/common/widgets/CredentialsDialog.qml"; then
+    fail "credentials dialog still uses WindowDialog's non-existent onClosing"
+fi
+grep -q 'WindowDialog {' "$ROOT/modules/common/widgets/CredentialsDialog.qml" || \
+    fail "credentials dialog is not a WindowDialog"
+
 echo "PASS: credential helpers contract"
