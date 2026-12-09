@@ -83,6 +83,38 @@ class ConfigPrecedenceTests(unittest.TestCase):
         self.assertIn("!applyTimer.running", self.config)
         self.assertIn("!mergedReloadTimer.running", self.config)
 
+    def test_ready_is_published_only_after_the_merged_layer_is_applied(self):
+        # `ready` drives one-shot consumers (the compositor apply, the
+        # keyboard backlight). If it flips on the first load of the persisted
+        # merged.json, those consumers latch the pre-merge tree and a later
+        # user layer never reaches them.
+        match = re.search(r"FileView \{\n        id: mergedView\n(.*?)\n    \}",
+                          self.config, re.S)
+        self.assertIsNotNone(match, "mergedView FileView block not found")
+        loaded = re.search(r"onLoaded: \{(.*?)\n        \}", match.group(1), re.S)
+        self.assertIsNotNone(loaded, "mergedView.onLoaded block not found")
+        body = loaded.group(1)
+        self.assertNotIn("root.ready = true", body,
+                         "ready must not be armed by an arbitrary file load")
+        self.assertIn("root.ready = root.mergedApplied", body)
+        self.assertLess(body.index("root.mergedApplied ="),
+                        body.index("root.ready = root.mergedApplied"),
+                        "ready must be derived from the merged-applied flag")
+
+    def test_layers_initialise_even_when_the_system_defaults_are_absent(self):
+        start = self.config.index("function applyLayers()")
+        body = self.config[start:self.config.index("\n    }", start)]
+        self.assertIn("root.systemReady", body)
+        self.assertNotIn("Object.keys(root.systemTree).length > 0", body,
+                         "an empty system layer must still count as read")
+        # Both outcomes of the system file read must mark the layer as read.
+        system_view = re.search(r"FileView \{\n        id: systemView\n(.*?)\n    \}",
+                                self.config, re.S).group(1)
+        for handler in ("onLoaded", "onLoadFailed"):
+            block = re.search(handler + r": \{(.*?)\n        \}", system_view, re.S)
+            self.assertIsNotNone(block, "systemView." + handler + " block not found")
+            self.assertIn("root.systemReady = true", block.group(1))
+
     def test_the_hosted_suite_uses_a_disposable_config_root(self):
         runner = (REPO / "tests/run-shell-tests.sh").read_text()
         self.assertIn("END4PC_CONFIG_ROOT", runner)

@@ -89,6 +89,14 @@ Settings → Hyprland → Layout) disappear:
 ## Consequences
 
 - Running any hosted test no longer touches real user data.
+- `Config.ready` is published only after the merged system+user tree has been
+  applied to the adapter. Consumers that initialize once on `ready`
+  (`HyprlandConfig` pushes the compositor settings, `Brightness` configures the
+  keyboard backlight) therefore see the user layer, not the persisted
+  merged.json or the typed defaults.
+- `applyLayers()` treats an empty system layer as read instead of requiring a
+  non-empty `systemTree`, so a machine without `defaults/system-config.json`
+  still reaches `ready` and can persist user settings.
 - A settings write is persisted only after the layer apply completes; the
   guard window is the short startup/hot-reload apply.
 - `sync.sh` reports and repairs any accidental user-file modification.

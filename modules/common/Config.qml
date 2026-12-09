@@ -22,6 +22,7 @@ Singleton {
     property bool migrating: false
     property bool needMigration: false
     property bool layersInitialised: false
+    property bool systemReady: false
     property bool userReady: false
     // True only while the adapter holds the fully merged system+user tree.
     // A write to the user file must never be driven by an adapter that is
@@ -52,7 +53,11 @@ Singleton {
     }
 
     function applyLayers() {
-        if (Object.keys(root.systemTree).length > 0 && root.userReady)
+        // Both layers have been read (or are known to be absent), so the
+        // merge can be trusted. An empty system tree is a valid layer too:
+        // requiring a non-empty one used to leave `ready` false forever when
+        // defaults/system-config.json was missing.
+        if (root.systemReady && root.userReady)
             root.layersInitialised = true;
         applyTimer.restart();
     }
@@ -186,10 +191,12 @@ Singleton {
         onLoaded: {
             try { root.systemTree = JSON.parse(text() ?? "{}"); }
             catch (e) { root.systemTree = {}; }
+            root.systemReady = true;
             root.applyLayers();
         }
         onLoadFailed: {
             root.systemTree = {};
+            root.systemReady = true;
             root.applyLayers();
         }
     }
@@ -275,7 +282,6 @@ Singleton {
                 fileWriteTimer.restart();
         }
         onLoaded: {
-            root.ready = true;
             root.applyingLayers = false;
             // Only a load that follows a completed layer apply reflects the
             // merged tree. The first load of the persisted merged.json
@@ -284,6 +290,13 @@ Singleton {
             // the reload this apply just queued.
             root.mergedApplied = root.layersInitialised
                 && !applyTimer.running && !mergedReloadTimer.running;
+            // `ready` means the adapter holds the merged system+user tree,
+            // not merely that a file was read. Consumers read Config.options
+            // once when ready flips (HyprlandConfig applies the compositor,
+            // Brightness configures the keyboard backlight, ...). Publishing
+            // the persisted file before the merge let them latch system
+            // defaults that a later user layer never re-applied.
+            root.ready = root.mergedApplied;
         }
         onLoadFailed: error => {
             if (error == FileViewError.FileNotFound)
