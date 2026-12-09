@@ -757,13 +757,13 @@ ContentPage {
                     Layout.fillWidth: true
                     spacing: 8
 
-                    MaterialTextField {
+                    PasswordField {
                         id: passwordField
                         Layout.fillWidth: true
                         placeholderText: Vnc.hasPassword
                             ? Translation.tr("Password is set — enter a new one")
                             : Translation.tr("Set a VNC password")
-                        echoMode: TextInput.Password
+                        inputMethodHints: Qt.ImhSensitiveData
                     }
 
                     RippleButtonWithIcon {

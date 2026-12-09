@@ -139,13 +139,10 @@ DialogListItem {
             Layout.topMargin: 8
             visible: root.wifiNetwork?.askingPassword ?? false
 
-            MaterialTextField {
+            PasswordField {
                 id: passwordField
                 Layout.fillWidth: true
                 placeholderText: Translation.tr("Password")
-
-                // Password
-                echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhSensitiveData
 
                 onAccepted: {

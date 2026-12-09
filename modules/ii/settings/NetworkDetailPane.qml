@@ -242,11 +242,10 @@ ContentPage {
                     visible: page.isWifi && (page.wifiNetwork?.askingPassword ?? false)
                     spacing: 8
 
-                    MaterialTextField {
+                    PasswordField {
                         id: passwordField
                         Layout.fillWidth: true
                         placeholderText: Translation.tr("Password")
-                        echoMode: TextInput.Password
                         inputMethodHints: Qt.ImhSensitiveData
                         onAccepted: Network.changePassword(page.wifiNetwork, passwordField.text)
                     }

@@ -185,15 +185,14 @@ ContentPage {
                     text: Config.options.hotspot.ssid
                     onTextChanged: Config.options.hotspot.ssid = text
                 }
-                MaterialTextField {
+                PasswordField {
                     id: passphraseField
                     Layout.fillWidth: true
                     Layout.margins: 8
                     placeholderText: Translation.tr("Password (8–63 characters)")
                     text: Config.options.hotspot.passphrase
-                    echoMode: TextInput.Password
                     inputMethodHints: Qt.ImhSensitiveData
-                    onTextChanged: Config.options.hotspot.passphrase = text
+                    onTextChanged: Config.options.hotspot.passphrase = passphraseField.text
                 }
                 ConfigSelectionArray {
                     id: bandSelector

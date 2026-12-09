@@ -68,6 +68,16 @@ TestCase {
         compare(Config.options.hotspot.channel, 0);
     }
 
+    function test_password_eye_toggles_visibility() {
+        const field = testCase.page.passphraseFieldItem;
+        verify(field.visibilityButton !== null, "the password field has no eye button");
+        compare(field.revealed, false);
+        field.visibilityButton.clicked();
+        compare(field.revealed, true);
+        field.visibilityButton.clicked();
+        compare(field.revealed, false);
+    }
+
     function test_actions_are_exposed() {
         verify(typeof testCase.page.startHotspot === "function", "start action missing");
         verify(typeof testCase.page.stopHotspot === "function", "stop action missing");
