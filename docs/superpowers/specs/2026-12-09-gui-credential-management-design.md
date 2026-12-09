@@ -12,7 +12,9 @@ than hardcoded. Scope is the current user only.
 
 - `Config.options.commands.changePassword` opens a terminal running `passwd`.
 - TPM PIN is set only by `scripts/tpm-pin/enroll.sh` in a terminal.
-- `scripts/tpm-pin/verify.sh` reads `$PAM_USER`-independent `/etc/tpm2-pin`.
+- `scripts/tpm-pin/verify.sh` resolves `/etc/tpm2-pin/${PAM_USER}` (with the
+  legacy `/etc/tpm2-pin` fallback) and `pam_exec` runs it as that user, so PIN
+  storage is already per-user and owned by that user.
 - The repo already installs root helpers with per-user sudoers NOPASSWD rules
   (avatar apply, wallpaper sync), so that pattern is followed here.
 
@@ -27,9 +29,15 @@ than hardcoded. Scope is the current user only.
 ## Constraints
 
 - `/etc/tpm2-pin` and `chpasswd` need root → two tiny root helpers, each with a
-  sudoers NOPASSWD rule restricted to the invoking user.
+  sudoers NOPASSWD rule restricted to the invoking user. The helpers chown the
+  PIN directory and seal to the user: `pam_exec` runs the verifier as the
+  authenticating user, who must be able to read them.
 - `pam_exec` exports `PAM_USER` (verified in this environment), so the PIN
   verifier can select `/etc/tpm2-pin/$PAM_USER`.
+- The same user needs TPM device access: `/dev/tpm0` / `/dev/tpmrm0` are group
+  `tss`, mode `0660`, so the user must be in `tss` (or have an ACL); without it
+  every `tpm2_*` call in the verifier fails and PIN unlock is rejected even with
+  the right PIN. `install.sh` adds the user to `tss`.
 - Quickshell `Process.exec({ environment: {...}, command: [...] })` is used to
   hand the new secret to a helper without putting it on a command line.
 - Existing enrollment at `/etc/tpm2-pin/seal.pub|priv` must keep working: the
@@ -50,7 +58,10 @@ than hardcoded. Scope is the current user only.
 
 ### Per-user PIN storage
 
-- `/etc/tpm2-pin/<user>/` mode `0700`, `seal.pub`/`seal.priv` mode `0600`, root-owned.
+- `/etc/tpm2-pin/<user>/` mode `0700`, `seal.pub`/`seal.priv` mode `0600`, owned
+  by that user (not root) — `pam_exec` runs `verify.sh` as the authenticating
+  user, so the user must be able to read the seal; root can still read, other
+  users cannot. `enroll.sh` / `set-pin-helper.sh` chown them.
 - `verify.sh` resolves:
   `PIN_DIR=${END4PC_TPM_PIN_DIR:-/etc/tpm2-pin/${PAM_USER:-$(id -un)}}`,
   falling back to `/etc/tpm2-pin` if the per-user dir has no seal.
@@ -59,8 +70,9 @@ than hardcoded. Scope is the current user only.
 
 - Args: `user`, `--current` (optional old PIN via stdin) and new PIN via stdin.
 - Verifies the current PIN against the existing sealed object when present,
-  then creates a new sealed object in `/etc/tpm2-pin/<user>/` and installs the
-  verifier. PIN never appears on a command line or in a file.
+  then creates a new sealed object in `/etc/tpm2-pin/<user>/`, chowns the dir
+  and seal to `user`, and installs the verifier. PIN never appears on a command
+  line or in a file.
 - Installed by `install.sh` together with a sudoers rule:
   `<user> ALL=(ALL) NOPASSWD: /usr/local/bin/end4pc-set-pin`.
 
@@ -84,7 +96,8 @@ than hardcoded. Scope is the current user only.
 ### Tests
 
 - Helper contract tests with mocked `tpm2_*`/`chpasswd`.
-- Real PAM test extended to per-user PIN dir with a throwaway object.
+- Real PAM test extended to per-user PIN dir with a throwaway object;
+  `tests/test-tpm-pin-permissions.sh` checks user ownership and tss access.
 - QML compile check and hosted settings tests.
 
 ## Final delivery

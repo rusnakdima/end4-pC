@@ -7,6 +7,7 @@ set -euo pipefail
 user="${1:-}"
 current="${END4PC_CURRENT_PIN:-}"
 new="${END4PC_NEW_PIN:-}"
+verified_by_password="${END4PC_VERIFIED_BY_PASSWORD:-}"
 [[ -n "$user" && -n "$new" ]] || exit 2
 [[ "$new" =~ ^[0-9]{4,}$ ]] || exit 2
 [[ -n "$(getent passwd "$user")" ]] || exit 2
@@ -17,14 +18,17 @@ target="$PIN_ROOT/$user"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"; unset current new' EXIT
 
-# Verify the existing PIN before replacing it, when one exists.
+# Find an existing sealed object. Its PIN is verified before replacement for
+# CLI use. The GUI sets END4PC_VERIFIED_BY_PASSWORD=1 after authenticating the
+# account password through PAM: that verification is the authorization, so the
+# old PIN is not required (and the GUI no longer even knows it).
 existing=""
 if [[ -f "$target/seal.pub" && -f "$target/seal.priv" ]]; then
     existing="$target"
 elif [[ -f "$PIN_ROOT/seal.pub" && -f "$PIN_ROOT/seal.priv" ]]; then
     existing="$PIN_ROOT"
 fi
-if [[ -n "$existing" ]]; then
+if [[ -n "$existing" && "$verified_by_password" != "1" ]]; then
     [[ -n "$current" ]] || exit 1
     tpm2_createprimary -C owner -g sha256 -G rsa -c "$tmp/old-primary.ctx" >/dev/null 2>&1 || exit 1
     tpm2_load -C "$tmp/old-primary.ctx" -u "$existing/seal.pub" -r "$existing/seal.priv" \
@@ -43,6 +47,10 @@ mkdir -p "$target"
 chmod 700 "$target"
 install -m 600 "$tmp/seal.pub" "$target/seal.pub"
 install -m 600 "$tmp/seal.priv" "$target/seal.priv"
-install -m 755 "$(dirname "${BASH_SOURCE[0]}")/verify.sh" "$VERIFY_DEST"
+# The verifier runs as this user via pam_exec; without ownership the user
+# cannot read the 0600 seal and every unlock fails despite a correct PIN.
+chown "$user" "$target" "$target/seal.pub" "$target/seal.priv" || exit 1
+# The verifier is provisioned by install.sh/enroll.sh. It is not shipped beside
+# this installed helper, so do not try to copy it from BASH_SOURCE's directory.
 unset current new
 echo "TPM PIN updated for $user"

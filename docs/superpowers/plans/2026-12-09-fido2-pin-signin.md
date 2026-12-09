@@ -15,7 +15,14 @@
 - Never store, log, or forward typed PIN/password text.
 - TPM PIN must never be passed to `scripts/keyring/unlock.sh`.
 - Config keys: `lock.security.pin.enabled` and `polkit.pinForLowRisk`, default `false`.
-- Sealed objects: `/etc/tpm2-pin/`, root-only, mode `0600`.
+- Sealed objects: `/etc/tpm2-pin/<user>/`, dir mode `0700`, seal mode `0600`,
+  owned by the authenticating user (not root) — `pam_exec` runs the verifier as
+  that user, so the user must be able to read them; `enroll.sh` and
+  `set-pin-helper.sh` chown them.
+- The same user needs TPM device access: `/dev/tpm0` / `/dev/tpmrm0` are group
+  `tss`, mode `0660`, so the user must be in `tss` (or have an ACL); without it
+  every `tpm2_*` call in the verifier fails and PIN unlock is rejected even with
+  the right PIN. `install.sh` adds the user to `tss`.
 - Helper: `/usr/local/bin/end4pc-tpm-pin`, mode `0755`.
 - Do not stage the user's pre-existing uncommitted changes.
 - Final commit and push run as dmitriy.
@@ -27,6 +34,9 @@
 - Missing TPM or failed helper → `pam_exec` failure falls back to password.
 - Multi-turn conversation → input re-enabled on every prompt change.
 - Two polkit agents → existing `PolkitService` extended, no second agent.
+- PIN dir/seal not user-owned or user not in `tss` → verifier cannot read the
+  seal or the TPM device: dir `0700`/files `0600` chowned to the user, user added
+  to `tss`.
 
 ---
 
@@ -50,7 +60,11 @@
 
 **Files:** `modules/waffle/lock/WaffleLock.qml`, `modules/ii/lock/LockSurface.qml`.
 
-- [x] Password/TPM PIN selector, numeric validator, submit buttons honour `pinMode`, shape chars use PIN length.
+- [x] Password/TPM PIN selector always visible on first display in both
+  `LockSurface.qml` and `WaffleLock.qml` — no longer gated on
+  `lock.security.pin.enabled` (which still controls PIN enrollment/availability);
+  password is the default and works with no PIN enrolled. Numeric validator,
+  submit buttons honour `pinMode`, shape chars use PIN length.
 - [x] `tests/test-tpm-pin-lock-ui-contract.sh` PASS.
 
 ### Task 4: Settings and docs
@@ -62,7 +76,8 @@
 
 **Files:** `scripts/tpm-pin/enroll.sh`, `scripts/tpm-pin/verify.sh`, `tests/test-tpm-pin-enroll.sh`.
 
-- [x] Enrollment creates sealed object, installs helper, flips config; `--check` idempotent.
+- [x] Enrollment creates sealed object, chowns PIN dir/seal to the enrolling
+  user, installs helper, flips config; `--check` idempotent.
 - [x] Helper reads PIN from stdin, verifies via TPM, accepts correct and rejects wrong PIN.
 - [x] Contract test with mocked tpm2 tools PASS.
 

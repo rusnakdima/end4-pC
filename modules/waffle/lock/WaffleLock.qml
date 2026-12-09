@@ -254,7 +254,9 @@ LockScreen {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: 4
             spacing: 8
-            visible: Config.options.lock.security.pin.enabled
+            // Always visible: password works by default; PIN works once set up.
+            // Do not gate the selector on pin.enabled (default false).
+            visible: true
 
             WChoiceButton {
                 Layout.preferredWidth: 110

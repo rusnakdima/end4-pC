@@ -31,6 +31,14 @@ packages and no external hardware.
 
 - TPM 2.0 device and `tpm2-tools` present; `pam_exec.so` present.
 - `pam_exec.so expose_authtok` passes the typed PIN to a helper on stdin.
+- `pam_exec` runs `/usr/local/bin/end4pc-tpm-pin` as the *authenticating user*,
+  so the per-user PIN directory and its `seal.pub`/`seal.priv` are owned by that
+  user (dir `0700`, files `0600`), not root. `enroll.sh` and
+  `set-pin-helper.sh` chown them; root can still read them, other users cannot.
+- That user also needs TPM device access: `/dev/tpm0` / `/dev/tpmrm0` are group
+  `tss`, mode `0660`, so the user must be in `tss` (or have an ACL). Without it
+  every `tpm2_*` call in the verifier fails and PIN unlock is rejected even with
+  the right PIN.
 - TPM auth values accept `file:-` (stdin), so the PIN never appears on a
   command line or in a file.
 - The primary key is derived deterministically from the owner hierarchy, so
@@ -47,12 +55,17 @@ packages and no external hardware.
   `tryPinUnlock()`. `onPamMessage` answers PIN prompts with `pinText` and
   clears it immediately; failure returns to Password and reports failure.
 - `LockScreen.qml`: `unlockKeyring()` only for `authMethod === Password`.
-- `WaffleLock.qml` / `ii/lock/LockSurface.qml`: method selector, numeric PIN
-  field, submit buttons routed by `pinMode` (derived from `authMethod`).
-- `lock.security.pin.enabled` config key, default `false`.
+- `WaffleLock.qml` / `ii/lock/LockSurface.qml`: Password/PIN method selector is
+  always visible on first display — not gated on `lock.security.pin.enabled`.
+  Numeric PIN field, submit buttons routed by `pinMode` (derived from
+  `authMethod`). Password remains the default and still works with no PIN set up.
+- `lock.security.pin.enabled` config key, default `false`: no longer hides the
+  selector; it still controls/enables PIN enrollment and availability.
 - `scripts/tpm-pin/enroll.sh`: reads the PIN interactively as root, creates a
-  sealed object in root-only `/etc/tpm2-pin`, installs `verify.sh`, flips the
-  config. `--check` is idempotent.
+  sealed object in the per-user `/etc/tpm2-pin/<user>/`, chowns the directory
+  (`0700`) and `seal.pub`/`seal.priv` (`0600`) to the enrolling user so
+  `pam_exec` can read them as that user, installs `verify.sh`, flips the config.
+  `--check` is idempotent. `install.sh` adds the user to `tss` for TPM access.
 - `scripts/tpm-pin/verify.sh`: reads PIN from stdin, recreates the primary,
   loads the sealed object, and calls `tpm2_unseal -p file:-`.
 
@@ -73,7 +86,8 @@ packages and no external hardware.
 - Live TPM check on this machine: correct PIN unseals (exit 0), wrong PIN fails
   (exit 3), object survives reload from deterministic primary.
 - Mocked shell contract tests for enrollment, verification, provisioning,
-  lock/polkit UI state, and review regressions.
+  lock/polkit UI state, and review regressions; plus
+  `tests/test-tpm-pin-permissions.sh` for user-owned PIN storage and tss access.
 - QML compile check and hosted shell suite.
 
 ## Final delivery

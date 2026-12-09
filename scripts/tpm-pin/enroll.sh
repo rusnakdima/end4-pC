@@ -120,6 +120,11 @@ mkdir -p "$PIN_DIR"
 chmod 700 "$PIN_DIR"
 install -m 600 "$tmp/seal.pub" "$PIN_DIR/seal.pub"
 install -m 600 "$tmp/seal.priv" "$PIN_DIR/seal.priv"
+# pam_exec runs verify.sh as the authenticating user, so that user must own
+# the directory (0700) and the seal (0600); root-only storage breaks every
+# PIN unlock even when the PIN is correct.
+chown "$TARGET_USER" "$PIN_DIR" "$PIN_DIR/seal.pub" "$PIN_DIR/seal.priv" || \
+    fail "could not hand PIN storage to $TARGET_USER"
 install_helper || fail "could not install $VERIFY_DEST"
 set_flag || echo "enroll: run 'sudo $0 --enable' from your own shell if the flag is still off"
 unset pin

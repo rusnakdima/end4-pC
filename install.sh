@@ -1251,6 +1251,17 @@ EOF
 install_credential_helpers() {
     require_sudo "the credential helpers" || return 0
     echo "[install] Installing credential helpers..."
+
+    # pam_exec runs the PIN verifier as the authenticating user, while the TPM
+    # device nodes are group tss (0660). Without membership every tpm2_* call
+    # in the verifier fails and even a correct PIN is rejected at unlock.
+    if { [[ -e /dev/tpmrm0 || -e /dev/tpm0 ]] && getent group tss >/dev/null 2>&1; }; then
+        if ! id -nG "$TARGET_USER" 2>/dev/null | grep -qw tss; then
+            $ELEVATE usermod -aG tss "$TARGET_USER" || \
+                echo "[install] WARN: could not add $TARGET_USER to tss; PIN unlock needs TPM device access" >&2
+        fi
+    fi
+
     local pin_helper="/usr/local/bin/end4pc-set-pin"
     local pass_helper="/usr/local/bin/end4pc-set-password"
     $ELEVATE install -Dm755 "$SOURCE_DIR/scripts/tpm-pin/set-pin-helper.sh" "$pin_helper" || return 1
@@ -1260,8 +1271,8 @@ install_credential_helpers() {
     local sudoers_file="/etc/sudoers.d/end4pc-credentials-$TARGET_USER"
     if require_sudo "the credential helper sudoers rule"; then
         $ELEVATE tee "$sudoers_file" > /dev/null << EOF
-$TARGET_USER ALL=(ALL) NOPASSWD: $pin_helper
-$TARGET_USER ALL=(ALL) NOPASSWD: $pass_helper
+$TARGET_USER ALL=(root) SETENV: NOPASSWD: $pin_helper
+$TARGET_USER ALL=(root) SETENV: NOPASSWD: $pass_helper
 EOF
         $ELEVATE chmod 440 "$sudoers_file"
     fi

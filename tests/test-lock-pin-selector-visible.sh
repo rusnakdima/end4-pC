@@ -13,6 +13,14 @@ if grep -q 'icon.name: "password"\|icon.name: "pin"' "$F"; then
     fail "selector still uses icon.name, which RippleButton does not paint"
 fi
 
+# The selector must be on screen at the first display. A fresh profile has
+# lock.security.pin.enabled = false, so that flag must not gate visibility.
+if grep -qE '(active|visible):[[:space:]]*Config\.options\.lock\.security\.pin\.enabled' "$F"; then
+    fail "selector is gated on lock.security.pin.enabled"
+fi
+grep -qE 'active:[[:space:]]*true' "$F" || fail "selector Loader is not always active"
+grep -qE 'visible:[[:space:]]*true' "$F" || fail "selector Loader is not always visible"
+
 # Enter and the on-screen button must share one submit path.
 grep -q 'function submit()' "$F" || fail "no shared submit() function"
 grep -q 'onAccepted: root.submit()' "$F" || fail "Enter does not use submit()"

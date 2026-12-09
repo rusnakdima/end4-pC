@@ -217,8 +217,11 @@ MouseArea {
         Loader {
             Layout.leftMargin: 10
             Layout.alignment: Qt.AlignVCenter
-            active: Config.options.lock.security.pin.enabled
-            visible: active
+            // pin.enabled defaults to false, but the method selector must be
+            // reachable on the first display: password works with no PIN
+            // enrolled, and switching to PIN works once one is set up.
+            active: true
+            visible: true
             sourceComponent: Row {
                 spacing: 4
                 ToolbarButton {

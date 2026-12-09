@@ -4,15 +4,18 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pam
+import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
 /**
  * Change the current user's password or TPM PIN from Settings.
  *
- * Step 1 verifies the current secret through PAM/TPM; only then are the new
- * secret fields shown. Secrets live only in these fields, are handed to PAM
- * or a one-shot root helper, and are cleared immediately. Nothing is logged.
+ * Step 1 always verifies the account password through PAM (service "login"),
+ * for both choices; only then are the new-secret fields shown. The PIN change
+ * is authorized by that verification, not by the old PIN. Secrets live only
+ * in these fields, are handed to PAM or a one-shot root helper, and are
+ * cleared immediately. Nothing is logged.
  */
 WindowDialog {
     id: root
@@ -43,22 +46,28 @@ WindowDialog {
     function verify() {
         root.errorText = "";
         if (currentField.text === "") {
-            root.fail(Translation.tr("Enter your current secret first"));
+            root.fail(Translation.tr("Enter your current password"));
             return;
         }
+        // Both choices authorize with the account password (PAM service
+        // "login"). The PIN is never verified here: it is a new secret.
         root.busy = true;
-        if (root.mode === "pin") pinPam.start();
-        else verifyPam.start();
+        verifyPam.start();
     }
 
     function callHelper() {
         const isPin = root.mode === "pin";
         const env = isPin
-            ? ({ END4PC_CURRENT_PIN: currentField.text, END4PC_NEW_PIN: newField.text })
+            // The account password was already verified in step 1, so the
+            // helper must not ask for / check the old PIN. Sending the current
+            // field here would leak the account password, not a PIN.
+            ? ({ END4PC_VERIFIED_BY_PASSWORD: "1", END4PC_NEW_PIN: newField.text })
             : ({ END4PC_NEW_PASSWORD: newField.text });
         helperProc.exec({
-            command: ["sudo", "-n", isPin ? "/usr/local/bin/end4pc-set-pin"
-                                          : "/usr/local/bin/end4pc-set-password",
+            // sudo resets the environment by default; -E keeps the secret
+            // env vars (the sudoers rules carry SETENV for these helpers).
+            command: ["sudo", "-n", "-E", isPin ? "/usr/local/bin/end4pc-set-pin"
+                                                : "/usr/local/bin/end4pc-set-password",
                       SystemInfo.username],
             environment: env
         });
@@ -89,23 +98,6 @@ WindowDialog {
                 root.busy = false;
             } else {
                 root.fail(Translation.tr("Current password is incorrect"));
-            }
-        }
-    }
-
-    PamContext {
-        id: pinPam
-        configDirectory: Quickshell.shellPath("modules/common/panels/lock/pam")
-        config: "pin.conf"
-        onPamMessage: {
-            if (this.responseRequired) this.respond(currentField.text);
-        }
-        onCompleted: result => {
-            if (result === PamResult.Success) {
-                root.verified = true;
-                root.busy = false;
-            } else {
-                root.fail(Translation.tr("Current PIN is incorrect"));
             }
         }
     }
@@ -163,8 +155,7 @@ WindowDialog {
     StyledText {
         Layout.fillWidth: true
         visible: !root.verified
-        text: root.mode === "pin" ? Translation.tr("Current PIN")
-                                  : Translation.tr("Current password")
+        text: Translation.tr("Current password")
         color: Appearance.colors.colOnSurfaceVariant
         font.pixelSize: Appearance.font.pixelSize.small
     }
@@ -172,19 +163,10 @@ WindowDialog {
     PasswordField {
         id: currentField
         visible: !root.verified
-        placeholderText: root.mode === "pin" ? Translation.tr("Enter your current PIN")
-                                             : Translation.tr("Enter your current password")
-        inputMethodHints: root.mode === "pin" ? Qt.ImhDigitsOnly : Qt.ImhSensitiveData
+        placeholderText: Translation.tr("Enter your current password")
+        inputMethodHints: Qt.ImhSensitiveData
         enabled: !root.busy
         onAccepted: root.verify()
-    }
-
-    DialogButton {
-        Layout.alignment: Qt.AlignRight
-        visible: !root.verified
-        buttonText: Translation.tr("Verify")
-        enabled: !root.busy && currentField.text !== ""
-        onClicked: root.verify()
     }
 
     StyledText {
@@ -223,14 +205,6 @@ WindowDialog {
         onAccepted: root.apply()
     }
 
-    DialogButton {
-        Layout.alignment: Qt.AlignRight
-        visible: root.verified
-        buttonText: Translation.tr("Change")
-        enabled: !root.busy && newField.text !== ""
-        onClicked: root.apply()
-    }
-
     Text {
         Layout.fillWidth: true
         visible: root.errorText !== ""
@@ -247,6 +221,17 @@ WindowDialog {
             onClicked: {
                 root.clearSecrets();
                 root.done();
+            }
+        }
+        // One row for both steps: the action follows the step label, Cancel
+        // stays beside it so the row never collapses to a single hidden button.
+        DialogButton {
+            buttonText: root.verified ? Translation.tr("Change") : Translation.tr("Verify")
+            enabled: !root.busy && (root.verified ? newField.text !== ""
+                                                  : currentField.text !== "")
+            onClicked: {
+                if (root.verified) root.apply();
+                else root.verify();
             }
         }
     }

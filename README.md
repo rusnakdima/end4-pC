@@ -386,11 +386,13 @@ sudo ./scripts/tpm-pin/enroll.sh          # type the PIN in your terminal
 ./scripts/tpm-pin/enroll.sh --check
 ```
 
-Enrollment writes root-only `/etc/tpm2-pin/seal.pub` and `seal.priv` (mode
-`0600`), installs the verifier to `/usr/local/bin/end4pc-tpm-pin`, and enables
-**Settings → Dock & Lock → Lock screen → Security → Sign in with TPM PIN**.
-A wrong PIN fails and the password field still works; repeated wrong PINs hit
-the TPM's own lockout.
+Enrollment writes `/etc/tpm2-pin/<user>/seal.pub` and `seal.priv` (mode `0600`,
+owned by that user) inside a `0700` directory, installs the verifier to
+`/usr/local/bin/end4pc-tpm-pin`, and enables **Settings → Dock & Lock → Lock
+screen → Security → Sign in with TPM PIN**. The verifier runs as the signing-in
+user via `pam_exec`, so that user must be in the `tss` group (the installer adds
+them when a TPM is present) to read `/dev/tpmrm0`. A wrong PIN fails and the
+password field still works; repeated wrong PINs hit the TPM's own lockout.
 
 For pkexec/polkit prompts, the PIN mode is opt-in:
 
