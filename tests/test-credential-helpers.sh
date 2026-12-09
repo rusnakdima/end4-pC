@@ -74,6 +74,12 @@ grep -q 'WindowDialog {' "$DLG" || fail "credentials dialog is not a WindowDialo
 grep -q 'property bool verified: false' "$DLG" || fail "dialog has no verification step"
 grep -q 'visible: !root.verified' "$DLG" || fail "current-secret step is not gated"
 grep -q 'visible: root.verified' "$DLG" || fail "new-secret step is not gated"
+# Escape / outside-click must actually close the dialog.
+grep -q 'onDismiss: root.done()' "$DLG" || fail "dialog cannot be dismissed"
+# Keep the form flat: nested ColumnLayouts previously hid the action buttons.
+if grep -q 'ColumnLayout {' "$DLG"; then
+    fail "credentials form uses nested layouts that can hide buttons"
+fi
 # Labelled fields with eye toggles, not bare text inputs.
 [[ "$(grep -c 'PasswordField {' "$DLG")" -ge 3 ]] || fail "fields lack PasswordField eye toggles"
 [[ "$(grep -c 'StyledText {' "$DLG")" -ge 3 ]] || fail "fields lack visible labels"

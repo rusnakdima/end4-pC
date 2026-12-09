@@ -26,6 +26,9 @@ WindowDialog {
     property bool busy: false
     property bool verified: false
 
+    // Escape and outside-click are handled by WindowDialog as dismiss.
+    onDismiss: root.done()
+
     function clearSecrets() {
         currentField.text = "";
         newField.text = "";
@@ -119,11 +122,28 @@ WindowDialog {
         }
     }
 
-    MaterialSymbol {
-        Layout.alignment: Qt.AlignHCenter
-        iconSize: 26
-        text: root.mode === "pin" ? "passkey" : "password"
-        color: Appearance.colors.colSecondary
+    RowLayout {
+        Layout.fillWidth: true
+        MaterialSymbol {
+            Layout.alignment: Qt.AlignHCenter
+            iconSize: 26
+            text: root.mode === "pin" ? "passkey" : "password"
+            color: Appearance.colors.colSecondary
+        }
+        Item { Layout.fillWidth: true }
+        RippleButton {
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 28
+            buttonRadius: Appearance.rounding.full
+            colBackground: "transparent"
+            onClicked: root.done()
+            contentItem: MaterialSymbol {
+                anchors.centerIn: parent
+                text: "close"
+                iconSize: 18
+                color: Appearance.colors.colOnSurfaceVariant
+            }
+        }
     }
 
     WindowDialogTitle {
@@ -140,79 +160,75 @@ WindowDialog {
             : Translation.tr("Step 1 of 2 — confirm your current secret to continue.")
     }
 
-    ColumnLayout {
+    StyledText {
         Layout.fillWidth: true
         visible: !root.verified
-        spacing: 8
-
-        StyledText {
-            Layout.fillWidth: true
-            text: root.mode === "pin" ? Translation.tr("Current PIN")
-                                      : Translation.tr("Current password")
-            color: Appearance.colors.colOnSurfaceVariant
-            font.pixelSize: Appearance.font.pixelSize.small
-        }
-
-        PasswordField {
-            id: currentField
-            placeholderText: root.mode === "pin" ? Translation.tr("Enter your current PIN")
-                                                 : Translation.tr("Enter your current password")
-            inputMethodHints: root.mode === "pin" ? Qt.ImhDigitsOnly : Qt.ImhSensitiveData
-            enabled: !root.busy
-            onAccepted: root.verify()
-        }
-
-        DialogButton {
-            Layout.alignment: Qt.AlignRight
-            buttonText: Translation.tr("Verify")
-            enabled: !root.busy && currentField.text !== ""
-            onClicked: root.verify()
-        }
+        text: root.mode === "pin" ? Translation.tr("Current PIN")
+                                  : Translation.tr("Current password")
+        color: Appearance.colors.colOnSurfaceVariant
+        font.pixelSize: Appearance.font.pixelSize.small
     }
 
-    ColumnLayout {
+    PasswordField {
+        id: currentField
+        visible: !root.verified
+        placeholderText: root.mode === "pin" ? Translation.tr("Enter your current PIN")
+                                             : Translation.tr("Enter your current password")
+        inputMethodHints: root.mode === "pin" ? Qt.ImhDigitsOnly : Qt.ImhSensitiveData
+        enabled: !root.busy
+        onAccepted: root.verify()
+    }
+
+    DialogButton {
+        Layout.alignment: Qt.AlignRight
+        visible: !root.verified
+        buttonText: Translation.tr("Verify")
+        enabled: !root.busy && currentField.text !== ""
+        onClicked: root.verify()
+    }
+
+    StyledText {
         Layout.fillWidth: true
         visible: root.verified
-        spacing: 8
+        text: root.mode === "pin" ? Translation.tr("New PIN (4+ digits)")
+                                  : Translation.tr("New password")
+        color: Appearance.colors.colOnSurfaceVariant
+        font.pixelSize: Appearance.font.pixelSize.small
+    }
 
-        StyledText {
-            Layout.fillWidth: true
-            text: root.mode === "pin" ? Translation.tr("New PIN (4+ digits)")
-                                      : Translation.tr("New password")
-            color: Appearance.colors.colOnSurfaceVariant
-            font.pixelSize: Appearance.font.pixelSize.small
-        }
+    PasswordField {
+        id: newField
+        visible: root.verified
+        placeholderText: root.mode === "pin" ? Translation.tr("Enter new PIN")
+                                             : Translation.tr("Enter new password")
+        inputMethodHints: root.mode === "pin" ? Qt.ImhDigitsOnly : Qt.ImhSensitiveData
+        enabled: !root.busy
+        onAccepted: root.apply()
+    }
 
-        PasswordField {
-            id: newField
-            placeholderText: root.mode === "pin" ? Translation.tr("Enter new PIN")
-                                                 : Translation.tr("Enter new password")
-            inputMethodHints: root.mode === "pin" ? Qt.ImhDigitsOnly : Qt.ImhSensitiveData
-            enabled: !root.busy
-            onAccepted: root.apply()
-        }
+    StyledText {
+        Layout.fillWidth: true
+        visible: root.verified
+        text: Translation.tr("Repeat new secret")
+        color: Appearance.colors.colOnSurfaceVariant
+        font.pixelSize: Appearance.font.pixelSize.small
+    }
 
-        StyledText {
-            Layout.fillWidth: true
-            text: Translation.tr("Repeat new secret")
-            color: Appearance.colors.colOnSurfaceVariant
-            font.pixelSize: Appearance.font.pixelSize.small
-        }
+    PasswordField {
+        id: confirmField
+        visible: root.verified
+        placeholderText: Translation.tr("Repeat the new secret")
+        inputMethodHints: Qt.ImhSensitiveData
+        enabled: !root.busy
+        onAccepted: root.apply()
+    }
 
-        PasswordField {
-            id: confirmField
-            placeholderText: Translation.tr("Repeat the new secret")
-            inputMethodHints: Qt.ImhSensitiveData
-            enabled: !root.busy
-            onAccepted: root.apply()
-        }
-
-        DialogButton {
-            Layout.alignment: Qt.AlignRight
-            buttonText: Translation.tr("Change")
-            enabled: !root.busy && newField.text !== ""
-            onClicked: root.apply()
-        }
+    DialogButton {
+        Layout.alignment: Qt.AlignRight
+        visible: root.verified
+        buttonText: Translation.tr("Change")
+        enabled: !root.busy && newField.text !== ""
+        onClicked: root.apply()
     }
 
     Text {
