@@ -36,9 +36,12 @@ LOGFILE="$RUNTIME_DIR/.video_wallpaper.log"
 # Proxy target: cover resolution for the 1920x1200 16:10 panel (and for
 # 1920x1080), 30 fps.  Decoding the 4K60 original saturates the AMD iGPU
 # (98-99% gpu_busy) and freezes the compositor; the proxy stays at ~43%.
+# A 1080p60 source is only a quarter of that pixel rate and plays natively,
+# so the 60 fps cap applies only to sources above the target resolution.
 TARGET_W=2134
 TARGET_H=1200
 TARGET_FPS=30
+NATIVE_MAX_FPS=60
 
 # Small proxy for in-shell previews (banner, Settings cards). They decode
 # their own copy because Qt cannot share a VideoSink between layer windows;
@@ -193,7 +196,9 @@ source_needs_proxy() {
     if [ "$w" -gt "$TARGET_W" ] || [ "$h" -gt "$TARGET_H" ]; then
         return 0
     fi
-    if [ "$((num * 1))" -gt "$((TARGET_FPS * den))" ]; then
+    # 1080p60 is cheap enough to decode natively; only 4K60 saturated the
+    # iGPU. Keep the 30 fps proxy for anything above the target resolution.
+    if [ "$((num * 1))" -gt "$((NATIVE_MAX_FPS * den))" ]; then
         return 0
     fi
     return 1
@@ -206,7 +211,7 @@ proxy_path_for() {
     local src="$1" mtime size key base
     mtime="$(stat -c %Y "$src" 2>/dev/null || echo 0)"
     size="$(stat -c %s "$src" 2>/dev/null || echo 0)"
-    key="$(printf '%s|%s|%s|%sx%s@%s|encode-v2' \
+    key="$(printf '%s|%s|%s|%sx%s@%s|encode-v3' \
         "$src" "$mtime" "$size" "$TARGET_W" "$TARGET_H" "$TARGET_FPS" \
         | sha1sum | cut -c1-16)"
     base="$(basename "${src%.*}")"
@@ -246,7 +251,7 @@ encode_proxy() {
     rm -f "$tmp" 2>/dev/null || true
     if run_ffmpeg ffmpeg -y -loglevel error -hwaccel vaapi -hwaccel_output_format vaapi \
         -i "$src" -vf "scale_vaapi=w=${TARGET_W}:h=${TARGET_H}:force_original_aspect_ratio=decrease:force_divisible_by=2" -r "$TARGET_FPS" \
-        -an -c:v h264_vaapi -b:v 5M -f mp4 -movflags +faststart "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+        -an -c:v h264_vaapi -b:v 12M -f mp4 -movflags +faststart "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
         mv -f "$tmp" "$dst"
         release_lock
         return 0
@@ -254,7 +259,7 @@ encode_proxy() {
     rm -f "$tmp" 2>/dev/null || true
     log "VAAPI encode failed, falling back to software encode"
     if run_ffmpeg ffmpeg -y -loglevel error -i "$src" -vf "scale=w=${TARGET_W}:h=${TARGET_H}:force_original_aspect_ratio=decrease:force_divisible_by=2" -r "$TARGET_FPS" \
-        -an -c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p -f mp4 -movflags +faststart "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+        -an -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -f mp4 -movflags +faststart "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
         mv -f "$tmp" "$dst"
         release_lock
         return 0
