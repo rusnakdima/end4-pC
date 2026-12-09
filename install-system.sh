@@ -196,6 +196,7 @@ install_packages() {
         imagemagick
         kitty
         fish
+        fzf
         oh-my-posh
         neovim
         libqalculate

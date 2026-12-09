@@ -897,6 +897,15 @@ install_fish_config() {
     [[ -d "$src" ]] || { echo "[install] WARN: fish source not found at $src"; return; }
     mkdir -p "$TARGET_HOME/.config/fish"
     rsync -av --ignore-existing "$src/" "$TARGET_HOME/.config/fish/"
+
+    # Generate the Material You fzf theme once at deploy time. The fish wrapper
+    # regenerates it on demand after a wallpaper change; a missing palette is a
+    # no-op, so this must never abort the install.
+    local state_dir="$TARGET_HOME/.local/state/quickshell/user/generated"
+    if [[ -f "$SCRIPT_DIR/scripts/colors/fzf-theme.py" ]]; then
+        python3 "$SCRIPT_DIR/scripts/colors/fzf-theme.py" \
+            "$state_dir/fzf-theme.opts" "$state_dir/colors.json" >/dev/null 2>&1 || true
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -1486,6 +1495,12 @@ verify() {
         "$TARGET_HOME/.config/quickshell/end4-pC/state/generated-commands.json"
     check "~/.config/fish/config.fish exists" \
         test -f "$TARGET_HOME/.config/fish/config.fish"
+    check "fzf history theme conf.d exists" \
+        test -f "$TARGET_HOME/.config/fish/conf.d/fzf-history.fish"
+    if [[ -f "$TARGET_HOME/.local/state/quickshell/user/generated/colors.json" ]]; then
+        check "fzf Material You options generated" \
+            test -f "$TARGET_HOME/.local/state/quickshell/user/generated/fzf-theme.opts"
+    fi
     check "~/.config/kitty/kitty.conf exists" \
         test -f "$TARGET_HOME/.config/kitty/kitty.conf"
     check "~/.config/oh-my-posh/themes/atomic.omp.json exists" \
