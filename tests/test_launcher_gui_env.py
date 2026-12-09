@@ -67,6 +67,16 @@ class GuiEnvWrapperTests(unittest.TestCase):
         self.assertIn("systemd-run --user --collect", text)
         self.assertLess(text.index("systemd-run --user --collect"), text.index('exec "$@"'))
 
+    def test_wrapper_forwards_resolved_display_env(self):
+        # systemd-run ignores the caller's environment, so the values
+        # gui-env.sh resolves must be passed with --setenv or the app gets
+        # the user manager's cached (possibly stale) display.
+        text = source("scripts/launch-gui-app.sh")
+        self.assertIn('"--setenv=', text)
+        self.assertIn("systemd-run --user --collect \"${gui_env_args[@]}\" \"$@\"", text)
+        for name in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"):
+            self.assertIn(name, text)
+
     @unittest.skipUnless(os.geteuid() == 1000, "needs the live session user's systemd bus")
     def test_wrapper_app_is_outside_shell_cgroup(self):
         """A launcher-opened app must not share the Quickshell cgroup."""

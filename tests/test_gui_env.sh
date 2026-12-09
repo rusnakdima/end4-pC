@@ -38,6 +38,31 @@ else
     echo "PASS: remote DISPLAY preserved"
 fi
 
+# 2c. A stale Xvfb inherited from the shell is live and user-owned, so the
+#     old "live socket owned by me" check trusted it. Xwayland must win.
+if [[ "$(id -u)" == 1000 && -n "$(pgrep -x Xwayland 2>/dev/null)" ]]; then
+    out=$(env DISPLAY=:103 bash -c \
+        'source scripts/gui-env.sh >/dev/null 2>&1; printf "%s" "${DISPLAY:-}"')
+    if [[ "$out" == ":103" || ! "$out" =~ ^:[0-9]+$ ]]; then
+        echo "FAIL: stale Xvfb display was not replaced: '${out}'" >&2
+        fail=1
+    else
+        echo "PASS: stale Xvfb display replaced with $out"
+    fi
+
+    # 2d. XAUTHORITY must come from the live Xwayland, not from the caller.
+    out=$(env DISPLAY=:103 XAUTHORITY=/tmp/end4pc-fake-cookie bash -c \
+        'source scripts/gui-env.sh >/dev/null 2>&1; printf "%s" "${XAUTHORITY:-}"')
+    if [[ "$out" != "$HOME/.Xauthority" ]]; then
+        echo "FAIL: stale XAUTHORITY was not replaced: '${out}'" >&2
+        fail=1
+    else
+        echo "PASS: stale XAUTHORITY replaced with $out"
+    fi
+else
+    echo "SKIP: no live Xwayland session for stale-display tests"
+fi
+
 # 3. Malformed D-Bus address must be repaired for Electron apps.
 out=$(env DBUS_SESSION_BUS_ADDRESS='garbage' bash -c \
     'source scripts/gui-env.sh >/dev/null 2>&1; printf "%s" "${DBUS_SESSION_BUS_ADDRESS:-}"')
