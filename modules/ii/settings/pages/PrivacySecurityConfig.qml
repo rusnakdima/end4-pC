@@ -59,14 +59,6 @@ ContentPage {
             }
         }
 
-        Loader {
-            active: page.credentialMode !== ""
-            sourceComponent: CredentialsDialog {
-                mode: page.credentialMode
-                onDone: page.credentialMode = ""
-            }
-        }
-
         ContentSection {
             icon: "work_alert"
             shape: MaterialShape.Shape.PuffyDiamond
@@ -89,6 +81,17 @@ ContentPage {
                     }
                 }
             }
+        }
+    }
+
+    // The dialog is a full-surface WindowDialog: its Loader must fill the
+    // whole page, not just the settings column, or it positions wrongly.
+    Loader {
+        anchors.fill: parent
+        active: page.credentialMode !== ""
+        sourceComponent: CredentialsDialog {
+            mode: page.credentialMode
+            onDone: page.credentialMode = ""
         }
     }
 }

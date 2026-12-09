@@ -71,4 +71,11 @@ fi
 grep -q 'WindowDialog {' "$ROOT/modules/common/widgets/CredentialsDialog.qml" || \
     fail "credentials dialog is not a WindowDialog"
 
+# WindowDialog fills its parent, so the Loader must fill the settings page.
+python3 - "$ROOT/modules/ii/settings/pages/PrivacySecurityConfig.qml" <<'PY' || fail "credentials dialog Loader is not anchored to the page"
+import sys
+line = open(sys.argv[1]).read().split("Loader {")[-1]
+assert "anchors.fill: parent" in line.split("}")[0]
+PY
+
 echo "PASS: credential helpers contract"
