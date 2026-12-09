@@ -9,7 +9,12 @@ LS="$ROOT/modules/common/panels/lock/LockScreen.qml"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 grep -q 'enum AuthMethodEnum { Password, Pin }' "$LC" || fail "no Password/Pin auth method enum"
-grep -q 'property var authMethod: AuthMethodEnum.Password' "$LC" || fail "authMethod default is not Password"
+# QML enums must be referenced by type name; an unqualified reference throws
+# at runtime and silently aborts tryUnlock() before pam.start().
+if grep -qP '(?<!LockContext\.)AuthMethodEnum\.' "$LC"; then
+    fail "unqualified AuthMethodEnum reference would break unlock"
+fi
+grep -q 'property var authMethod: LockContext.AuthMethodEnum.Password' "$LC" || fail "authMethod default is not Password"
 grep -q 'property string pinText: ""' "$LC" || fail "pinText is missing"
 grep -q 'function tryPinUnlock(' "$LC" || fail "tryPinUnlock() is missing"
 grep -q 'id: pinPam' "$LC" || fail "pinPam PamContext is missing"

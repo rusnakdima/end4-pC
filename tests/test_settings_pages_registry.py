@@ -53,7 +53,7 @@ class SettingsPagesRegistryTest(unittest.TestCase):
         for line in self.page_lines():
             page_id = line.split('id: "')[1].split('"')[0]
             by_id[page_id] = line
-        for page_id in ("bar", "menu-bar", "control-center", "quick", "docklock"):
+        for page_id in ("bar", "menu-bar", "control-center", "quick", "dock", "lock"):
             self.assertIn('group: "shell-dock"', by_id[page_id], page_id)
         for page_id in ("sound", "notifications"):
             self.assertIn('group: "general"', by_id[page_id], page_id)
@@ -70,7 +70,7 @@ class SettingsPagesRegistryTest(unittest.TestCase):
         ids = []
         for line in self.page_lines():
             ids.append(line.split('id: "')[1].split('"')[0])
-        for page_id in ("quick", "appearance", "desktop", "bar", "interface", "docklock",
+        for page_id in ("quick", "appearance", "desktop", "bar", "interface", "dock", "lock",
                         "tools", "advanced-paste", "general", "default-apps", "keyboard",
                         "wifi", "bluetooth", "hotspot", "battery", "services", "vnc", "cast", "about",
                         "hyprland-displays", "hyprland-layout", "hyprland-input",

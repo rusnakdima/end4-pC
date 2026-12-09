@@ -495,7 +495,7 @@ QtObject {
             ]
         },
         {
-            page: Translation.tr("Dock & Lock"), title: Translation.tr("Dock"), icon: "dock_to_bottom", cards: [
+            page: Translation.tr("Dock"), title: Translation.tr("Dock"), icon: "dock_to_bottom", cards: [
                 { type: "toggle", key: "interface:Dock/Enable", title: Translation.tr("Enable"), icon: "dock_to_bottom" },
                 { type: "toggle", key: "interface:Dock/Background", title: Translation.tr("Background"), icon: "layers" },
                 { type: "toggle", key: "interface:Hover to reveal", title: Translation.tr("Hover to reveal"), icon: "visibility" },
@@ -512,7 +512,7 @@ QtObject {
             ]
         },
         {
-            page: Translation.tr("Dock & Lock"), title: Translation.tr("Dock style"), icon: "call_to_action", cards: [
+            page: Translation.tr("Dock"), title: Translation.tr("Dock style"), icon: "call_to_action", cards: [
                 { type: "select", key: "interface:Dock/Style", title: Translation.tr("Style"), icon: "dock_to_bottom", kw: "dock hug float attached screen edge frame" },
                 { type: "select", key: "interface:Dock/Position", title: Translation.tr("Position"), icon: "dock_to_bottom", kw: "dock position left right bottom side edge" },
                 { type: "spin", key: "interface:Dock/Radius", title: Translation.tr("Corner radius"), icon: "rounded_corner" },
@@ -526,7 +526,7 @@ QtObject {
             ]
         },
         {
-            page: Translation.tr("Dock & Lock"), title: Translation.tr("Lock screen"), icon: "lock", cards: [
+            page: Translation.tr("Lock"), title: Translation.tr("Lock screen"), icon: "lock", cards: [
                 { type: "toggle", key: "interface:Use Hyprlock (instead of Quickshell)", title: Translation.tr("Use Hyprlock"), icon: "lock" },
                 { type: "toggle", key: "interface:Launch on startup", title: Translation.tr("Lock on startup"), icon: "power_settings_new" },
                 { type: "toggle", key: "interface:Show Widgets", title: Translation.tr("Widgets"), icon: "widgets" },

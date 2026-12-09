@@ -718,11 +718,11 @@
       "size": 20
     },
     "security": {
-      "unlockKeyring": true,
-      "requirePasswordToPower": false,
       "pin": {
         "enabled": false
-      }
+      },
+      "unlockKeyring": true,
+      "requirePasswordToPower": false
     },
     "useHyprlock": false,
     "launchOnStartup": false,

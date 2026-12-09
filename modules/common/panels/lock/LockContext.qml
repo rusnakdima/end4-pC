@@ -18,7 +18,7 @@ Scope {
     // These properties are in the context and not individual lock surfaces
     // so all surfaces can share the same state.
     property string currentText: ""
-    property var authMethod: AuthMethodEnum.Password
+    property var authMethod: LockContext.AuthMethodEnum.Password
     property string pinText: ""
     property bool unlockInProgress: false
     property bool showFailure: false
@@ -40,7 +40,7 @@ Scope {
 
     function reset() {
         root.resetTargetAction();
-        root.authMethod = AuthMethodEnum.Password;
+        root.authMethod = LockContext.AuthMethodEnum.Password;
         root.clearText();
         root.pinText = "";
         root.unlockInProgress = false;
@@ -75,7 +75,7 @@ Scope {
 
     function tryUnlock(alsoInhibitIdle = false) {
         root.alsoInhibitIdle = alsoInhibitIdle;
-        root.authMethod = AuthMethodEnum.Password;
+        root.authMethod = LockContext.AuthMethodEnum.Password;
         root.unlockInProgress = true;
 
         stopFingerPam();
@@ -88,7 +88,7 @@ Scope {
     // the moment PAM consumes it.
     function tryPinUnlock(alsoInhibitIdle = false) {
         root.alsoInhibitIdle = alsoInhibitIdle;
-        root.authMethod = AuthMethodEnum.Pin;
+        root.authMethod = LockContext.AuthMethodEnum.Pin;
         root.unlockInProgress = true;
 
         stopFingerPam();
@@ -188,7 +188,7 @@ Scope {
             if (result === PamResult.Success) {
                 root.unlocked(root.targetAction);
             } else {
-                root.authMethod = AuthMethodEnum.Password;
+                root.authMethod = LockContext.AuthMethodEnum.Password;
                 root.pinText = "";
                 root.clearText();
                 root.unlockInProgress = false;
