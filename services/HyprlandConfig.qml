@@ -34,13 +34,22 @@ Singleton {
             root.idleApplyCommand(lock, screenOff, suspend, root.hypridlePath)])
     }
 
+    // An empty stored value means "Default". Sending it literally makes the
+    // configurator write `key = ""`, which Hyprland rejects for enum options
+    // (input:accel_profile is the usual victim). [[EMPTY]] removes the key.
+    function sentValue(value: var): string {
+        if (typeof value === "boolean") return value ? "1" : "0";
+        if (value === null || value === undefined) return "[[EMPTY]]";
+        return String(value) === "" ? "[[EMPTY]]" : String(value);
+    }
+
     function set(key: string, value: var) {
         // The configurator writes the override file (restart persistence) and
         // applies the value to the running compositor via `hyprctl eval`.
         Quickshell.execDetached([
             "python3", root.configuratorScriptPath,
             "--file", root.shellOverridesPath,
-            "--set", key, String(value)
+            "--set", key, root.sentValue(value)
         ])
     }
 
@@ -48,7 +57,7 @@ Singleton {
         // One configurator run: single file write, every value applied live.
         let args = ["python3", root.configuratorScriptPath, "--file", root.shellOverridesPath]
         for (let key in entries) {
-            args.push("--set", key, String(entries[key]))
+            args.push("--set", key, root.sentValue(entries[key]))
         }
         Quickshell.execDetached(args)
     }

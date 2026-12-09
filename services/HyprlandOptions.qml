@@ -79,12 +79,9 @@ Singleton {
         const list = Config.options?.hyprland?.hyprOptions ?? []
         for (const entry of list) {
             if (!entry || !entry.key || !root.keys.includes(entry.key)) continue
-            // The configurator understands 0/1 for every BOOL_KEY. Sending
-            // the JS boolean stringifies to "false", which older versions
-            // turned into true.
-            const raw = entry.value
-            const sent = typeof raw === "boolean" ? (raw ? 1 : 0) : raw
-            HyprlandConfig.set(entry.key, sent)
+            // HyprlandConfig.set normalizes booleans to 0/1 and turns an
+            // empty (Settings' "Default") into the [[EMPTY]] reset sentinel.
+            HyprlandConfig.set(entry.key, entry.value)
         }
     }
 
