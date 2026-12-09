@@ -68,6 +68,7 @@ Options:
   --no-session-restore       Do not install/enable hypr-persist session restore.
   --reload-sddm              Ask to restart SDDM after deploying the greeter
                              (interactive only; ends active sessions).
+  --setup-polkit-pin         Opt in: add pam_u2f to polkit-1 and disable other agents.
   --                         Stop option parsing.
 
 Environment (flags take precedence; binary variables must be 0 or 1):
@@ -123,6 +124,7 @@ RELOAD_SHELL="${RELOAD_SHELL:-1}"
 AUDIO_RESTART="${AUDIO_RESTART:-1}"
 SESSION_RESTORE="${SESSION_RESTORE:-1}"
 RELOAD_SDDM="${RELOAD_SDDM:-0}"
+SETUP_POLKIT_PIN="${SETUP_POLKIT_PIN:-0}"
 OFFLINE="${OFFLINE:-0}"
 OFFLINE_WHEELHOUSE="${OFFLINE_WHEELHOUSE:-}"
 SKIP_STT_MODEL_DOWNLOAD="${SKIP_STT_MODEL_DOWNLOAD:-0}"
@@ -157,6 +159,7 @@ while (($#)); do
         --no-audio-restart) AUDIO_RESTART=0 ;;
         --no-session-restore) SESSION_RESTORE=0 ;;
         --reload-sddm) RELOAD_SDDM=1 ;;
+        --setup-polkit-pin) SETUP_POLKIT_PIN=1 ;;
         --) shift; break ;;
         -*) die "unknown option: $1 (try --help)" ;;
         *) die "unexpected argument: $1 (try --help)" ;;
@@ -176,6 +179,7 @@ check_01 UNDECORATED_WINDOWS "$UNDECORATED_WINDOWS"
 check_01 RELOAD_SHELL "$RELOAD_SHELL"
 check_01 AUDIO_RESTART "$AUDIO_RESTART"
 check_01 SESSION_RESTORE "$SESSION_RESTORE"
+check_01 SETUP_POLKIT_PIN "$SETUP_POLKIT_PIN"
 check_01 RELOAD_SDDM "$RELOAD_SDDM"
 check_01 VNC_AUTOLOGIN "$VNC_AUTOLOGIN"
 case "$VNC_MODE" in full|mirror) ;; *) die "invalid --vnc-mode '$VNC_MODE' (expected full or mirror)" ;; esac
@@ -1700,6 +1704,13 @@ main() {
             echo "[install] WARN: VNC setup failed — see [vnc] messages above." >&2
             echo "[install]       Rerun: ./optional/vnc/install-vnc.sh" >&2
         fi
+    fi
+
+    # Opt-in system change: PIN auth for polkit prompts. Never automatic.
+    if [[ $SETUP_POLKIT_PIN -eq 1 ]]; then
+        step "Provisioning polkit PIN auth"
+        "$SOURCE_DIR/scripts/fido2/setup-polkit-pin.sh" --install || \
+            echo "[install] WARN: polkit PIN provisioning failed — rerun scripts/fido2/setup-polkit-pin.sh --install" >&2
     fi
 
     # Files are in place: ask the running shell to reload through IPC. Never

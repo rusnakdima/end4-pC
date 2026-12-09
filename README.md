@@ -372,6 +372,39 @@ Extras: OCR from the screen-snip tool now feeds directly into Advanced Paste (to
 
 ---
 
+## 🔑 FIDO2 PIN sign-in
+
+You can keep a long account password and use your security key's PIN for
+routine unlocks — Windows-Hello style. The PIN is the key's own FIDO2 PIN; it
+is verified by the key through PAM, never stored by the shell, and never sent
+to the keyring unlock script.
+
+One-time setup (needs `pam-u2f`, the libfido2 tools, and a FIDO2 key with a PIN
+already set):
+
+```bash
+sudo ./scripts/fido2/enroll.sh
+./scripts/fido2/enroll.sh --check
+```
+
+Enrollment writes a root-owned `/etc/fido2/u2f_keys` (mode `0600`) and enables
+**Settings → Dock & Lock → Lock screen → Security → Sign in with FIDO2 PIN**.
+If the key is absent or the PIN is wrong, the password field still works.
+
+A themed polkit dialog for pkexec prompts (with PIN for low-risk actions) is
+provided by phase B; it is opt-in through the installer:
+
+```bash
+sudo ./scripts/fido2/setup-polkit-pin.sh --install   # --check / --uninstall also available
+```
+
+The low-risk action list only chooses the dialog's *initial* input mode — it
+is not an authorization boundary. The system PAM stack decides what the PIN
+can authorize, so a key that works for a mount can also be accepted for a
+privileged pkexec action. Keep the password method for anything sensitive.
+
+---
+
 ## ❓ FAQ
 
 ### How do I see my keybinds?

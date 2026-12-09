@@ -20,6 +20,7 @@ LockScreen {
     id: root
 
     property bool passwordView: false
+    readonly property bool pinMode: context.authMethod === LockContext.AuthMethodEnum.Pin
 
     lockSurface: Item {
         id: lockSurfaceItem
@@ -244,6 +245,40 @@ LockScreen {
             font.weight: Looks.font.weight.strong
         }
 
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 4
+            spacing: 8
+            visible: Config.options.lock.security.pin.enabled
+
+            WChoiceButton {
+                Layout.preferredWidth: 110
+                text: Translation.tr("Password")
+                checkable: true
+                checked: !root.pinMode
+                onClicked: {
+                    root.context.authMethod = LockContext.AuthMethodEnum.Password;
+                    root.context.clearText();
+                    root.context.pinText = "";
+                    passwordInput.text = "";
+                    passwordInput.forceActiveFocus();
+                }
+            }
+            WChoiceButton {
+                Layout.preferredWidth: 110
+                text: Translation.tr("PIN")
+                checkable: true
+                checked: root.pinMode
+                onClicked: {
+                    root.context.authMethod = LockContext.AuthMethodEnum.Pin;
+                    root.context.clearText();
+                    root.context.pinText = "";
+                    passwordInput.text = "";
+                    passwordInput.forceActiveFocus();
+                }
+            }
+        }
+
         Rectangle {
             id: passwordInputWrapper
             Layout.topMargin: 10
@@ -273,29 +308,42 @@ LockScreen {
                         Layout.fillHeight: true
                         Layout.fillWidth: true
                         verticalAlignment: TextInput.AlignVCenter
-                        inputMethodHints: Qt.ImhSensitiveData
+                        inputMethodHints: root.pinMode ? (Qt.ImhSensitiveData | Qt.ImhDigitsOnly) : Qt.ImhSensitiveData
                         echoMode: passwordVisibilityButton.pressed ? TextInput.Normal : TextInput.Password
+                        validator: root.pinMode ? pinValidator : null
                         color: Looks.darkColors.fg
+
+                        RegularExpressionValidator {
+                            id: pinValidator
+                            regularExpression: /^[0-9]*$/
+                        }
 
                         font.pixelSize: 12
                         WText {
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
                             visible: passwordInput.text.length === 0
-                            text: Translation.tr("Password")
+                            text: root.pinMode ? Translation.tr("PIN") : Translation.tr("Password")
                             font.pixelSize: Looks.font.pixelSize.large
                             color: Looks.darkColors.fg
                             opacity: 0.8
                         }
 
-                        onTextChanged: root.context.currentText = this.text
+                        onTextChanged: {
+                            if (root.pinMode) root.context.pinText = this.text;
+                            else root.context.currentText = this.text;
+                        }
                         onAccepted: {
-                            root.context.tryUnlock();
+                            if (root.pinMode) root.context.tryPinUnlock();
+                            else root.context.tryUnlock();
                         }
                         Connections {
                             target: root.context
                             function onCurrentTextChanged() {
-                                passwordInput.text = root.context.currentText;
+                                if (!root.pinMode) passwordInput.text = root.context.currentText;
+                            }
+                            function onPinTextChanged() {
+                                if (root.pinMode) passwordInput.text = root.context.pinText;
                             }
                         }
                         Connections {
@@ -326,9 +374,7 @@ LockScreen {
                     }
 
                     PasswordBoxButton {
-                        onClicked: {
-                            root.context.tryUnlock();
-                        }
+                        onClicked: root.pinMode ? root.context.tryPinUnlock() : root.context.tryUnlock()
                         icon.name: "arrow-right"
                     }
                 }

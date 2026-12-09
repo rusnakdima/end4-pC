@@ -17,11 +17,18 @@ Item {
     }
 
     function submit() {
-        PolkitService.submit(inputField.text);
+        const value = inputField.text;
+        inputField.text = "";
+        PolkitService.submit(value);
     }
     Connections {
         target: PolkitService
         function onInteractionAvailableChanged() {
+            if (!PolkitService.interactionAvailable) return;
+            inputField.text = "";
+            inputField.forceActiveFocus();
+        }
+        function onInputPromptChanged() {
             if (!PolkitService.interactionAvailable) return;
             inputField.text = "";
             inputField.forceActiveFocus();
@@ -69,14 +76,48 @@ Item {
             text: PolkitService.cleanMessage
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignHCenter
+            visible: Config.options.polkit.pinForLowRisk
+            Text {
+                text: Translation.tr("Use security key PIN")
+                color: Appearance.colors.colOnSurface
+                font.pixelSize: Appearance.font.pixelSize.small
+            }
+            StyledSwitch {
+                checked: PolkitService.method === "pin"
+                onCheckedChanged: {
+                    PolkitService.method = checked ? "pin" : "password";
+                    inputField.text = "";
+                    inputField.forceActiveFocus();
+                }
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            visible: (PolkitService.flow?.supplementaryMessage ?? "") !== ""
+            text: PolkitService.flow?.supplementaryMessage ?? ""
+            color: Appearance.colors.colOnSurfaceVariant
+            font.pixelSize: Appearance.font.pixelSize.small
+        }
+
         MaterialTextField {
             id: inputField
             Layout.fillWidth: true
             focus: true
             enabled: PolkitService.interactionAvailable
-            placeholderText: PolkitService.cleanPrompt
+            placeholderText: PolkitService.method === "pin" ? Translation.tr("PIN") : PolkitService.cleanPrompt
             echoMode: root.usePasswordChars ? TextInput.Password : TextInput.Normal
+            inputMethodHints: PolkitService.method === "pin" ? (Qt.ImhSensitiveData | Qt.ImhDigitsOnly) : Qt.ImhSensitiveData
+            validator: PolkitService.method === "pin" ? pinValidator : null
             onAccepted: root.submit();
+
+            RegularExpressionValidator {
+                id: pinValidator
+                regularExpression: /^[0-9]*$/
+            }
 
             Keys.onPressed: event => { // Esc to close
                 if (event.key === Qt.Key_Escape) {

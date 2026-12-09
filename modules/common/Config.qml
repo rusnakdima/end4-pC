@@ -1100,6 +1100,9 @@ Singleton {
                 property JsonObject security: JsonObject {
                     property bool unlockKeyring: true
                     property bool requirePasswordToPower: false
+                    property JsonObject pin: JsonObject {
+                        property bool enabled: false
+                    }
                 }
                 property bool materialShapeChars: true
             }
@@ -1107,6 +1110,10 @@ Singleton {
             property JsonObject media: JsonObject {
                 // Attempt to remove dupes (the aggregator playerctl one and browsers' native ones when there's plasma browser integration)
                 property bool filterDuplicatePlayers: true
+            }
+
+            property JsonObject polkit: JsonObject {
+                property bool pinForLowRisk: false
             }
 
             property JsonObject networking: JsonObject {

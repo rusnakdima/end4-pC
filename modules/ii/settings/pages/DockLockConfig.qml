@@ -269,6 +269,12 @@ ContentPage {
                         checked: Config.options.lock.security.unlockKeyring
                         onCheckedChanged: { Config.options.lock.security.unlockKeyring = checked }
                     }
+                    ConfigSwitch {
+                        buttonIcon: "passkey"
+                        text: Translation.tr("Sign in with FIDO2 PIN")
+                        checked: Config.options.lock.security.pin.enabled
+                        onCheckedChanged: { Config.options.lock.security.pin.enabled = checked }
+                    }
                 }
             }
 

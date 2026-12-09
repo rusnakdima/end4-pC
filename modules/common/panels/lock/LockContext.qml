@@ -9,6 +9,7 @@ Scope {
     id: root
 
     enum ActionEnum { Unlock, Poweroff, Reboot, SwitchUser }
+    enum AuthMethodEnum { Password, Pin }
 
     signal shouldReFocus()
     signal unlocked(targetAction: var)
@@ -17,6 +18,8 @@ Scope {
     // These properties are in the context and not individual lock surfaces
     // so all surfaces can share the same state.
     property string currentText: ""
+    property var authMethod: AuthMethodEnum.Password
+    property string pinText: ""
     property bool unlockInProgress: false
     property bool showFailure: false
     property bool fingerprintsConfigured: false
@@ -37,7 +40,9 @@ Scope {
 
     function reset() {
         root.resetTargetAction();
+        root.authMethod = AuthMethodEnum.Password;
         root.clearText();
+        root.pinText = "";
         root.unlockInProgress = false;
         stopFingerPam();
     }
@@ -59,13 +64,36 @@ Scope {
         passwordClearTimer.restart();
     }
 
+    onPinTextChanged: {
+        if (pinText.length > 0) {
+            showFailure = false;
+            GlobalStates.screenUnlockFailed = false;
+        }
+        GlobalStates.screenLockContainsCharacters = pinText.length > 0;
+        passwordClearTimer.restart();
+    }
+
     function tryUnlock(alsoInhibitIdle = false) {
         root.alsoInhibitIdle = alsoInhibitIdle;
+        root.authMethod = AuthMethodEnum.Password;
         root.unlockInProgress = true;
 
         stopFingerPam();
 
         pam.start();
+    }
+
+    // Separate, hardware-backed method: the typed value is the security
+    // key's PIN, never the account password. It goes to pinPam and is cleared
+    // the moment PAM consumes it.
+    function tryPinUnlock(alsoInhibitIdle = false) {
+        root.alsoInhibitIdle = alsoInhibitIdle;
+        root.authMethod = AuthMethodEnum.Pin;
+        root.unlockInProgress = true;
+
+        stopFingerPam();
+
+        pinPam.start();
     }
 
     function tryFingerUnlock() {
@@ -136,6 +164,36 @@ Scope {
                 stopFingerPam();
             } else if (result == PamResult.Error) { // if timeout or etc..
                 tryFingerUnlock()
+            }
+        }
+    }
+
+    PamContext {
+        id: pinPam
+
+        configDirectory: "pam"
+        config: "pin.conf"
+
+        // pam_u2f asks for the FIDO2 PIN, then for a touch. Cue-only messages
+        // need no response; the PIN prompt is answered from pinText, which is
+        // cleared at once so the key's PIN is never retained by the shell.
+        onPamMessage: {
+            if (this.responseRequired) {
+                this.respond(root.pinText);
+                root.pinText = "";
+            }
+        }
+
+        onCompleted: result => {
+            if (result === PamResult.Success) {
+                root.unlocked(root.targetAction);
+            } else {
+                root.authMethod = AuthMethodEnum.Password;
+                root.pinText = "";
+                root.clearText();
+                root.unlockInProgress = false;
+                GlobalStates.screenUnlockFailed = true;
+                root.showFailure = true;
             }
         }
     }

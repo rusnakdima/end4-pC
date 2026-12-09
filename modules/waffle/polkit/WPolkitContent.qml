@@ -13,6 +13,12 @@ Rectangle {
     color: "#000000"
     readonly property bool usePasswordChars: !PolkitService.flow?.responseVisible ?? true
 
+    function submit() {
+        const value = inputField.text;
+        inputField.text = "";
+        PolkitService.submit(value);
+    }
+
     Keys.onPressed: event => { // Esc to close
         if (event.key === Qt.Key_Escape) {
             PolkitService.cancel();
@@ -105,14 +111,57 @@ Rectangle {
                         text: PolkitService.cleanMessage
                     }
 
+                    WText {
+                        Layout.fillWidth: true
+                        visible: (PolkitService.flow?.supplementaryMessage ?? "") !== ""
+                        text: PolkitService.flow?.supplementaryMessage ?? ""
+                        color: Looks.colors.subfg
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: Config.options.polkit.pinForLowRisk
+                        WText {
+                            text: Translation.tr("Use security key PIN")
+                            color: Looks.colors.fg
+                        }
+                        WChoiceButton {
+                            text: Translation.tr("Password")
+                            checkable: true
+                            checked: PolkitService.method !== "pin"
+                            onClicked: {
+                                PolkitService.method = "password";
+                                inputField.text = "";
+                                inputField.forceActiveFocus();
+                            }
+                        }
+                        WChoiceButton {
+                            text: Translation.tr("PIN")
+                            checkable: true
+                            checked: PolkitService.method === "pin"
+                            onClicked: {
+                                PolkitService.method = "pin";
+                                inputField.text = "";
+                                inputField.forceActiveFocus();
+                            }
+                        }
+                    }
+
                     WTextField {
                         id: inputField
                         Layout.fillWidth: true
                         focus: true
                         enabled: PolkitService.interactionAvailable
-                        placeholderText: PolkitService.cleanPrompt
+                        placeholderText: PolkitService.method === "pin" ? Translation.tr("PIN") : PolkitService.cleanPrompt
                         echoMode: root.usePasswordChars ? TextInput.Password : TextInput.Normal
-                        onAccepted: PolkitService.submit(inputField.text)
+                        inputMethodHints: PolkitService.method === "pin" ? (Qt.ImhSensitiveData | Qt.ImhDigitsOnly) : Qt.ImhSensitiveData
+                        validator: PolkitService.method === "pin" ? pinValidator : null
+                        onAccepted: root.submit()
+
+                        RegularExpressionValidator {
+                            id: pinValidator
+                            regularExpression: /^[0-9]*$/
+                        }
 
                         Keys.onPressed: event => { // Esc to close
                             if (event.key === Qt.Key_Escape) {
@@ -124,6 +173,12 @@ Rectangle {
                         Connections {
                             target: PolkitService
                             function onInteractionAvailableChanged() {
+                                if (!PolkitService.interactionAvailable)
+                                    return;
+                                inputField.text = "";
+                                inputField.forceActiveFocus();
+                            }
+                            function onInputPromptChanged() {
                                 if (!PolkitService.interactionAvailable)
                                     return;
                                 inputField.text = "";
@@ -148,7 +203,7 @@ Rectangle {
                         colBackground: Looks.colors.bg1
                         horizontalAlignment: Text.AlignHCenter
                         text: Translation.tr("Yes")
-                        onClicked: PolkitService.submit(inputField.text)
+                        onClicked: root.submit()
                     }
                     WButton {
                         Layout.fillWidth: true

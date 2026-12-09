@@ -719,7 +719,10 @@
     },
     "security": {
       "unlockKeyring": true,
-      "requirePasswordToPower": false
+      "requirePasswordToPower": false,
+      "pin": {
+        "enabled": false
+      }
     },
     "useHyprlock": false,
     "launchOnStartup": false,
@@ -734,6 +737,9 @@
   },
   "media": {
     "filterDuplicatePlayers": true
+  },
+  "polkit": {
+    "pinForLowRisk": false
   },
   "networking": {
     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"

@@ -18,7 +18,8 @@ MouseArea {
     id: root
     required property LockContext context
     property bool active: false
-    property bool showInputField: active || context.currentText.length > 0
+    readonly property bool pinMode: context.authMethod === LockContext.AuthMethodEnum.Pin
+    property bool showInputField: active || context.currentText.length > 0 || context.pinText.length > 0
     readonly property bool requirePasswordToPower: Config.options.lock.security.requirePasswordToPower
     readonly property MprisPlayer activePlayer: {
         const preferred = Config.options.bar.media.preferredPlayer.trim().toLowerCase()
@@ -196,6 +197,39 @@ MouseArea {
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
 
+        // Sign-in method: password or the security key's PIN.
+        Loader {
+            Layout.leftMargin: 10
+            Layout.alignment: Qt.AlignVCenter
+            active: Config.options.lock.security.pin.enabled
+            visible: active
+            sourceComponent: Row {
+                spacing: 4
+                ToolbarButton {
+                    icon.name: "password"
+                    toggled: !root.pinMode
+                    onClicked: {
+                        root.context.authMethod = LockContext.AuthMethodEnum.Password;
+                        root.context.clearText();
+                        root.context.pinText = "";
+                        passwordBox.text = "";
+                        passwordBox.forceActiveFocus();
+                    }
+                }
+                ToolbarButton {
+                    icon.name: "pin"
+                    toggled: root.pinMode
+                    onClicked: {
+                        root.context.authMethod = LockContext.AuthMethodEnum.Pin;
+                        root.context.clearText();
+                        root.context.pinText = "";
+                        passwordBox.text = "";
+                        passwordBox.forceActiveFocus();
+                    }
+                }
+            }
+        }
+
         // Fingerprint
         Loader {
             Layout.leftMargin: 10
@@ -216,7 +250,11 @@ MouseArea {
         ToolbarTextField {
             id: passwordBox
             Layout.rightMargin: -Layout.leftMargin
-            placeholderText: GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect password") : Translation.tr("Enter password")
+            placeholderText: {
+                if (root.pinMode) return GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect PIN") : Translation.tr("Enter PIN");
+                return GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect password") : Translation.tr("Enter password");
+            }
+            validator: root.pinMode ? pinValidator : null
 
             // Style
             clip: true
@@ -227,17 +265,29 @@ MouseArea {
             // Password
             enabled: !root.context.unlockInProgress
             echoMode: TextInput.Password
-            inputMethodHints: Qt.ImhSensitiveData
+            inputMethodHints: root.pinMode ? (Qt.ImhSensitiveData | Qt.ImhDigitsOnly) : Qt.ImhSensitiveData
+
+            RegularExpressionValidator {
+                id: pinValidator
+                regularExpression: /^[0-9]*$/
+            }
 
             // Synchronizing (across monitors) and unlocking
-            onTextChanged: root.context.currentText = this.text
+            onTextChanged: {
+                if (root.pinMode) root.context.pinText = this.text;
+                else root.context.currentText = this.text;
+            }
             onAccepted: {
-                root.context.tryUnlock(ctrlHeld);
+                if (root.pinMode) root.context.tryPinUnlock(ctrlHeld);
+                else root.context.tryUnlock(ctrlHeld);
             }
             Connections {
                 target: root.context
                 function onCurrentTextChanged() {
-                    passwordBox.text = root.context.currentText;
+                    if (!root.pinMode) passwordBox.text = root.context.currentText;
+                }
+                function onPinTextChanged() {
+                    if (root.pinMode) passwordBox.text = root.context.pinText;
                 }
             }
 
@@ -277,7 +327,7 @@ MouseArea {
                     rightMargin: passwordBox.padding
                 }
                 sourceComponent: PasswordChars {
-                    length: root.context.currentText.length
+                    length: root.pinMode ? root.context.pinText.length : root.context.currentText.length
                     selectionStart: passwordBox.selectionStart
                     selectionEnd: passwordBox.selectionEnd
                     cursorPosition: passwordBox.cursorPosition
@@ -292,7 +342,7 @@ MouseArea {
             enabled: !root.context.unlockInProgress
             colBackgroundToggled: Appearance.colors.colPrimary
 
-            onClicked: root.context.tryUnlock()
+            onClicked: root.pinMode ? root.context.tryPinUnlock(ctrlHeld) : root.context.tryUnlock(ctrlHeld)
 
             contentItem: MaterialSymbol {
                 anchors.centerIn: parent
