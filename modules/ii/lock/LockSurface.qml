@@ -40,6 +40,13 @@ MouseArea {
     function forceFieldFocus() {
         passwordBox.forceActiveFocus();
     }
+
+    // One submit path for Enter and the on-screen button, so they cannot
+    // disagree on which PAM method to use.
+    function submit() {
+        if (root.pinMode) root.context.tryPinUnlock(root.ctrlHeld);
+        else root.context.tryUnlock(root.ctrlHeld);
+    }
     Connections {
         target: context
         function onShouldReFocus() {
@@ -279,10 +286,7 @@ MouseArea {
                 if (root.pinMode) root.context.pinText = this.text;
                 else root.context.currentText = this.text;
             }
-            onAccepted: {
-                if (root.pinMode) root.context.tryPinUnlock(ctrlHeld);
-                else root.context.tryUnlock(ctrlHeld);
-            }
+            onAccepted: root.submit()
             Connections {
                 target: root.context
                 function onCurrentTextChanged() {
@@ -344,7 +348,9 @@ MouseArea {
             enabled: !root.context.unlockInProgress
             colBackgroundToggled: Appearance.colors.colPrimary
 
-            onClicked: root.pinMode ? root.context.tryPinUnlock(ctrlHeld) : root.context.tryUnlock(ctrlHeld)
+            // RippleButton consumes its own mouse events and calls click(), but
+            // using releaseAction makes the submit path explicit and reliable.
+            releaseAction: () => root.submit()
 
             contentItem: MaterialSymbol {
                 anchors.centerIn: parent

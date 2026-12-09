@@ -13,4 +13,9 @@ if grep -q 'icon.name: "password"\|icon.name: "pin"' "$F"; then
     fail "selector still uses icon.name, which RippleButton does not paint"
 fi
 
+# Enter and the on-screen button must share one submit path.
+grep -q 'function submit()' "$F" || fail "no shared submit() function"
+grep -q 'onAccepted: root.submit()' "$F" || fail "Enter does not use submit()"
+grep -q 'root.submit()' "$F" || fail "submit button does not use submit()"
+
 echo "PASS: lock PIN selector is visibly labelled"

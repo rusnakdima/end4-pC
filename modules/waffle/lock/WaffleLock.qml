@@ -22,6 +22,11 @@ LockScreen {
     property bool passwordView: false
     readonly property bool pinMode: context.authMethod === LockContext.AuthMethodEnum.Pin
 
+    function submit() {
+        if (root.pinMode) root.context.tryPinUnlock();
+        else root.context.tryUnlock();
+    }
+
     lockSurface: Item {
         id: lockSurfaceItem
 
@@ -333,10 +338,7 @@ LockScreen {
                             if (root.pinMode) root.context.pinText = this.text;
                             else root.context.currentText = this.text;
                         }
-                        onAccepted: {
-                            if (root.pinMode) root.context.tryPinUnlock();
-                            else root.context.tryUnlock();
-                        }
+                        onAccepted: root.submit()
                         Connections {
                             target: root.context
                             function onCurrentTextChanged() {
@@ -374,7 +376,7 @@ LockScreen {
                     }
 
                     PasswordBoxButton {
-                        onClicked: root.pinMode ? root.context.tryPinUnlock() : root.context.tryUnlock()
+                        onClicked: root.submit()
                         icon.name: "arrow-right"
                     }
                 }
