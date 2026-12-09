@@ -191,6 +191,16 @@ Full guide — the EC register map, why every other path fails on this machine,
 the hardware limits, troubleshooting — in
 [`scripts/keyboard-rgb/README.md`](scripts/keyboard-rgb/README.md).
 
+### 🐟 Fish history block (Ctrl+R)
+
+In fish inside kitty, **Ctrl+R** opens an fzf history browser in a bordered
+**Material You** block that follows your wallpaper: the selected command is
+highlighted, a timestamp column sits beside it, and a preview shows the entry.
+**Ctrl+T** (file search) and **Alt+C** (directory jump) use the same palette.
+The colours are generated from the shell's `colors.json` and refresh on the
+next keypress after a wallpaper change. If `fzf` is not installed, fish keeps
+its native Ctrl+R search.
+
 ### 🔧 Set as your default shell (optional)
 
 If you like it and want it to load by default instead of `ii`, edit:
