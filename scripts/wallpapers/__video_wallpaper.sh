@@ -363,12 +363,15 @@ supervise() {
             continue
         fi
         log "supervising mpvpaper on file $playfile"
-        # -p: pause the wallpaper while it is fully covered by a window.
-        # Without it the video keeps decoding and rendering behind every
-        # maximized window, which is the bulk of the idle CPU cost.
+        # No -p (auto-pause on hide): the desktop clip is visible through
+        # translucent windows, and pausing it whenever a window covered the
+        # output made a theme reload or overlay look like the wallpaper had
+        # stopped. ALL is the mpvpaper *output* argument, not part of -p.
+        # The shell still pauses for the launcher/overview/VNC via its own
+        # policy flags, and VAAPI keeps the always-running decode cheap.
         # The options come from the private mpv configuration above, not
         # from -o: see the comment on MPVCONF_DIR.
-        XDG_CONFIG_HOME="$MPVCONF_DIR" mpvpaper -p ALL "$playfile" &
+        XDG_CONFIG_HOME="$MPVCONF_DIR" mpvpaper ALL "$playfile" &
         child=$!
         echo "$child" >"$MPVPAPER_PIDFILE"
         wait "$child"
