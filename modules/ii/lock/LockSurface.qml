@@ -197,7 +197,7 @@ MouseArea {
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
 
-        // Sign-in method: password or the security key's PIN.
+        // Sign-in method: password or the TPM-backed PIN.
         Loader {
             Layout.leftMargin: 10
             Layout.alignment: Qt.AlignVCenter

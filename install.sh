@@ -1709,8 +1709,8 @@ main() {
     # Opt-in system change: PIN auth for polkit prompts. Never automatic.
     if [[ $SETUP_POLKIT_PIN -eq 1 ]]; then
         step "Provisioning polkit PIN auth"
-        "$SOURCE_DIR/scripts/fido2/setup-polkit-pin.sh" --install || \
-            echo "[install] WARN: polkit PIN provisioning failed — rerun scripts/fido2/setup-polkit-pin.sh --install" >&2
+        "$SOURCE_DIR/scripts/tpm-pin/setup-polkit-pin.sh" --install || \
+            echo "[install] WARN: polkit PIN provisioning failed — rerun scripts/tpm-pin/setup-polkit-pin.sh --install" >&2
     fi
 
     # Files are in place: ask the running shell to reload through IPC. Never

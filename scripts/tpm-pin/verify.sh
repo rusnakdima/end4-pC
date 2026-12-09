@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# PAM helper: verify a PIN against a TPM-sealed object.
+#
+# pam_exec.so expose_authtok hands the typed PIN to this script on stdin.
+# It is sent straight to the TPM as an auth value; nothing is written to
+# disk, logged, or passed on a command line.
+set -uo pipefail
+
+PIN_DIR="${END4PC_TPM_PIN_DIR:-/etc/tpm2-pin}"
+[[ -f "$PIN_DIR/seal.pub" && -f "$PIN_DIR/seal.priv" ]] || exit 1
+
+IFS= read -r pin || [[ -n "${pin:-}" ]] || exit 1
+[[ -n "$pin" ]] || exit 1
+
+tmp="$(mktemp -d)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+# The primary is derived deterministically from the owner hierarchy, so the
+# sealed object can be reloaded after every reboot without persisting handles.
+tpm2_createprimary -C owner -g sha256 -G rsa -c "$tmp/primary.ctx" >/dev/null 2>&1 || exit 1
+tpm2_load -C "$tmp/primary.ctx" -u "$PIN_DIR/seal.pub" -r "$PIN_DIR/seal.priv" \
+    -c "$tmp/seal.ctx" >/dev/null 2>&1 || exit 1
+
+printf '%s' "$pin" | tpm2_unseal -c "$tmp/seal.ctx" -p file:- >/dev/null 2>&1

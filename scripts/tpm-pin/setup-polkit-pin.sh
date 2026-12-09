@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Opt-in system provisioning for FIDO2 PIN authentication in polkit prompts.
-#
-# This is deliberately never run automatically by install.sh: it edits
-# /etc/pam.d/polkit-1 and disables the system polkit agent's autostart entry.
-# end4-pC's own PolkitService already registers as the agent, so no second
-# agent is started here.
+# Opt-in system provisioning for TPM PIN authentication in polkit prompts.
+# Never run automatically: it edits /etc/pam.d/polkit-1 and disables other
+# polkit agents' autostart entries. end4-pC's own PolkitService registers the
+# agent, so no second agent is started here.
 set -euo pipefail
 
 PAM_DIR="/etc/pam.d"
 AUTOSTART_DIR="/etc/xdg/autostart"
 CONFIG_ROOT="${END4PC_CONFIG_ROOT:-${XDG_CONFIG_HOME:-$HOME/.config}}"
 MODE="check"
-RULE='auth sufficient pam_u2f.so authfile=/etc/fido2/u2f_keys cue pinverification=1 userverification=0'
+VERIFY_BIN="${END4PC_TPM_VERIFY_DEST:-/usr/local/bin/end4pc-tpm-pin}"
+RULE="auth sufficient pam_exec.so expose_authtok $VERIFY_BIN"
 AGENTS=(
     "polkit-kde-authentication-agent-1.desktop"
     "polkit-gnome-authentication-agent-1.desktop"
@@ -24,7 +23,7 @@ usage() {
 Usage: setup-polkit-pin.sh --check|--install|--uninstall [--pam-dir DIR] [--autostart-dir DIR] [--config-root DIR]
 
   --check       Report whether PIN auth is provisioned (no changes).
-  --install     Add pam_u2f to polkit-1 and disable other polkit agents.
+  --install     Add pam_exec TPM PIN to polkit-1 and disable other agents.
   --uninstall   Restore the PAM stack and the other agents from backups.
 EOF
 }
@@ -59,7 +58,7 @@ PY
 }
 
 is_installed() {
-    [[ -f "$pam_file" ]] && grep -qF 'pam_u2f.so' "$pam_file" || return 1
+    [[ -f "$pam_file" ]] && grep -qF 'pam_exec.so expose_authtok' "$pam_file" || return 1
     for agent in "${AGENTS[@]}"; do
         [[ -f "$AUTOSTART_DIR/$agent" ]] && return 1
     done
@@ -68,17 +67,15 @@ is_installed() {
 
 case "$MODE" in
     check)
-        if is_installed; then
-            echo "polkit PIN auth: provisioned"
-            exit 0
-        fi
-        echo "polkit PIN auth: not provisioned" >&2
+        if is_installed; then echo "polkit TPM PIN auth: provisioned"; exit 0; fi
+        echo "polkit TPM PIN auth: not provisioned" >&2
         exit 1
         ;;
 
     install)
+        [[ -x "$VERIFY_BIN" ]] || { echo "error: $VERIFY_BIN not found — enroll first" >&2; exit 1; }
         [[ -f "$pam_file" ]] || { echo "error: $pam_file not found" >&2; exit 1; }
-        if ! grep -qF 'pam_u2f.so' "$pam_file"; then
+        if ! grep -qF 'pam_exec.so expose_authtok' "$pam_file"; then
             [[ -f "$pam_file.bak" ]] || cp -p "$pam_file" "$pam_file.bak"
             tmp="$(mktemp "${pam_file}.XXXXXX")"
             awk -v rule="$RULE" '
@@ -90,12 +87,10 @@ case "$MODE" in
             rm -f "$tmp"
         fi
         for agent in "${AGENTS[@]}"; do
-            if [[ -f "$AUTOSTART_DIR/$agent" ]]; then
-                mv -f "$AUTOSTART_DIR/$agent" "$AUTOSTART_DIR/$agent.disabled"
-            fi
+            [[ -f "$AUTOSTART_DIR/$agent" ]] && mv -f "$AUTOSTART_DIR/$agent" "$AUTOSTART_DIR/$agent.disabled"
         done
         set_config_flag 1
-        echo "polkit PIN auth: provisioned (backup: $pam_file.bak)"
+        echo "polkit TPM PIN auth: provisioned (backup: $pam_file.bak)"
         ;;
 
     uninstall)
@@ -104,11 +99,9 @@ case "$MODE" in
             rm -f "$pam_file.bak"
         fi
         for agent in "${AGENTS[@]}"; do
-            if [[ -f "$AUTOSTART_DIR/$agent.disabled" ]]; then
-                mv -f "$AUTOSTART_DIR/$agent.disabled" "$AUTOSTART_DIR/$agent"
-            fi
+            [[ -f "$AUTOSTART_DIR/$agent.disabled" ]] && mv -f "$AUTOSTART_DIR/$agent.disabled" "$AUTOSTART_DIR/$agent"
         done
         set_config_flag 0
-        echo "polkit PIN auth: reverted"
+        echo "polkit TPM PIN auth: reverted"
         ;;
 esac

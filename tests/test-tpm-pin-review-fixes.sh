@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression tests for the findings from the FIDO2 PIN whole-branch review.
+# Regression tests for the findings from the TPM PIN whole-branch review.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +9,7 @@ PS="$ROOT/services/PolkitService.qml"
 LC="$ROOT/modules/common/panels/lock/LockContext.qml"
 WL="$ROOT/modules/waffle/lock/WaffleLock.qml"
 LS="$ROOT/modules/ii/lock/LockSurface.qml"
-SETUP="$ROOT/scripts/fido2/setup-polkit-pin.sh"
+SETUP="$ROOT/scripts/tpm-pin/setup-polkit-pin.sh"
 
 # 1. Multi-turn polkit conversation: interaction is driven by each prompt.
 grep -q 'onIsResponseRequiredChanged' "$PS" || fail "polkit interaction ignores new response-required prompts"
@@ -17,7 +17,7 @@ grep -q 'onInputPromptChanged' "$PS" || fail "polkit interaction ignores new inp
 
 # 2. Provisioning turns the UI feature on and off with the system change.
 for f in "$ROOT/modules/ii/polkit/PolkitContent.qml" "$ROOT/modules/waffle/polkit/WPolkitContent.qml"; do
-    grep -q 'supplementaryMessage' "$f" || fail "$f does not show pam_u2f touch cues"
+    grep -q 'supplementaryMessage' "$f" || fail "$f does not show PAM supplementary messages"
 done
 
 TMP="$(mktemp -d)"
@@ -25,6 +25,9 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/config/illogical-impulse" "$TMP/pam.d" "$TMP/autostart"
 printf '{}' >"$TMP/config/illogical-impulse/user-overrides.json"
 printf 'auth required pam_unix.so\n' >"$TMP/pam.d/polkit-1"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/verify"
+chmod +x "$TMP/verify"
+export END4PC_TPM_VERIFY_DEST="$TMP/verify"
 "$SETUP" --install --pam-dir "$TMP/pam.d" --autostart-dir "$TMP/autostart" \
     --config-root "$TMP/config" >/dev/null 2>&1 || fail "--install failed"
 python3 - "$TMP/config/illogical-impulse/user-overrides.json" <<'PY' || fail "--install did not enable polkit.pinForLowRisk"
@@ -53,4 +56,4 @@ done
 grep -q 'root.pinMode ? root.context.pinText.length : root.context.currentText.length' "$LS" || \
     fail "password shape chars ignore PIN input"
 
-echo "PASS: FIDO2 PIN review fixes"
+echo "PASS: TPM PIN review fixes"

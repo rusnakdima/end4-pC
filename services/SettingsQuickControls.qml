@@ -315,7 +315,7 @@ Singleton {
         "interface:Show media player info": root.optionSwitch("lock.showMedia"),
         "interface:Require password to power off/restart": root.optionSwitch("lock.security.requirePasswordToPower"),
         "interface:Also unlock keyring": root.optionSwitch("lock.security.unlockKeyring"),
-        "interface:Sign in with FIDO2 PIN": root.optionSwitch("lock.security.pin.enabled"),
+        "interface:Sign in with TPM PIN": root.optionSwitch("lock.security.pin.enabled"),
         "interface:Center clock": root.optionSwitch("lock.centerClock"),
         "interface:Show \"Locked\" text": root.optionSwitch("lock.showLockedText"),
         "interface:Use varying shapes for password characters": root.optionSwitch("lock.materialShapeChars"),

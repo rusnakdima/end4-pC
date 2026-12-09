@@ -16,4 +16,4 @@ for f in "$ROOT/modules/waffle/lock/WaffleLock.qml" "$ROOT/modules/ii/lock/LockS
     grep -qE 'Translation\.tr\("[^"]*PIN' "$f" || fail "$f has no PIN placeholder"
 done
 
-echo "PASS: FIDO2 PIN lock UI contract"
+echo "PASS: TPM PIN lock UI contract"

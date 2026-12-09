@@ -174,9 +174,9 @@ Scope {
         configDirectory: "pam"
         config: "pin.conf"
 
-        // pam_u2f asks for the FIDO2 PIN, then for a touch. Cue-only messages
-        // need no response; the PIN prompt is answered from pinText, which is
-        // cleared at once so the key's PIN is never retained by the shell.
+        // pam_exec asks for the TPM PIN. Cue-only messages need no response;
+        // the PIN prompt is answered from pinText, which is cleared at once so
+        // the PIN is never retained by the shell.
         onPamMessage: {
             if (this.responseRequired) {
                 this.respond(root.pinText);

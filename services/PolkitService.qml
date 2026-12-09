@@ -58,9 +58,9 @@ Singleton {
 
     Connections {
         target: root.flow
-        // pam_u2f makes the conversation multi-turn: a rejected PIN is followed
-        // by a password prompt from pam_unix. Each new prompt must re-enable
-        // the field, not just the start of the request.
+        // A rejected PIN can be followed by another prompt (for example from
+        // pam_unix). Each new prompt must re-enable the field, not just the
+        // start of the request.
         function onIsResponseRequiredChanged() {
             root.interactionAvailable = root.flow?.isResponseRequired ?? false;
         }

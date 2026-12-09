@@ -81,7 +81,7 @@ Item {
             Layout.alignment: Qt.AlignHCenter
             visible: Config.options.polkit.pinForLowRisk
             Text {
-                text: Translation.tr("Use security key PIN")
+                text: Translation.tr("Use TPM PIN")
                 color: Appearance.colors.colOnSurface
                 font.pixelSize: Appearance.font.pixelSize.small
             }

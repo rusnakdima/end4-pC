@@ -122,7 +122,7 @@ Rectangle {
                         Layout.fillWidth: true
                         visible: Config.options.polkit.pinForLowRisk
                         WText {
-                            text: Translation.tr("Use security key PIN")
+                            text: Translation.tr("Use TPM PIN")
                             color: Looks.colors.fg
                         }
                         WChoiceButton {

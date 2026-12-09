@@ -36,4 +36,4 @@ keyring="$(grep 'root.unlockKeyring();' "$LS" || true)"
 grep -q 'authMethod === LockContext.AuthMethodEnum.Password' <<<"$keyring" || \
     fail "keyring unlock is not guarded by the Password auth method"
 
-echo "PASS: FIDO2 PIN lock contract"
+echo "PASS: TPM PIN lock contract"

@@ -271,7 +271,7 @@ ContentPage {
                     }
                     ConfigSwitch {
                         buttonIcon: "passkey"
-                        text: Translation.tr("Sign in with FIDO2 PIN")
+                        text: Translation.tr("Sign in with TPM PIN")
                         checked: Config.options.lock.security.pin.enabled
                         onCheckedChanged: { Config.options.lock.security.pin.enabled = checked }
                     }
