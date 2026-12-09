@@ -87,7 +87,21 @@ class MoeWallsSearchTest(unittest.TestCase):
         self.assertEqual(self.parser_call("parse_detail", detail), {
             "video": "https://moewalls.com/wp-content/uploads/preview/2026/other-preview.webm",
             "source": "https://www.pixiv.net/artworks/123",
+            "download": "",
         })
+
+    def test_parse_detail_extracts_the_original_quality_download_url(self):
+        detail = ('<div class="widget">'
+                  '<a id="moe-download" data-id="21908" '
+                  'data-url="3sHvFicf%2BKnwkDl20QTZG4ljtVxE7d5lCQFmpv0ldIT4HTPJwPvHMYOvvfUU6ao0cZj3bJ%2F2xIfp%2FZNJ" '
+                  'rel="nofollow" class="g1-button" href="#">Download Wallpaper</a>'
+                  '</div>')
+        parsed = self.parser_call("parse_detail", detail)
+        self.assertEqual(
+            parsed["download"],
+            "https://go.moewalls.com/download.php?video="
+            "3sHvFicf%2BKnwkDl20QTZG4ljtVxE7d5lCQFmpv0ldIT4HTPJwPvHMYOvvfUU6ao0cZj3bJ%2F2xIfp%2FZNJ",
+        )
 
     def test_detail_mode_prints_one_resolved_card(self):
         html = ('<video><source src="/wp-content/uploads/preview/2026/detail-preview.webm" '
@@ -104,6 +118,7 @@ class MoeWallsSearchTest(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue()), {
             "video": "https://moewalls.com/wp-content/uploads/preview/2026/detail-preview.webm",
             "source": "",
+            "download": "",
         })
 
 

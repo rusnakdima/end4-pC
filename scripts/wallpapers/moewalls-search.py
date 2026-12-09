@@ -18,6 +18,9 @@ import urllib.parse
 import urllib.request
 
 BASE = "https://moewalls.com"
+# The green "Download Wallpaper" button resolves to this host. Preview files
+# are 1280x720; this endpoint returns the original (usually 4K) MP4.
+DOWNLOAD_BASE = "https://go.moewalls.com"
 UA = "Mozilla/5.0 (X11; Linux x86_64) end4-pC live wallpaper picker"
 CACHE = os.path.expanduser("~/.cache/end4-pC/moewalls")
 CACHE_TTL = 86400
@@ -66,6 +69,7 @@ def parse_detail(html: str) -> dict:
     text = str(html or "")
     video = ""
     source = ""
+    download = ""
     source_match = re.search(
         r'<source\b[^>]*\bsrc=["\']([^"\']+\.(?:webm|mp4)[^"\']*)["\']', text, re.I)
     if source_match:
@@ -76,7 +80,14 @@ def parse_detail(html: str) -> dict:
         candidate = _abs_url(link_match.group(1))
         if candidate.startswith("http") and "moewalls.com" not in urllib.parse.urlparse(candidate).netloc:
             source = candidate
-    return {"video": video, "source": source}
+    # The Download Wallpaper anchor carries the token the site's own button
+    # forwards to go.moewalls.com; that response is the original-resolution MP4.
+    button = re.search(r'<a\b[^>]*\bid=["\']moe-download["\'][^>]*>', text, re.I)
+    if button:
+        token = re.search(r'\bdata-url=["\']([^"\']+)["\']', button.group(0), re.I)
+        if token:
+            download = f"{DOWNLOAD_BASE}/download.php?video={token.group(1)}"
+    return {"video": video, "source": source, "download": download}
 
 
 def parse_last_page(html: str) -> int:

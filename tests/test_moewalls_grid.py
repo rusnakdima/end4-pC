@@ -30,9 +30,13 @@ class MoeWallsGridTest(unittest.TestCase):
         self.assertEqual(text.count("layer.enabled: true"), 1)
         self.assertIn("ClippingRectangle {", text)
 
-    def test_download_transcodes_webm_before_apply(self):
+    def test_download_keeps_the_original_quality(self):
         text = GRID.read_text()
         self.assertNotIn("--prefetch", text)
+        # The original is H.264; remux it instead of re-encoding.
+        self.assertIn("ffprobe", text)
+        self.assertIn("-c:v copy", text)
+        self.assertIn("-crf 18", text)
         self.assertIn("libx264", text)
         # The grid only emits the path; WallpaperSelectorContent owns the apply.
         self.assertIn("wallpaperSelected(path)", text)
