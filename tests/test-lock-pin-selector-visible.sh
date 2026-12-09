@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Regression: the II lock screen's Password/PIN selector must be visibly
+# labelled. RippleButton (ToolbarButton's base) does not paint icon.name.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+F="$ROOT/modules/ii/lock/LockSurface.qml"
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+grep -q 'buttonText: Translation.tr("Password")' "$F" || fail "Password button has no visible label"
+grep -q 'buttonText: Translation.tr("PIN")' "$F" || fail "PIN button has no visible label"
+if grep -q 'icon.name: "password"\|icon.name: "pin"' "$F"; then
+    fail "selector still uses icon.name, which RippleButton does not paint"
+fi
+
+echo "PASS: lock PIN selector is visibly labelled"

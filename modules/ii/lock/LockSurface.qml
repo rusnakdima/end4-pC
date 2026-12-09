@@ -206,7 +206,8 @@ MouseArea {
             sourceComponent: Row {
                 spacing: 4
                 ToolbarButton {
-                    icon.name: "password"
+                    buttonIcon: "password"
+                    buttonText: Translation.tr("Password")
                     toggled: !root.pinMode
                     onClicked: {
                         root.context.authMethod = LockContext.AuthMethodEnum.Password;
@@ -217,7 +218,8 @@ MouseArea {
                     }
                 }
                 ToolbarButton {
-                    icon.name: "pin"
+                    buttonIcon: "pin"
+                    buttonText: Translation.tr("PIN")
                     toggled: root.pinMode
                     onClicked: {
                         root.context.authMethod = LockContext.AuthMethodEnum.Pin;
