@@ -18,5 +18,7 @@ grep -q 'function submit()' "$F" || fail "no shared submit() function"
 grep -q 'onAccepted: root.submit()' "$F" || fail "Enter does not use submit()"
 grep -q 'onReleased: {' "$F" || fail "submit button has no explicit release handler"
 grep -A4 'onReleased: {' "$F" | grep -q 'root.submit()' || fail "submit button does not use submit()"
+[[ "$(grep -c 'root.setMethod(LockContext.AuthMethodEnum' "$F")" -ge 2 ]] || \
+    fail "both method buttons must use the explicit click path"
 
 echo "PASS: lock PIN selector is visibly labelled"

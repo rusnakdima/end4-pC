@@ -48,6 +48,14 @@ MouseArea {
         if (root.pinMode) root.context.tryPinUnlock(root.ctrlHeld);
         else root.context.tryUnlock(root.ctrlHeld);
     }
+
+    function setMethod(method) {
+        root.context.authMethod = method;
+        root.context.clearText();
+        root.context.pinText = "";
+        passwordBox.text = "";
+        passwordBox.forceActiveFocus();
+    }
     Connections {
         target: context
         function onShouldReFocus() {
@@ -217,24 +225,18 @@ MouseArea {
                     buttonIcon: "password"
                     buttonText: Translation.tr("Password")
                     toggled: !root.pinMode
-                    onClicked: {
-                        root.context.authMethod = LockContext.AuthMethodEnum.Password;
-                        root.context.clearText();
-                        root.context.pinText = "";
-                        passwordBox.text = "";
-                        passwordBox.forceActiveFocus();
+                    MouseArea {
+                        anchors.fill: parent
+                        onReleased: root.setMethod(LockContext.AuthMethodEnum.Password)
                     }
                 }
                 ToolbarButton {
                     buttonIcon: "pin"
                     buttonText: Translation.tr("PIN")
                     toggled: root.pinMode
-                    onClicked: {
-                        root.context.authMethod = LockContext.AuthMethodEnum.Pin;
-                        root.context.clearText();
-                        root.context.pinText = "";
-                        passwordBox.text = "";
-                        passwordBox.forceActiveFocus();
+                    MouseArea {
+                        anchors.fill: parent
+                        onReleased: root.setMethod(LockContext.AuthMethodEnum.Pin)
                     }
                 }
             }
