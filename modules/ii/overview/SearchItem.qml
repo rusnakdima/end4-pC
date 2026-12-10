@@ -275,6 +275,17 @@ RippleButton {
                     blur: root.blurImage
                 }
             }
+            Loader { // Clipboard video/image file preview (poster + play)
+                active: !Config.options.search.clipboardPreviewPopup && root.cliphistRawString
+                    && (Cliphist.entryIsVideo(root.cliphistRawString) || Cliphist.entryIsImageFile(root.cliphistRawString))
+                sourceComponent: CliphistMedia {
+                    Layout.fillWidth: true
+                    entry: root.cliphistRawString
+                    maxWidth: contentColumn.width
+                    maxHeight: 140
+                    blur: root.blurImage
+                }
+            }
         }
 
         // Action text

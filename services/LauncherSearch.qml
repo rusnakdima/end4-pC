@@ -771,7 +771,8 @@ Singleton {
             const clipboardEntries = Cliphist.fuzzyQuery(searchString);
             root.ensureClipboardClassification(clipboardEntries.map(entry => StringUtils.cleanCliphistEntry(entry).trim()));
             const clipboardResults = clipboardEntries.map((entry, index, array) => {
-                const mightBlurImage = Cliphist.entryIsImage(entry) && root.clipboardWorkSafetyActive;
+                const mightBlurImage = (Cliphist.entryIsImage(entry) || Cliphist.entryIsVideo(entry) || Cliphist.entryIsImageFile(entry)) && root.clipboardWorkSafetyActive;
+                const mediaPath = Cliphist.entryVideoPath(entry) || Cliphist.entryImagePath(entry);
                 let shouldBlurImage = mightBlurImage;
                 if (mightBlurImage) {
                     shouldBlurImage = shouldBlurImage && (root.containsUnsafeLink(array[index - 1]) || root.containsUnsafeLink(array[index + 1]));
@@ -798,10 +799,21 @@ Singleton {
                     const ctxDesc = root.clipboardContextAction(entry);
                     const actions = [pinAction];
                     if (ctxDesc) actions.push(resultComp.createObject(null, ctxDesc));
+                    if (mediaPath && Cliphist.entryIsVideo(entry)) {
+                        const playPath = StringUtils.shellSingleQuoteEscape(mediaPath);
+                        actions.push(resultComp.createObject(null, {
+                            name: Translation.tr("Play"),
+                            iconName: "play_arrow",
+                            iconType: LauncherSearchResult.IconType.Material,
+                            execute: () => {
+                                Quickshell.execDetached(["bash", "-c", `mpv '${playPath}' >/dev/null 2>&1 || xdg-open '${playPath}'`]);
+                            }
+                        }));
+                    }
                     actions.push(deleteAction);
                     return resultComp.createObject(null, {
                         rawValue: entry,
-                        name: StringUtils.cleanCliphistEntry(entry),
+                        name: mediaPath ? mediaPath.split("/").pop() : StringUtils.cleanCliphistEntry(entry),
                         verb: "",
                         type: type,
                         clipboard: true,

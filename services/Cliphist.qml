@@ -48,6 +48,42 @@ Singleton {
         return !!(/^\d+\t\[\[.*binary data.*\d+x\d+.*\]\]$/.test(entry))
     }
 
+    // Local file path carried by a text entry: "file:///a/b.mp4" and plain
+    // "/a/b.mp4" (what file managers and record.sh put in history) both
+    // resolve to the decoded path. Anything else is returned as-is after
+    // trimming, and simply fails the extension checks below.
+    function entryFilePath(entry) {
+        let text = root.entryText(entry ?? "").trim();
+        if (text.startsWith("file://")) {
+            try {
+                text = decodeURIComponent(text.slice("file://".length));
+            } catch (e) { /* keep the raw URI text */ }
+        }
+        return text;
+    }
+
+    function entryImagePath(entry) {
+        const path = root.entryFilePath(entry);
+        return Images.isValidImageByName(path) && !Images.isVideoPath(path) ? path : "";
+    }
+
+    function entryIsImageFile(entry) {
+        return root.entryImagePath(entry) !== "";
+    }
+
+    function entryVideoPath(entry) {
+        // Binary-data video entries (other clipboard backends) carry no
+        // local path; they are still videos, just not playable from disk.
+        if (/^\d+\t\[\[.*binary data.*video\//.test(entry ?? "")) return "";
+        const path = root.entryFilePath(entry);
+        return Images.isVideoPath(path) ? path : "";
+    }
+
+    function entryIsVideo(entry) {
+        if (/^\d+\t\[\[.*binary data.*video\//.test(entry ?? "")) return true;
+        return root.entryVideoPath(entry) !== "";
+    }
+
     function entryId(entry) {
         return entry.split("\t")[0]
     }
@@ -134,7 +170,22 @@ Singleton {
         readProc.running = true
     }
 
+    // Video file entries copy their content like image entries copy PNG
+    // bytes: the MP4 itself goes on the clipboard as video/mp4. Falls back
+    // to the stored text when the file is gone.
+    function copyVideoCommand(entry, videoPath, tail) {
+        const path = videoPath || root.entryVideoPath(entry);
+        const fallback = `printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy`;
+        if (path)
+            return `if [ -f '${StringUtils.shellSingleQuoteEscape(path)}' ]; then wl-copy --type video/mp4 < '${StringUtils.shellSingleQuoteEscape(path)}'; else ${fallback}; fi${tail}`;
+        return `printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy --type video/mp4${tail}`;
+    }
+
     function copy(entry) {
+        if (root.entryIsVideo(entry)) {
+            Quickshell.execDetached(["bash", "-c", root.copyVideoCommand(entry, root.entryVideoPath(entry), "")]);
+            return;
+        }
         if (root.cliphistBinary.includes("cliphist")) // Classic cliphist
             Quickshell.execDetached(["bash", "-c", `printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy`]);
         else { // Stash
@@ -144,6 +195,10 @@ Singleton {
     }
 
     function paste(entry) {
+        if (root.entryIsVideo(entry)) {
+            Quickshell.execDetached(["bash", "-c", root.copyVideoCommand(entry, root.entryVideoPath(entry), `; ${root.pressPasteCommand}`)]);
+            return;
+        }
         if (root.cliphistBinary.includes("cliphist")) // Classic cliphist
             Quickshell.execDetached(["bash", "-c", `printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy && wl-paste`]);
         else { // Stash

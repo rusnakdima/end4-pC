@@ -8,6 +8,11 @@ end4-pC is the active Quickshell config. This script re-enables the text and
 image watchers, which store each copy in cliphist and refresh the shell over
 IPC. It is idempotent and keeps the plain watcher disabled to avoid duplicate
 store calls.
+
+There is deliberately no video watcher: cliphist stores non-image binary
+data as raw text, so an MP4 entry would corrupt its line-based list.
+Recordings instead store their file URI as a text entry (see
+scripts/videos/record.sh), which the clipboard UI previews as video.
 """
 
 import argparse
