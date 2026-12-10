@@ -19,5 +19,14 @@ TestCase {
         }));
         verify(Layers.hasPath(system, "search.prefix.clipboard"));
         verify(!Layers.hasPath(system, "search.prefix.missing"));
+        // @runtime: markers: the resolved default is omitted from the diff,
+        // an explicit user choice for the same key survives it.
+        const markerSystem = { screenSnip: { savePath: "@runtime:Directories.pictures/Screenshots" } };
+        const resolved = { "@runtime:Directories.pictures/Screenshots": "/home/u/Pictures/Screenshots" };
+        compare(JSON.stringify(Layers.diffFromSystem(markerSystem,
+            { screenSnip: { savePath: "/home/u/Pictures/Screenshots" } }, resolved)), "{}");
+        compare(JSON.stringify(Layers.diffFromSystem(markerSystem,
+            { screenSnip: { savePath: "/home/u/MyShots" } }, resolved)),
+            JSON.stringify({ screenSnip: { savePath: "/home/u/MyShots" } }));
     }
 }

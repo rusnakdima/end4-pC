@@ -29,6 +29,10 @@ console.log(JSON.stringify({
   runtimeNested: ctx.diffFromSystem(
     { g: { a: '@runtime:X', b: 1 } },
     { g: { a: '/home/u/Videos', b: 2 } }),
+  runtimeResolvedSame: ctx.diffFromSystem(
+    { a: '@runtime:X' }, { a: '/home/u/Videos' }, { '@runtime:X': '/home/u/Videos' }),
+  runtimeResolvedCustom: ctx.diffFromSystem(
+    { a: '@runtime:X' }, { a: '/home/u/Clips' }, { '@runtime:X': '/home/u/Videos' }),
   has: ctx.hasPath(system, 'search.prefix.clipboard'),
   missing: ctx.hasPath(system, 'search.prefix.nope')
 }));
@@ -61,11 +65,19 @@ class ConfigLayersTests(unittest.TestCase):
         self.assertEqual(self.data["same"], {})
 
     def test_runtime_marker_defaults_are_never_diffed(self):
-        # A typed QML default represented by an @runtime: marker must not turn
-        # into a stale absolute-path override in the user file.
+        # Without resolved defaults a marker is skipped entirely: the
+        # machine-derived default must not turn into a stale override.
         self.assertEqual(self.data["runtimeDiff"], {})
         # Ordinary leaves next to a marker are still diffed normally.
         self.assertEqual(self.data["runtimeNested"], {"g": {"b": 2}})
+
+    def test_runtime_marker_custom_value_survives_the_diff(self):
+        # Regression: syncs/reloads dropped user choices for marker keys
+        # (e.g. a custom screenshot/recording path) because the diff skipped
+        # them unconditionally. With the resolved default known, only the
+        # untouched default is omitted; an explicit choice persists.
+        self.assertEqual(self.data["runtimeResolvedSame"], {})
+        self.assertEqual(self.data["runtimeResolvedCustom"], {"a": "/home/u/Clips"})
 
     def test_has_path(self):
         self.assertTrue(self.data["has"])

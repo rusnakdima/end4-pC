@@ -21,15 +21,28 @@ function deepMerge(system, user) {
     return result;
 }
 
-function diffFromSystem(system, current) {
+function diffFromSystem(system, current, runtimeDefaults) {
     const diff = {};
     const walk = (base, cur, out) => {
         for (const key of Object.keys(cur ?? {})) {
             const old = base ? base[key] : undefined;
             const value = cur[key];
             // @runtime: defaults are typed QML values resolved on this machine,
-            // not committed literals. Never turn them into stale user overrides.
-            if (typeof old === "string" && old.startsWith("@runtime:")) continue;
+            // not committed literals. The resolved value itself must never be
+            // frozen into the user file as a stale machine-specific override,
+            // but a value the user chose instead of the resolved default is a
+            // real customization and must persist — skipping it unconditionally
+            // silently dropped e.g. custom screenshot/recording paths on the
+            // next shell reload. Callers pass runtimeDefaults (marker -> the
+            // value resolved on this machine) so only the untouched default
+            // compares equal and is omitted.
+            if (typeof old === "string" && old.startsWith("@runtime:")) {
+                const resolved = runtimeDefaults ? runtimeDefaults[old] : undefined;
+                if (resolved === undefined
+                    || JSON.stringify(resolved) === JSON.stringify(value)) continue;
+                out[key] = value;
+                continue;
+            }
             if (JSON.stringify(old) === JSON.stringify(value)) continue;
             if (old !== null && value !== null
                 && typeof old === "object" && typeof value === "object"

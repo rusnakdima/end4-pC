@@ -62,6 +62,21 @@ Singleton {
         applyTimer.restart();
     }
 
+    // @runtime: markers in the system snapshot stand for these typed QML
+    // defaults, resolved on this machine. Kept in sync with the marker map
+    // in scripts/generate-system-config.py. diffFromSystem compares against
+    // them: the untouched default is omitted from the user file, an explicit
+    // user choice for these paths is kept.
+    function runtimeMarkerDefaults() {
+        const videos = FileUtils.trimFileProtocol(Directories.videos);
+        const pictures = FileUtils.trimFileProtocol(Directories.pictures);
+        return {
+            "@runtime:Directories.videos": videos,
+            "@runtime:Directories.videos/Screencasts": `${videos}/Screencasts`,
+            "@runtime:Directories.pictures/Screenshots": `${pictures}/Screenshots`
+        };
+    }
+
     function writeUserOverrides() {
         if (!root.layersInitialised || root.applyingLayers || root.blockWrites) return;
         // The adapter can only be diffed once it holds system+user. During a
@@ -73,7 +88,7 @@ Singleton {
         // in-flight value; defer it until the new tree is stored.
         applyTimer.stop();
         const current = Layers.stripMeta(JSON.parse(JSON.stringify(configOptionsJsonAdapter)));
-        const diff = Layers.diffFromSystem(root.systemTree, current);
+        const diff = Layers.diffFromSystem(root.systemTree, current, root.runtimeMarkerDefaults());
         // The diff is authoritative: restoring a system default removes the
         // key from the user file instead of leaving a stale override behind.
         const complete = diff;
@@ -250,7 +265,7 @@ Singleton {
             root.needMigration = false;
             let legacy = {};
             try { legacy = JSON.parse(text() ?? "{}"); } catch (e) { legacy = {}; }
-            root.userTree = Layers.diffFromSystem(root.systemTree, legacy);
+            root.userTree = Layers.diffFromSystem(root.systemTree, legacy, root.runtimeMarkerDefaults());
             root.suppressUserReload = true;
             userView.setText(JSON.stringify(root.userTree));
             root.applyLayers();
