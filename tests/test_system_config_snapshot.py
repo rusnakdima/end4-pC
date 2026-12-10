@@ -33,7 +33,8 @@ class SystemConfigSnapshotTests(unittest.TestCase):
         self.assertIn("tool", data["ai"])
         # Machine-derived defaults are stored as stable runtime markers, never
         # as a machine-specific absolute path.
-        self.assertEqual(data["screenRecord"]["savePath"], "@runtime:Directories.videos")
+        self.assertEqual(data["screenRecord"]["savePath"], "@runtime:Directories.videos/Screencasts")
+        self.assertEqual(data["screenSnip"]["savePath"], "@runtime:Directories.pictures/Screenshots")
         self.assertNotIn("adds", data)
         self.assertNotIn("tool", data)
 

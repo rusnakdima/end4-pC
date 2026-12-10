@@ -1406,13 +1406,13 @@ Singleton {
             }
 
             property JsonObject screenRecord: JsonObject {
-                property string savePath: Directories.videos.replace("file://","") // strip "file://"
+                property string savePath: `${Directories.videos.replace("file://","")}/Screencasts` // strip "file://"
                 property bool systemAudio: false
                 property bool microphone: false
             }
 
             property JsonObject screenSnip: JsonObject {
-                property string savePath: "" // only copy to clipboard when empty
+                property string savePath: `${Directories.pictures.replace("file://","")}/Screenshots` // strip "file://"; leave empty in settings to only copy
             }
 
             property JsonObject sounds: JsonObject {

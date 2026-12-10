@@ -18,6 +18,30 @@ set_recording_state() {
 getdate() {
     date '+%Y-%m-%d_%H.%M.%S'
 }
+
+recording_file_uri() {
+    local path=$1 encoded
+    encoded="${path//%/\%25}"
+    encoded="${encoded// /%20}"
+    encoded="${encoded//\#/%23}"
+    encoded="${encoded//\?/%3F}"
+    encoded="${encoded//$'\n'/%0A}"
+    encoded="${encoded//$'\r'/%0D}"
+    printf 'file://%s\n' "$encoded"
+}
+
+copy_recording_to_clipboard() {
+    # Like a screenshot, put the finished recording on the clipboard so it
+    # can be pasted right away. A file URI (text/uri-list) is what file
+    # managers copy and what chat apps accept as a file paste (Discord,
+    # Telegram, browsers); copying the MP4 bytes as video/mp4 is ignored
+    # by most apps and would hold the whole recording in memory.
+    local file=$1
+    [[ -f "$file" && -s "$file" ]] || return 1
+    command -v wl-copy >/dev/null 2>&1 || return 1
+    recording_file_uri "$file" | wl-copy --type text/uri-list
+}
+
 default_sink_monitor() {
     local sink
     sink="$(pactl get-default-sink 2>/dev/null)"
@@ -134,6 +158,14 @@ for ((i=0;i<${#ARGS[@]};i++)); do
         # Diagnostics and tests: show where the next recording will land.
         printf '%s\n' "$RECORDING_DIR"
         exit 0
+    elif [[ "${ARGS[i]}" == "--copy-recording" ]]; then
+        # Diagnostics and tests: copy one finished recording to clipboard.
+        if (( i+1 >= ${#ARGS[@]} )); then
+            notify-send "Recording cancelled" "No file specified for --copy-recording" -a 'Recorder' & disown
+            exit 1
+        fi
+        copy_recording_to_clipboard "${ARGS[i+1]}"
+        exit $?
     fi
 done
 
@@ -154,7 +186,8 @@ else
 
     trap cleanup_audio EXIT
     build_audio_source "$SOUND_FLAG" "$MIC_FLAG"
-    RECORDER_ARGS=(--pixel-format yuv420p -f "$RECORDING_DIR/recording_$(getdate).mp4")
+    OUTPUT_FILE="$RECORDING_DIR/recording_$(getdate).mp4"
+    RECORDER_ARGS=(--pixel-format yuv420p -f "$OUTPUT_FILE")
     if [[ $FULLSCREEN_FLAG -eq 1 ]]; then
         RECORDER_ARGS+=(-o "$(getactivemonitor)")
     else
@@ -167,4 +200,11 @@ else
     set_recording_state true
     wf-recorder "${RECORDER_ARGS[@]}"
     set_recording_state false
+    # wf-recorder has finalized the file by now (however it was stopped),
+    # so copy it to the clipboard like a screenshot. The file stays in
+    # $RECORDING_DIR; a failed copy (no wl-copy/Wayland) keeps the old
+    # silent behaviour and never fails an otherwise good recording.
+    if copy_recording_to_clipboard "$OUTPUT_FILE"; then
+        notify-send "Recording copied to clipboard" "$(basename "$OUTPUT_FILE")" -a 'Recorder' & disown
+    fi
 fi

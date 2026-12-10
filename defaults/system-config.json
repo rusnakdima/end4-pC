@@ -1036,12 +1036,12 @@
     "iconsPath": ""
   },
   "screenRecord": {
-    "savePath": "@runtime:Directories.videos",
+    "savePath": "@runtime:Directories.videos/Screencasts",
     "systemAudio": false,
     "microphone": false
   },
   "screenSnip": {
-    "savePath": ""
+    "savePath": "@runtime:Directories.pictures/Screenshots"
   },
   "sounds": {
     "battery": false,

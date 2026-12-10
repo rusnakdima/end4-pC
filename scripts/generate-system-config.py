@@ -25,7 +25,10 @@ JSON_OBJECT = re.compile(r"^\s*property\s+JsonObject\s+([A-Za-z_]\w*)\s*:\s*Json
 # path forever. Store a stable marker instead; Config.applyValues() ignores it
 # so the typed QML default stays authoritative at runtime.
 RUNTIME_MARKERS = {
+    # Legacy marker for the plain Videos folder (pre-Screencasts default).
     'Directories.videos.replace("file://","")': "@runtime:Directories.videos",
+    '`${Directories.videos.replace("file://","")}/Screencasts`': "@runtime:Directories.videos/Screencasts",
+    '`${Directories.pictures.replace("file://","")}/Screenshots`': "@runtime:Directories.pictures/Screenshots",
 }
 
 

@@ -76,7 +76,7 @@ StyledOverlayWidget {
                     // literal @runtime: marker if it leaks through the layers.
                     const configured = String(Config.options.screenRecord.savePath ?? "");
                     const folder = (!configured || configured.startsWith("@runtime:"))
-                        ? Directories.videos : configured;
+                        ? `${Directories.videos}/Screencasts` : configured;
                     Qt.openUrlExternally(`file://${folder}`);
                 }
                 contentItem: Row {

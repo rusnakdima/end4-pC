@@ -10,18 +10,28 @@
 
 resolve_recording_dir() {
     local path="${1:-}"
+    local videos
 
     case "$path" in
-        ""|"null"|"@runtime:Directories.videos")
+        ""|"null"|"@runtime:Directories.videos/Screencasts")
             # xdg-user-dir falls back to $HOME when no user-dirs file exists,
-            # while the QML default is $HOME/Videos.
-            path="$(xdg-user-dir VIDEOS 2>/dev/null || true)"
-            if [[ -z "$path" || "$path" == "$HOME" ]]; then
-                path="$HOME/Videos"
+            # while the QML default is $HOME/Videos/Screencasts.
+            videos="$(xdg-user-dir VIDEOS 2>/dev/null || true)"
+            if [[ -z "$videos" || "$videos" == "$HOME" ]]; then
+                videos="$HOME/Videos"
             fi
+            path="$videos/Screencasts"
+            ;;
+        "@runtime:Directories.videos")
+            # Legacy marker from before the Screencasts default.
+            videos="$(xdg-user-dir VIDEOS 2>/dev/null || true)"
+            if [[ -z "$videos" || "$videos" == "$HOME" ]]; then
+                videos="$HOME/Videos"
+            fi
+            path="$videos"
             ;;
         "@runtime:"*)
-            path="$HOME/Videos"
+            path="$HOME/Videos/Screencasts"
             ;;
     esac
 
