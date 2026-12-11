@@ -683,11 +683,11 @@ Singleton {
         }
 
         // Singletons are created lazily (see MaterialThemeLoader), so a stored
-        // colour has to be re-applied when the config is ready, not on
+        // colour has to be re-applied on each config revision, not on
         // construction -- otherwise a restart would leave the keyboard dark.
         readonly property Connections configReady: Connections {
             target: Config
-            function onReadyChanged() {
+            function onRevisionChanged() {
                 if (Config.ready) kbMonitor.applyFromConfig();
             }
         }

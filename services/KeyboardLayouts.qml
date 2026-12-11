@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import qs.services
 
 /**
@@ -71,6 +72,15 @@ Singleton {
         repeat: true
         running: !root.isNiri
         onTriggered: devicesProc.running = true
+    }
+
+    Connections {
+        target: Hyprland
+        enabled: !root.isNiri
+        function onRawEvent(event) {
+            if (event.name === "activelayout" || event.name === "configreloaded")
+                devicesProc.running = true;
+        }
     }
 
     Component.onCompleted: {

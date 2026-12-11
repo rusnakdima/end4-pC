@@ -10,6 +10,10 @@ Singleton {
     id: root
     property alias options: configOptionsJsonAdapter
     property bool ready: false
+    // Incremented each time a merged apply completes; `ready` is latched
+    // publish-once, `revision` is the signal for consumers that must
+    // re-apply config values on later cycles.
+    property int revision: 0
     property int readWriteDelay: 50 // milliseconds
     property bool blockWrites: false
 
@@ -303,6 +307,7 @@ Singleton {
             // happens before the system and user files are merged, so it
             // must not arm user-file writes; neither may a load that races
             // the reload this apply just queued.
+            const wasMergedApplied = root.mergedApplied;
             root.mergedApplied = root.layersInitialised
                 && !applyTimer.running && !mergedReloadTimer.running;
             // `ready` means the adapter holds the merged system+user tree,
@@ -311,7 +316,17 @@ Singleton {
             // Brightness configures the keyboard backlight, ...). Publishing
             // the persisted file before the merge let them latch system
             // defaults that a later user layer never re-applied.
-            root.ready = root.mergedApplied;
+            // `ready` is published once (when the merged tree is first
+            // applied) and never cleared again in this engine: clearing it
+            // mid-cycle unloads every panel gated on it. A load racing a
+            // pending apply leaves ready latched while the pending
+            // mergedReloadTimer reload settles mergedApplied/revision.
+            // Order matters: ready=true BEFORE revision++ (signals are
+            // synchronous; revision consumers guard on Config.ready).
+            if (root.mergedApplied) {
+                root.ready = true;
+                if (!wasMergedApplied) root.revision++;
+            }
         }
         onLoadFailed: error => {
             if (error == FileViewError.FileNotFound)

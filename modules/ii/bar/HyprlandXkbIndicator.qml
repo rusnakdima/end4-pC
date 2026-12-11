@@ -50,8 +50,6 @@ MouseArea {
 
         const applied = HyprlandConfig.setKeyboardLayout(code, root.layoutCodes);
         if (applied.length === 0) return;
-
-        Config.options.hyprland.input.kbLayout = applied;
     }
 
     function toggleMenu() {

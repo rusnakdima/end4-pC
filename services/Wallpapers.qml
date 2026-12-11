@@ -462,7 +462,7 @@ Singleton {
 
     Connections {
         target: Config
-        function onReadyChanged() {
+        function onRevisionChanged() {
             if (Config.ready) {
                 if (Config.options.wallpaperSelector?.sortMode) {
                     root.sortMode = Config.options.wallpaperSelector.sortMode;

@@ -12,6 +12,9 @@ Singleton {
     id: root
     signal reloaded()
 
+    property string lastLayoutTarget: ""
+    property double lastLayoutAtMs: 0
+
     readonly property string configuratorScriptPath: Quickshell.shellPath("scripts/hyprland/hyprconfigurator.py")
     readonly property string shellOverridesPath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/hyprland/shellOverrides/main.lua`)
     readonly property string idleConfiguratorScriptPath: Quickshell.shellPath("scripts/hyprland/hypridleconfigurator.py")
@@ -77,10 +80,22 @@ Singleton {
             .filter(c => c.length > 0 && c.toLowerCase() !== wanted.toLowerCase());
         const applied = [wanted, ...others].join(",");
 
+        // Bar wheel/menu and settings can both fire for one gesture; a
+        // duplicate within 500ms must not spawn a second switch.
+        if (root.lastLayoutTarget.length > 0
+            && wanted.toLowerCase() === root.lastLayoutTarget.toLowerCase()
+            && Date.now() - root.lastLayoutAtMs < 500)
+            return applied;
+        root.lastLayoutTarget = wanted;
+        root.lastLayoutAtMs = Date.now();
+
         const device = KeyboardLayouts.mainDeviceName ?? "";
+        // Device may still be unknown before the first KeyboardLayouts
+        // poll; resolve the main keyboard inside the command in that case.
+        const devResolve = `DEV=$(hyprctl devices -j | python3 -c 'import json,sys; kbs=json.load(sys.stdin).get("keyboards",[]); print(next((k.get("name","") for k in kbs if k.get("main")), kbs[0].get("name","") if kbs else ""))' 2>/dev/null); `;
         const switchGroup = device.length > 0
             ? ' && hyprctl switchxkblayout "$4" 0'
-            : "";
+            : `; ${devResolve}[ -n "$DEV" ] && hyprctl switchxkblayout "$DEV" 0`;
         Quickshell.execDetached([
             "bash", "-c",
             'python3 "$1" --file "$2" --set input:kb_layout "$3"' + switchGroup,
@@ -295,7 +310,7 @@ Singleton {
     // apply from MaterialThemeLoader was skipped.
     Connections {
         target: Config
-        function onReadyChanged() {
+        function onRevisionChanged() {
             if (Config.ready) {
                 root.applyBorderColors()
                 root.applyFromConfig()

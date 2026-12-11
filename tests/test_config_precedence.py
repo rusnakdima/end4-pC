@@ -84,22 +84,34 @@ class ConfigPrecedenceTests(unittest.TestCase):
         self.assertIn("!mergedReloadTimer.running", self.config)
 
     def test_ready_is_published_only_after_the_merged_layer_is_applied(self):
-        # `ready` drives one-shot consumers (the compositor apply, the
-        # keyboard backlight). If it flips on the first load of the persisted
-        # merged.json, those consumers latch the pre-merge tree and a later
-        # user layer never reaches them.
+        # `ready` is latched publish-once: it is set when the merged tree is
+        # first applied and never cleared again, so a config write cycle that
+        # races a pending apply cannot unload every panel gated on it.
+        # `revision` (incremented on each newly-applied merged cycle) is the
+        # signal for consumers that must re-apply config values later.
         match = re.search(r"FileView \{\n        id: mergedView\n(.*?)\n    \}",
                           self.config, re.S)
         self.assertIsNotNone(match, "mergedView FileView block not found")
         loaded = re.search(r"onLoaded: \{(.*?)\n        \}", match.group(1), re.S)
         self.assertIsNotNone(loaded, "mergedView.onLoaded block not found")
         body = loaded.group(1)
-        self.assertNotIn("root.ready = true", body,
-                         "ready must not be armed by an arbitrary file load")
-        self.assertIn("root.ready = root.mergedApplied", body)
+        self.assertIn("root.ready = true", body)
+        self.assertNotIn("root.ready = false", body,
+                         "ready must be latched, never cleared mid-cycle")
+        self.assertIn("root.revision++", body)
+        self.assertLess(body.index("root.ready = true"),
+                        body.index("root.revision++"),
+                        "ready must be published before revision signals fire")
         self.assertLess(body.index("root.mergedApplied ="),
-                        body.index("root.ready = root.mergedApplied"),
+                        body.index("root.ready = true"),
                         "ready must be derived from the merged-applied flag")
+
+    def test_reapply_consumers_listen_to_revision(self):
+        for rel in ("services/HyprlandConfig.qml", "services/Wallpapers.qml",
+                    "services/LiveWallpaper.qml"):
+            text = (REPO / rel).read_text()
+            self.assertIn("onRevisionChanged", text,
+                          f"{rel} must re-apply config values on revision")
 
     def test_layers_initialise_even_when_the_system_defaults_are_absent(self):
         start = self.config.index("function applyLayers()")

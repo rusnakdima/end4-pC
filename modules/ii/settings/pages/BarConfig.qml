@@ -773,10 +773,12 @@ readonly property var notificationOptions: Config.options.notifications
                             // an unchanged value must not be written back: the
                             // bar button may have reordered the layout since.
                             if (list === Config.options.waffles.bar.keyboardLayouts) return;
-                            Config.options.waffles.bar.keyboardLayouts = list;
-                            Config.options.hyprland.input.kbLayout = list;
-                            if (WM.compositor === "hyprland") {
-                                HyprlandConfig.set("input:kb_layout", list);
+                            const codes = String(list).split(",").map(c => c.trim()).filter(c => c.length > 0);
+                            if (WM.compositor === "hyprland" && codes.length > 0) {
+                                HyprlandConfig.setKeyboardLayout(codes[0], codes);
+                            } else {
+                                Config.options.waffles.bar.keyboardLayouts = list;
+                                Config.options.hyprland.input.kbLayout = list;
                             }
                         }
                     }

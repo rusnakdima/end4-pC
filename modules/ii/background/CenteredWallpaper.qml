@@ -163,7 +163,7 @@ Item {
 
     Connections {
         target: Config
-        function onReadyChanged() {
+        function onRevisionChanged() {
             if (!Config.ready) return
             root.syncProgress()
             root.centeredAnimationReady = true

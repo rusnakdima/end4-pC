@@ -17,6 +17,7 @@ Item {
     property int currentPage: 0
     property bool showingProfile: false
     property bool isMinimal: Config.options.settings.style === "minimal"
+    property int savedReadWriteDelay: Config.readWriteDelay
 
     function goToTarget(target) {
         const idx = root.pages.findIndex(p => p.id === target.page);
@@ -119,6 +120,12 @@ Item {
             HyprlandConfig.applyFromConfig()
         }
         preloadTimer.start()
+    }
+
+    // Restore the delay this panel forced to 0, so leaving Settings does
+    // not leave every later config write racing its own reload.
+    Component.onDestruction: {
+        Config.readWriteDelay = root.savedReadWriteDelay
     }
 
     Timer {

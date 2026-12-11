@@ -108,7 +108,7 @@ sk.close()`
 
     Connections {
         target: Config
-        function onReadyChanged() {
+        function onRevisionChanged() {
             if (Config.ready && root.inShell) root.stopExternalPlayer();
         }
     }
@@ -557,7 +557,7 @@ sk.close()`
 
     Connections {
         target: Config
-        function onReadyChanged() {
+        function onRevisionChanged() {
             if (Config.ready) ensureStartTimer.restart();
         }
     }

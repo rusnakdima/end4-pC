@@ -3,8 +3,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INDICATOR = ROOT / "modules" / "ii" / "bar" / "HyprlandXkbIndicator.qml"
+WAFFLE_BUTTON = ROOT / "modules" / "waffle" / "bar" / "KeyboardLayoutButton.qml"
 HYPR_CONFIG = ROOT / "services" / "HyprlandConfig.qml"
 LAYOUTS = ROOT / "services" / "KeyboardLayouts.qml"
+HYPR_INPUT_PAGE = ROOT / "modules" / "ii" / "settings" / "pages" / "HyprlandInput.qml"
+BAR_CONFIG_PAGE = ROOT / "modules" / "ii" / "settings" / "pages" / "BarConfig.qml"
 
 
 class KeyboardLayoutWheelWiring(unittest.TestCase):
@@ -27,3 +30,27 @@ class KeyboardLayoutWheelWiring(unittest.TestCase):
         text = LAYOUTS.read_text()
         self.assertIn("property string mainDeviceName", text)
         self.assertIn("active.name", text, "the device name comes from the main keyboard in devices -j")
+
+    def test_settings_pages_switch_layout_via_set_keyboard_layout(self):
+        hypr_input = HYPR_INPUT_PAGE.read_text()
+        self.assertIn("setKeyboardLayout(", hypr_input)
+        self.assertNotIn('HyprlandConfig.set("input:kb_layout"', hypr_input,
+                         "plain --set keeps the old active group by name")
+        bar_config = BAR_CONFIG_PAGE.read_text()
+        self.assertIn("setKeyboardLayout(", bar_config)
+
+    def test_bar_apply_layout_does_not_rewrite_kb_layout_leaf(self):
+        for path in (INDICATOR, WAFFLE_BUTTON):
+            text = path.read_text()
+            self.assertNotIn("Config.options.hyprland.input.kbLayout = applied", text,
+                             f"{path.name}: setKeyboardLayout already writes both leaves")
+
+    def test_keyboard_layouts_react_to_activelayout_events(self):
+        text = LAYOUTS.read_text()
+        self.assertIn("activelayout", text,
+                      "indicator must refresh on the Hyprland activelayout event, not only on poll")
+
+    def test_set_keyboard_layout_resolves_device_when_unknown(self):
+        text = HYPR_CONFIG.read_text()
+        self.assertIn("hyprctl devices -j", text,
+                      "device must be resolved inside the switch command when not yet known")

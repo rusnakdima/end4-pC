@@ -36,12 +36,17 @@ ContentPage {
                         model: XkbRules.layouts
                         value: Config.options.hyprland.input.kbLayout
                         onEdited: newValue => {
-                            Config.options.hyprland.input.kbLayout = newValue;
-                            HyprlandConfig.set("input:kb_layout", newValue);
+                            const codes = String(newValue).split(",").map(c => c.trim()).filter(c => c.length > 0);
+                            let effective = newValue;
+                            if (codes.length > 0) {
+                                effective = HyprlandConfig.setKeyboardLayout(codes[0], codes) || newValue;
+                            } else {
+                                Config.options.hyprland.input.kbLayout = newValue;
+                            }
                             // The nth variant belongs to the nth layout, so
                             // changing the layouts can invalidate slots.
                             const variant = String(HyprlandOptions.get("input:kb_variant", ""));
-                            const clean = XkbRules.sanitizeVariant(variant, newValue);
+                            const clean = XkbRules.sanitizeVariant(variant, effective);
                             if (clean !== variant) HyprlandOptions.apply("input:kb_variant", clean);
                         }
                     }

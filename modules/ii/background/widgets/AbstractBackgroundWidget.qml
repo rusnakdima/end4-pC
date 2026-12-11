@@ -76,7 +76,7 @@ AbstractWidget {
     onPlacementStrategyChanged: refreshPlacementIfNeeded()
     Connections {
         target: Config
-        function onReadyChanged() { refreshPlacementIfNeeded() }
+        function onRevisionChanged() { refreshPlacementIfNeeded() }
     }
     function refreshPlacementIfNeeded() {
         if (!Config.ready) return;
