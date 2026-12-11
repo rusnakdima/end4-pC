@@ -689,7 +689,14 @@ def stream_audio(args):
                     texts.append(text.strip())
             info_language = getattr(info, "language", None)
             if info_language:
-                detected_language = info_language
+                # Only lock the language when detection is confident: a
+                # noisy first slice (TV audio) otherwise poisons every
+                # later phrase (observed live: English heard as Georgian).
+                # Low confidence leaves detection open for the next slice.
+                probability = getattr(info, "language_probability", None)
+                detected_language = (
+                    info_language if (probability is None or probability >= 0.85) else ""
+                )
             return " ".join(part for part in texts if part).strip()
         except Exception as exc:
             log("stt: could not transcribe a phrase: %s" % exc)

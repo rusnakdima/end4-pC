@@ -253,6 +253,35 @@ class BackendTests(unittest.TestCase):
         self.assertTrue(voice, stats)
         self.assertGreater(int(voice[0].split("=", 1)[1]), 0)
 
+    def test_stream_does_not_lock_low_confidence_language(self):
+        # A noisy first slice (e.g. TV audio) can misdetect the language;
+        # locking it would force every later phrase into that language
+        # (observed live: English transcribed as Georgian). Only lock
+        # at high detection confidence.
+        class LowConfidenceInfo:
+            language = "ka"
+            language_probability = 0.4
+            duration = 1.25
+
+        class LowConfidenceModel(FakeWhisperModel):
+            def transcribe(self, audio, **kwargs):
+                self.calls.append(kwargs)
+                return iter([FakeSegment(" hello ")]), LowConfidenceInfo()
+
+        stt.import_faster_whisper = lambda: LowConfidenceModel
+        path = self.wav_file(name="speech.wav", frames=24000, tone=True)
+        value, stdout = self.run_capture(
+            lambda: stt.main(["stream", "--audio", path, "--model", "base",
+                              "--language", "auto", "--device", "cpu",
+                              "--compute-type", "int8"])
+        )
+        self.assertEqual(value, 0)
+        lines = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+        results = [line for line in lines if line.get("type") == "result"]
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["segments"], 1)
+        self.assertEqual(results[0]["language"], "")
+
     def test_stream_audio_flush_handles_silence_only_input(self):
         path = self.wav_file(frames=16000)  # silence: no speech, no segment
         result, stdout = self.run_capture(

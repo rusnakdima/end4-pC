@@ -259,7 +259,8 @@ Singleton {
             streaming: root.sttStreaming,
             elapsedSeconds: root.elapsed,
             deliveryMode: root.deliveryMode,
-            lastStderr: root.stderrText
+            lastStderr: root.stderrText,
+            detectedLanguage: root.detectedLanguage
         };
     }
 

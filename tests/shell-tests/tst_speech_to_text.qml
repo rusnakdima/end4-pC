@@ -111,6 +111,7 @@ TestCase {
         compare(typeof status.source, "string");
         compare(typeof status.error, "string");
         compare(typeof status.lastStderr, "string");
+        compare(typeof status.detectedLanguage, "string");
     }
 
     function test_stop_timeout_is_bounded() {
