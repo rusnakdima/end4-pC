@@ -16,6 +16,20 @@ TestCase {
     name: "Ai"
     when: true
 
+    function test_ai_model_carries_its_provider() {
+        // preferredModelId()/provider migration match on model.provider;
+        // without a declared property the value is silently dropped and
+        // no provider (lmstudio/ollama/…) can ever be selected.
+        const model = Ai.aiModelComponent.createObject(null, {
+            "name": "LM Studio: Test",
+            "endpoint": "http://localhost:1234/v1/chat/completions",
+            "model": "test",
+            "api_format": "openai",
+            "provider": "lmstudio"
+        });
+        compare(model.provider, "lmstudio");
+    }
+
     function test_preferred_provider_migration_decision() {
         // Pure decision used by maybeMigrateToPreferredProvider: migrate
         // once when an explicit defaultProvider differs from the saved

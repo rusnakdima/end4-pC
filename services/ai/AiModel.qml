@@ -12,6 +12,10 @@ import QtQuick;
  * - key_get_link: Link to get an API key
  * - key_get_description: Description of pricing and how to get an API key
  * - api_format: The API format of the model. Can be "openai" or "gemini". Default is "openai".
+ * - provider: Which provider family the model belongs to ("gemini", "mistral",
+ *   "ollama", "lmstudio", "vllm", …). Matched by Ai.preferredModelId() against
+ *   ai.defaultProvider; without a declared property the value passed at
+ *   creation is silently dropped and no provider can ever be selected.
  * - extraParams: Extra parameters to be passed to the model. This is a JSON object.
  */
 
@@ -27,6 +31,7 @@ QtObject {
     property string key_get_link
     property string key_get_description
     property string api_format: "openai"
+    property string provider: ""
     property var tools
     property var extraParams: ({})
 }
