@@ -102,6 +102,17 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         self.assertIn("root.hide()", text)
         self.assertIn("VoiceAssistant.chatVisible", text)
 
+    def test_window_size_is_locked_to_config(self):
+        # Without min=max locks the layout's minimum size wins over the
+        # configured width/height and the card opens huge at the top.
+        text = WINDOW.read_text()
+        self.assertIn("minimumWidth: width", text)
+        self.assertIn("maximumWidth: width", text)
+        self.assertIn("minimumHeight: height", text)
+        self.assertIn("maximumHeight: height", text)
+        self.assertIn("Config.options.voiceAssistant.windowWidth", text)
+        self.assertIn("Config.options.voiceAssistant.windowHeight", text)
+
     def test_window_reuses_shared_ai_conversation(self):
         text = WINDOW.read_text()
         self.assertIn("ScriptModel", text)

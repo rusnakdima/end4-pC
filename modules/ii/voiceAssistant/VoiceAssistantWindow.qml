@@ -29,6 +29,12 @@ Window {
     visible: false
     width: Config.options.voiceAssistant.windowWidth
     height: Config.options.voiceAssistant.windowHeight
+    // Lock the configured size: without min/max bounds the layout's
+    // minimum size overrides width/height and the card opens huge.
+    minimumWidth: width
+    maximumWidth: width
+    minimumHeight: height
+    maximumHeight: height
 
     Connections {
         target: VoiceAssistant
