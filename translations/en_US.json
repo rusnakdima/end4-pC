@@ -2026,6 +2026,7 @@
     "Restoring session…": "Restoring session…",
     "Restoring reopens the saved apps.": "Restoring reopens the saved apps.",
     "Session restored to its workspaces": "Session restored to its workspaces",
+    "Session restore will run after unlock": "Session restore will run after unlock",
     "Session deleted": "Session deleted",
     "Session restore action failed": "Session restore action failed",
     "No saved sessions yet": "No saved sessions yet",

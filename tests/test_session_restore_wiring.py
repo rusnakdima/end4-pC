@@ -78,9 +78,27 @@ class SessionRestoreWiringTests(unittest.TestCase):
         # exit callback is released; borrowing the set-restore completion
         # would skip the snapshot.
         self.assertLess(service.index("if (root.pendingPrepareExit) {"),
-                        service.index("const exitCallback"))
+                        service.rindex("root.finishExit()"))
         self.assertIn("root.startPrepareExit(root.pendingPrepareExitEnabled);",
                       service)
+
+    def test_restore_while_locked_is_deferred_until_unlock(self):
+        service = self.text["service"]
+        self.assertIn("property bool pendingRestore", service)
+        self.assertIn("property string pendingRestoreName", service)
+        # The lock check must queue the request before any helper run.
+        restore = service[service.index("function restore(name)"):
+                          service.index("function remove(")]
+        self.assertIn("GlobalStates.screenLocked", restore)
+        self.assertIn("root.pendingRestore = true;", restore)
+        self.assertLess(restore.index("GlobalStates.screenLocked"),
+                        restore.index("root.runAction"))
+        self.assertIn("onScreenLockedChanged", service)
+        self.assertIn('Translation.tr("Session restore will run after unlock")',
+                      service)
+        self.assertIn(
+            "Session restore will run after unlock",
+            json.loads(self.text["locale"]))
 
     def test_ii_session_screen_has_restore_checkbox(self):
         screen = self.text["ii_session"]
@@ -158,6 +176,10 @@ class WorkspacePatchTests(unittest.TestCase):
         self.assertIn("hl.timer(function()", text)
         self.assertIn("sessionctl.sh reconcile", text)
         self.assertIn("timeout = 4000", text)
+        # The idle inhibitor is taken before the daemon starts restoring.
+        self.assertIn("sessionctl.sh inhibit-start", text)
+        self.assertLess(text.index("sessionctl.sh inhibit-start"),
+                        text.index('hl.exec_cmd("hypr-persist")'))
 
     def test_existing_start_handler_is_upgraded_to_schedule_reconcile(self):
         patch = self.load_restore_patch().patch

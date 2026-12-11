@@ -35,6 +35,11 @@ Singleton {
     property bool pendingPrepareExit: false
     property bool pendingPrepareExitEnabled: true
     property bool exitCommitted: false
+    // A restore requested while the session is locked. Placement dispatches
+    // behind the lock screen do not stick, so the request is queued and run
+    // once, right after unlock (see the GlobalStates watcher below).
+    property bool pendingRestore: false
+    property string pendingRestoreName: ""
 
     // Never let a hung hypr-persist save hold logout/reboot/shutdown forever.
     Timer {
@@ -89,6 +94,15 @@ Singleton {
     function restore(name): void {
         const n = (name ?? "").trim();
         if (root.busy) return;
+        // Behind the lock screen the launches and placement dispatches do
+        // not stick (and their failures are invisible), so queue the restore
+        // and run it as soon as the session unlocks.
+        if (GlobalStates.screenLocked) {
+            root.pendingRestore = true;
+            root.pendingRestoreName = n;
+            root.notify(Translation.tr("Session restore will run after unlock"));
+            return;
+        }
         // hypr-persist waits for slow-starting apps before it exits. Tell the
         // user immediately instead of leaving the menu closed and silent for
         // up to a minute.
@@ -134,6 +148,18 @@ Singleton {
     }
 
     Component.onCompleted: root.refresh()
+
+    Connections {
+        target: GlobalStates
+        function onScreenLockedChanged(): void {
+            if (!GlobalStates.screenLocked && root.pendingRestore) {
+                const name = root.pendingRestoreName;
+                root.pendingRestore = false;
+                root.pendingRestoreName = "";
+                root.restore(name);
+            }
+        }
+    }
 
     Process {
         id: statusProc

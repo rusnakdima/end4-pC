@@ -15,11 +15,16 @@
 #   delete <name>   remove a snapshot
 #   set-restore on|off   toggle restore_on_start in the TOML config
 #   prepare-exit on|off  set the flag, then save when enabled
+#   inhibit-start/stop   take/release the idle inhibitor held during restore
 #
 # Overrides (used by the tests and by alternate hypr-persist configs):
 #   HYPERSIST_BIN          path/name of the hypr-persist binary
 #   HYPERSIST_SESSION_DIR  directory holding the .toml session files
 #   HYPERSIST_CONFIG       path to hypr-persist.toml
+#   END4PC_LOCK_MARKER     lock-state marker file (default: runtime dir)
+#   END4PC_LOCKED          force locked (1) / unlocked (0) detection, tests
+#   SESSIONCTL_LOCK_WAIT_SEC / SESSIONCTL_RECONCILE_PASSES / delays, tests
+#   SYSTEMCTL_BIN / SYSTEMD_RUN_BIN  inhibitor plumbing, tests
 #
 set -uo pipefail
 
@@ -32,6 +37,12 @@ LAYOUT_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/layout.py"
 
 emit() { printf '%s\n' "$1"; }
 
+# JSON string literal == Lua double-quoted string for the values we embed
+# (workspace/monitor names, launch commands): both escape " and \ alike.
+lua_quote() {
+    python3 -c 'import json,sys; print(json.dumps(sys.argv[1], ensure_ascii=False))' "$1"
+}
+
 # Regenerate the workspace→monitor bindings from the snapshot just written.
 # A missing hyprctl (offline tests, no compositor) is not an error; a failed
 # write of the generated file is.
@@ -43,25 +54,127 @@ write_workspace_rules() {
         --monitors-json "$monitors" --file "$WORKSPACES_FILE" >/dev/null 2>&1
 }
 
+# --- lock awareness ---------------------------------------------------------
+# Placement dispatches issued while the session is locked do not stick, and
+# the failure is invisible behind the lock screen. Restores therefore wait
+# (bounded) for unlock before reconciling, and retry over a few passes for
+# slow-starting apps. The QML service additionally defers a manual restore
+# requested while locked until unlock; this layer covers the login path
+# (the hypr-persist daemon has already restored by then) and direct CLI use.
+#
+# Locked state comes from the shell's own marker ($XDG_RUNTIME_DIR/
+# end4-pC-locked, holding the Hyprland instance signature; a blank marker
+# means unlocked — see GlobalStates.qml), with END4PC_LOCKED as a test
+# override. During a restore we also hold a logind idle inhibitor through a
+# transient systemd unit: best-effort protection against an idle lock firing
+# mid-restore (e.g. a 5 s idle timeout straight after login, before any
+# input). It never touches the lock screen itself, and RuntimeMaxSec bounds
+# a leaked holder.
+LOCK_MARKER_FILE="${END4PC_LOCK_MARKER:-${XDG_RUNTIME_DIR:-/tmp}/end4-pC-locked}"
+LOCK_WAIT_SEC="${SESSIONCTL_LOCK_WAIT_SEC:-120}"
+LOCK_POLL_SEC="${SESSIONCTL_LOCK_POLL_SEC:-2}"
+RECONCILE_PASSES="${SESSIONCTL_RECONCILE_PASSES:-3}"
+RECONCILE_DELAY_SEC="${SESSIONCTL_RECONCILE_DELAY_SEC:-5}"
+SYSTEMCTL_BIN="${SYSTEMCTL_BIN:-systemctl}"
+SYSTEMD_RUN_BIN="${SYSTEMD_RUN_BIN:-systemd-run}"
+INHIBIT_UNIT="${SESSIONCTL_INHIBIT_UNIT:-end4pc-restore-inhibit}"
+INHIBIT_MAXSEC="${SESSIONCTL_INHIBIT_MAXSEC:-900}"
+
+INHIBIT_HELD=0
+FOCUS_PRIOR=""
+FOCUS_RESTORE_PENDING=0
+
+inhibit_stop() {
+    [[ -n "${SESSIONCTL_NO_INHIBIT:-}" ]] && return 0
+    command -v "$SYSTEMCTL_BIN" >/dev/null 2>&1 || return 0
+    "$SYSTEMCTL_BIN" --user stop "$INHIBIT_UNIT.service" >/dev/null 2>&1 || true
+}
+
+inhibit_start() {
+    [[ -n "${SESSIONCTL_NO_INHIBIT:-}" ]] && return 0
+    command -v "$SYSTEMD_RUN_BIN" >/dev/null 2>&1 || return 0
+    # A duplicate start (unit already held from the login block) fails and is
+    # ignored; INHIBIT_HELD still marks this process as responsible for the
+    # final stop, bounded by RuntimeMaxSec either way.
+    "$SYSTEMD_RUN_BIN" --user --collect --unit="$INHIBIT_UNIT" \
+        -p "RuntimeMaxSec=${INHIBIT_MAXSEC}s" \
+        systemd-inhibit --what=idle --who=end4-pC --why="Session restore" \
+        --mode=block sleep "$INHIBIT_MAXSEC" >/dev/null 2>&1 || true
+    INHIBIT_HELD=1
+}
+
+# Single EXIT trap: always hand focus_on_activate back and release the idle
+# inhibitor, even when a pass fails halfway.
+cleanup_restore() {
+    if [[ $FOCUS_RESTORE_PENDING == 1 && -n "$FOCUS_PRIOR" ]]; then
+        "$HYPRCTL" keyword misc:focus_on_activate "$FOCUS_PRIOR" >/dev/null 2>&1 || true
+        FOCUS_RESTORE_PENDING=0
+    fi
+    if [[ $INHIBIT_HELD == 1 ]]; then
+        inhibit_stop
+        INHIBIT_HELD=0
+    fi
+}
+trap cleanup_restore EXIT
+
+is_locked() {
+    case "${END4PC_LOCKED:-}" in
+        1|true|yes) return 0 ;;
+        0|false|no) return 1 ;;
+    esac
+    local marker sig
+    marker=$(tr -d '[:space:]' < "$LOCK_MARKER_FILE" 2>/dev/null) || marker=""
+    [[ -n "$marker" ]] || return 1
+    sig="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+    [[ -z "$sig" || "$marker" == "$sig" ]]
+}
+
+wait_until_unlocked() {
+    local max_polls poll=0
+    max_polls=$(awk -v w="$LOCK_WAIT_SEC" -v p="$LOCK_POLL_SEC" \
+        'BEGIN { if (p <= 0) p = 1; n = int(w / p); print (n < 1 ? 1 : n) }' \
+        2>/dev/null) || max_polls=60
+    [[ "$max_polls" =~ ^[0-9]+$ ]] || max_polls=60
+    while is_locked; do
+        if (( poll >= max_polls )); then return 1; fi
+        sleep "$LOCK_POLL_SEC" 2>/dev/null || sleep 1
+        poll=$((poll + 1))
+    done
+    return 0
+}
+
 # After upstream restore: put saved workspaces back on their saved monitors
 # (now that windows exist) and relaunch any window that did not come up.
+# Waits for unlock first, then makes up to RECONCILE_PASSES passes, each
+# relaunched window only once per invocation so slow apps are not duplicated.
 reconcile_restore() {
-    local session="$1" monitors clients prior pair ws mon missing
+    local session="$1" monitors clients prior ws mon missing pass relaunched_this key
+    inhibit_start
+    wait_until_unlocked || true
+
     monitors=$("$HYPRCTL" -j monitors 2>/dev/null) || return 0
     [[ -n "$monitors" ]] || return 0
-    clients=$("$HYPRCTL" -j clients 2>/dev/null) || return 0
 
     prior=$("$HYPRCTL" -j getoption misc:focus_on_activate 2>/dev/null \
         | python3 -c 'import json,sys
 try: print("true" if json.load(sys.stdin).get("bool") else "false")
 except Exception: print("true")' 2>/dev/null)
     [[ -n "$prior" ]] || prior=true
+    FOCUS_PRIOR="$prior"
+    FOCUS_RESTORE_PENDING=1
     "$HYPRCTL" keyword misc:focus_on_activate false >/dev/null 2>&1 || true
 
-    while IFS=$'\t' read -r ws mon; do
-        [[ -n "$ws" && -n "$mon" ]] || continue
-        "$HYPRCTL" dispatch moveworkspacetomonitor "$ws" "$mon" >/dev/null 2>&1 || true
-    done < <(python3 - "$session" "$monitors" <<'PY'
+    local -A relaunched=()
+    for ((pass = 1; pass <= RECONCILE_PASSES; pass++)); do
+        clients=$("$HYPRCTL" -j clients 2>/dev/null) || clients="[]"
+        [[ -n "$clients" ]] || clients="[]"
+
+        while IFS=$'\t' read -r ws mon; do
+            [[ -n "$ws" && -n "$mon" ]] || continue
+            # Lua dispatcher form: the legacy `dispatch moveworkspacetomonitor`
+            # spelling is parsed as Lua by current Hyprland and always errors.
+            "$HYPRCTL" dispatch "hl.dsp.workspace.move({ workspace = $(lua_quote "$ws"), monitor = $(lua_quote "$mon") })" >/dev/null 2>&1 || true
+        done < <(python3 - "$session" "$monitors" 2>/dev/null <<'PY'
 import json, sys, tomllib
 session, monitors_json = sys.argv[1], sys.argv[2]
 with open(session, "rb") as fh:
@@ -74,21 +187,31 @@ for w in windows:
         seen.add(pair)
         print("%s\t%s" % pair)
 PY
-    )
+        )
 
-    missing=$(python3 "$LAYOUT_PY" missing --session "$session" \
-        --clients-json "$clients" 2>/dev/null) || missing="[]"
-    while IFS=$'\t' read -r ws cmd; do
-        [[ -n "$ws" && -n "$cmd" ]] || continue
-        "$HYPRCTL" dispatch exec "[workspace $ws silent] $cmd" >/dev/null 2>&1 || true
-    done < <(printf '%s' "$missing" | python3 -c 'import json,sys
+        missing=$(python3 "$LAYOUT_PY" missing --session "$session" \
+            --clients-json "$clients" 2>/dev/null) || missing="[]"
+        relaunched_this=0
+        while IFS=$'\t' read -r ws cmd; do
+            [[ -n "$ws" && -n "$cmd" ]] || continue
+            key="$ws|$cmd"
+            [[ -n "${relaunched[$key]:-}" ]] && continue
+            relaunched[$key]=1
+            relaunched_this=$((relaunched_this + 1))
+            # Lua form of the old `[workspace <ws> silent] <cmd>` exec rule.
+            "$HYPRCTL" eval "hl.exec_cmd($(lua_quote "$cmd"), { workspace = $(lua_quote "$ws silent") })" >/dev/null 2>&1 || true
+        done < <(printf '%s' "$missing" | python3 -c 'import json,sys
 try:
     for w in json.load(sys.stdin):
         print(str(w.get("workspace","")) + "\t" + str(w.get("launch_cmd","")))
 except Exception:
     pass' 2>/dev/null)
 
-    "$HYPRCTL" keyword misc:focus_on_activate "$prior" >/dev/null 2>&1 || true
+        # Nothing new relaunched: every saved window is either live or was
+        # already relaunched by an earlier pass. More passes cannot help.
+        if (( relaunched_this == 0 || pass >= RECONCILE_PASSES )); then break; fi
+        sleep "$RECONCILE_DELAY_SEC" 2>/dev/null || sleep 1
+    done
 }
 
 # Upstream defaults restore_on_start to true, so a missing key or config file
@@ -216,13 +339,16 @@ case "${1:-}" in
         error=""
         if [[ $flag == true ]]; then
             if command -v "$BIN" >/dev/null 2>&1; then
-                if "$BIN" save >/dev/null 2>&1; then
+                save_rc=0
+                save_err=$("$BIN" save 2>&1 >/dev/null) || save_rc=$?
+                if [[ $save_rc -eq 0 ]]; then
                     saved=true
                     if ! write_workspace_rules "$SESSION_DIR/last.toml"; then
                         error="could not write workspace rules"
                     fi
                 else
-                    error="hypr-persist save failed"
+                    detail=$(printf '%s' "$save_err" | head -n 1 | cut -c1-200)
+                    error="hypr-persist save failed${detail:+: $detail}"
                 fi
             else
                 error="hypr-persist is not installed: $BIN"
@@ -237,14 +363,20 @@ case "${1:-}" in
         action="$1"
         name="${2:-}"
         require_binary
+        # Hold the idle inhibitor across a restore (spawn + reconcile); the
+        # EXIT trap releases it on every path below.
+        [[ "$action" == restore ]] && inhibit_start
+        rc=0
         if [[ -n "$name" ]]; then
-            "$BIN" "$action" "$name" >/dev/null 2>&1
+            err_out=$("$BIN" "$action" "$name" 2>&1 >/dev/null) || rc=$?
         else
-            "$BIN" "$action" >/dev/null 2>&1
+            err_out=$("$BIN" "$action" 2>&1 >/dev/null) || rc=$?
         fi
-        if [[ $? -ne 0 ]]; then
-            emit "$(jq -nc --arg action "$action" \
-                '{ok: false, action: $action, error: "hypr-persist action failed"}')"
+        if [[ $rc -ne 0 ]]; then
+            detail=$(printf '%s' "$err_out" | head -n 1 | cut -c1-200)
+            emit "$(jq -nc --arg action "$action" --arg detail "$detail" \
+                '{ok: false, action: $action,
+                  error: ("hypr-persist action failed" + (if $detail == "" then "" else ": " + $detail end))}')"
             exit 1
         fi
         if [[ "$action" == restore ]]; then
@@ -263,13 +395,32 @@ case "${1:-}" in
             exit 2
         fi
         require_binary
-        "$BIN" delete "$name" >/dev/null 2>&1
-        if [[ $? -ne 0 ]]; then
-            emit "$(jq -nc --arg name "$name" \
-                '{ok: false, action: "delete", name: $name, error: "hypr-persist action failed"}')"
+        rc=0
+        err_out=$("$BIN" delete "$name" 2>&1 >/dev/null) || rc=$?
+        if [[ $rc -ne 0 ]]; then
+            detail=$(printf '%s' "$err_out" | head -n 1 | cut -c1-200)
+            emit "$(jq -nc --arg name "$name" --arg detail "$detail" \
+                '{ok: false, action: "delete", name: $name,
+                  error: ("hypr-persist action failed" + (if $detail == "" then "" else ": " + $detail end))}')"
             exit 1
         fi
         emit "$(jq -nc --arg name "$name" '{ok: true, action: "delete", name: $name}')"
+        ;;
+
+    inhibit-start)
+        # Called from the Hyprland start handler before the daemon starts
+        # restoring. Disarm the EXIT trap so the inhibitor outlives this
+        # short-lived process; reconcile/restore release it when done, and
+        # RuntimeMaxSec bounds it if neither runs.
+        inhibit_start
+        trap - EXIT
+        emit '{"ok": true, "action": "inhibit-start"}'
+        ;;
+
+    inhibit-stop)
+        inhibit_stop
+        trap - EXIT
+        emit '{"ok": true, "action": "inhibit-stop"}'
         ;;
 
     reconcile)
@@ -280,7 +431,7 @@ case "${1:-}" in
         ;;
 
     *)
-        emit '{"ok": false, "error": "usage: sessionctl.sh list|status|save [name]|restore [name]|delete <name>|set-restore on|off|prepare-exit on|off|reconcile"}'
+        emit '{"ok": false, "error": "usage: sessionctl.sh list|status|save [name]|restore [name]|delete <name>|set-restore on|off|prepare-exit on|off|inhibit-start|inhibit-stop|reconcile"}'
         exit 2
         ;;
 esac

@@ -20,6 +20,13 @@ END = "-- <<< end4-pC session restore"
 COMMENT = "-- end4-pC: session restore — reopen the last workspace layout on login."
 DAEMON_LINE = 'hl.exec_cmd("hypr-persist")'
 
+# Take the restore idle inhibitor before the daemon starts spawning windows,
+# so an idle lock (however short its timeout) cannot fire mid-restore.
+# sessionctl's reconcile/restore releases it when placement is done.
+INHIBIT_LINE = ('hl.exec_cmd("bash " .. HOME .. '
+                '"/.config/quickshell/end4-pC/scripts/hypr-session-restore/'
+                'sessionctl.sh inhibit-start")')
+
 RECONCILE_LINE = ('hl.exec_cmd("bash " .. HOME .. '
                   '"/.config/quickshell/end4-pC/scripts/hypr-session-restore/'
                   'sessionctl.sh reconcile")')
@@ -28,6 +35,7 @@ MANAGED_BLOCK = "\n".join((
     START,
     COMMENT,
     'hl.on("hyprland.start", function()',
+    "    " + INHIBIT_LINE,
     "    " + DAEMON_LINE,
     "    hl.timer(function()",
     "        " + RECONCILE_LINE,
@@ -56,7 +64,7 @@ def has_managed_block(text: str) -> bool:
         return False
     block = text[text.index(START):text.index(END)]
     return ("hyprland.start" in block and DAEMON_LINE in block
-            and RECONCILE_LINE in block)
+            and INHIBIT_LINE in block and RECONCILE_LINE in block)
 
 
 def patch(text: str) -> tuple[str, int]:

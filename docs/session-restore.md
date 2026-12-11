@@ -109,6 +109,34 @@ did not appear, using `workspace <n> silent`. Focus stealing is suppressed for
 that pass. A monitor that is no longer connected is skipped; its workspaces use
 Hyprland's default placement rather than an invented monitor name.
 
+## Lock screen during restore
+
+Placement dispatches issued while the session is locked do not stick, so a
+restore that runs behind the lock screen loses window/workspace placement —
+silently, because the lock screen hides both the failure and the
+notification. This applies however the lock was triggered: a manual lock, a
+lock at startup, or an idle lock firing straight after login (before any
+input, an idle timeout of a few seconds expires while apps are still being
+spawned).
+
+Three layers keep restore correct without touching the lock screen itself:
+
+- **Idle inhibitor.** `sessionctl.sh restore`/`reconcile` hold a logind idle
+  inhibitor (`end4pc-restore-inhibit`, a transient systemd unit wrapping
+  `systemd-inhibit --what=idle`, bounded by `RuntimeMaxSec`) for the duration
+  of the restore. The Hyprland start block takes it before the daemon starts,
+  so an idle lock cannot fire mid-restore. It is independent of the shell's
+  persisted "Keep awake" toggle, and a leaked holder expires on its own.
+- **Deferred manual restore.** A `sessionRestore restore` IPC (or shell call)
+  made while locked is queued in `services/SessionRestore.qml` and run once,
+  immediately after unlock.
+- **Waiting, retrying reconcile.** The login reconcile waits (bounded) until
+  the session is unlocked — locked state is read from the shell's
+  `$XDG_RUNTIME_DIR/end4-pC-locked` marker — then makes up to three passes,
+  relaunching each still-missing window only once per invocation so
+  slow-starting apps are not duplicated. `misc:focus_on_activate` and the
+  idle inhibitor are restored by a trap even if a pass fails.
+
 ## Limitations
 
 - Hyprland has no stable full-layout restore API. Floating geometry is

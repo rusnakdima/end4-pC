@@ -11,6 +11,8 @@ import os
 import shlex
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -29,8 +31,23 @@ class SessionCtlTests(unittest.TestCase):
         self.env = dict(os.environ)
         self.env["HYPERSIST_SESSION_DIR"] = str(self.sessions)
         self.env["HYPERSIST_CONFIG"] = str(self.config)
+        # Never touch the real user manager from unit tests: record the
+        # idle-inhibitor plumbing calls instead.
+        self.inhibit_log = self.root / "inhibit.log"
+        self.env["SYSTEMCTL_BIN"] = str(self._fake_tool("systemctl"))
+        self.env["SYSTEMD_RUN_BIN"] = str(self._fake_tool("systemd-run"))
         if not HELPER.exists():
             self.fail("session helper is missing: %s" % HELPER)
+
+    def _fake_tool(self, name):
+        path = self.root / name
+        path.write_text(
+            "#!/usr/bin/env bash\n"
+            "printf '%s %s\\n' \"" + name + "\" \"$*\" >> "
+            + shlex.quote(str(self.inhibit_log)) + "\n"
+        )
+        path.chmod(0o755)
+        return path
 
     def write_config(self, restore=True):
         self.config.write_text(
@@ -236,8 +253,23 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.env["HYPERSIST_SESSION_DIR"] = str(self.sessions)
         self.env["HYPERSIST_CONFIG"] = str(self.config)
         self.env["HYPRLAND_WORKSPACES_FILE"] = str(self.workspaces)
+        # Multi-pass reconcile must not slow the suite down.
+        self.env["SESSIONCTL_RECONCILE_DELAY_SEC"] = "0"
+        self.inhibit_log = self.root / "inhibit.log"
+        self.env["SYSTEMCTL_BIN"] = str(self._fake_tool("systemctl"))
+        self.env["SYSTEMD_RUN_BIN"] = str(self._fake_tool("systemd-run"))
         helper = REPO / "scripts/hypr-session-restore/sessionctl.sh"
         self.helper = helper
+
+    def _fake_tool(self, name):
+        path = self.root / name
+        path.write_text(
+            "#!/usr/bin/env bash\n"
+            "printf '%s %s\\n' \"" + name + "\" \"$*\" >> "
+            + shlex.quote(str(self.inhibit_log)) + "\n"
+        )
+        path.chmod(0o755)
+        return path
 
     def fake_binary(self, session_text=None):
         path = self.root / "hypr-persist"
@@ -268,7 +300,7 @@ class SessionLayoutRestoreTests(unittest.TestCase):
             "printf '%s\\n' '{\"bool\": true}' ;;\n"
         )
         if fail_dispatch:
-            body += "  'dispatch moveworkspacetomonitor 1 eDP-1') exit 1 ;;\n"
+            body += "  'dispatch hl.dsp.workspace.move({ workspace = \"1\", monitor = \"eDP-1\" })') exit 1 ;;\n"
         body += "esac\nexit 0\n"
         path.write_text(body)
         path.chmod(0o755)
@@ -332,8 +364,8 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = log.read_text()
         self.assertIn("keyword misc:focus_on_activate false", calls)
-        self.assertIn("dispatch moveworkspacetomonitor 1 eDP-1", calls)
-        self.assertIn('dispatch exec [workspace 11 silent] /opt/zen/zen', calls)
+        self.assertIn('hl.dsp.workspace.move({ workspace = "1", monitor = "eDP-1" })', calls)
+        self.assertIn('hl.exec_cmd("/opt/zen/zen", { workspace = "11 silent" })', calls)
         self.assertTrue(calls.rstrip().endswith("keyword misc:focus_on_activate true"),
                         calls)
 
@@ -352,8 +384,8 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(binary_log.exists(), "reconcile must not restore twice")
         calls = log.read_text()
-        self.assertIn("dispatch moveworkspacetomonitor 1 eDP-1", calls)
-        self.assertIn('dispatch exec [workspace 11 silent] /opt/zen/zen', calls)
+        self.assertIn('hl.dsp.workspace.move({ workspace = "1", monitor = "eDP-1" })', calls)
+        self.assertIn('hl.exec_cmd("/opt/zen/zen", { workspace = "11 silent" })', calls)
 
     def test_restore_without_hyprctl_still_succeeds(self):
         (self.sessions / "last.toml").write_text(self.SESSION)
@@ -371,6 +403,92 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(log.read_text().rstrip().endswith(
             "keyword misc:focus_on_activate true"))
+
+    def test_restore_holds_and_releases_the_idle_inhibitor(self):
+        (self.sessions / "last.toml").write_text(self.SESSION)
+        binary = self.fake_binary()
+        hyprctl, _ = self.fake_hyprctl()
+        result = self.run_helper("restore", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.inhibit_log.read_text()
+        self.assertIn("systemd-run --user --collect --unit=end4pc-restore-inhibit",
+                      calls)
+        self.assertIn("systemd-inhibit --what=idle", calls)
+        # Released after the restore, on the success path.
+        self.assertTrue(calls.rstrip().endswith(
+            "systemctl --user stop end4pc-restore-inhibit.service"), calls)
+
+    def test_inhibit_start_and_stop_commands(self):
+        result = self.run_helper("inhibit-start")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIs(json.loads(result.stdout)["ok"], True)
+        # inhibit-start must not release what it just took (no EXIT trap).
+        self.assertNotIn("stop end4pc-restore-inhibit", self.inhibit_log.read_text())
+        result = self.run_helper("inhibit-stop")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("systemctl --user stop end4pc-restore-inhibit.service",
+                      self.inhibit_log.read_text())
+
+    def test_reconcile_waits_for_unlock_before_dispatching(self):
+        (self.sessions / "last.toml").write_text(self.SESSION)
+        binary = self.fake_binary()
+        hyprctl, log = self.fake_hyprctl(clients="[]")
+        marker = self.root / "end4-pC-locked"
+        marker.write_text("test-sig\n")
+        env = dict(self.env)
+        env["HYPRLAND_INSTANCE_SIGNATURE"] = "test-sig"
+        env["END4PC_LOCK_MARKER"] = str(marker)
+        env["SESSIONCTL_LOCK_WAIT_SEC"] = "10"
+        env["SESSIONCTL_LOCK_POLL_SEC"] = "1"
+        env["HYPERSIST_BIN"] = str(binary)
+        env["HYPRCTL_BIN"] = str(hyprctl)
+
+        def unlock_soon():
+            time.sleep(1.5)
+            marker.write_text(" \n")
+
+        threading.Thread(target=unlock_soon, daemon=True).start()
+        started = time.monotonic()
+        result = subprocess.run([str(self.helper), "reconcile"], env=env,
+                                text=True, capture_output=True)
+        elapsed = time.monotonic() - started
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # The dispatch must not have happened behind the lock: the helper
+        # had to wait for the unlock (~1.5 s) first.
+        self.assertGreaterEqual(elapsed, 1.0)
+        self.assertIn('hl.dsp.workspace.move({ workspace = "1", monitor = "eDP-1" })', log.read_text())
+
+    def test_reconcile_relaunches_each_missing_window_once_across_passes(self):
+        (self.sessions / "last.toml").write_text(self.SESSION)
+        binary = self.fake_binary()
+        hyprctl, log = self.fake_hyprctl(clients="[]")
+        result = self.run_helper("reconcile", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = log.read_text()
+        # Both windows are missing on every pass (static fake client list),
+        # but each may be relaunched only once per reconcile invocation.
+        self.assertEqual(calls.count('hl.exec_cmd("kitty", { workspace = "1 silent" })'), 1)
+        self.assertEqual(
+            calls.count('hl.exec_cmd("/opt/zen/zen", { workspace = "11 silent" })'), 1)
+
+    def test_restore_failure_reports_stderr_and_releases_inhibitor(self):
+        (self.sessions / "last.toml").write_text(self.SESSION)
+        path = self.root / "hypr-persist"
+        path.write_text(
+            "#!/usr/bin/env bash\n"
+            "echo 'boom: no socket' >&2\n"
+            "exit 3\n"
+        )
+        path.chmod(0o755)
+        hyprctl, _ = self.fake_hyprctl()
+        result = self.run_helper("restore", binary=path, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIs(payload["ok"], False)
+        self.assertIn("hypr-persist action failed", payload["error"])
+        self.assertIn("boom: no socket", payload["error"])
+        self.assertIn("systemctl --user stop end4pc-restore-inhibit.service",
+                      self.inhibit_log.read_text())
 
 
 if __name__ == "__main__":

@@ -81,6 +81,21 @@ class ExecsPatchTests(unittest.TestCase):
         self.assertEqual(changes, 0)
         self.assertEqual(patched, original)
 
+    def test_inhibit_starts_before_the_daemon(self):
+        patched, changes = self.patch.patch('hl.exec_cmd("some-app")\n')
+        self.assertEqual(changes, 1)
+        self.assertIn("sessionctl.sh inhibit-start", patched)
+        self.assertLess(patched.index("sessionctl.sh inhibit-start"),
+                        patched.index(DAEMON_LINE))
+
+    def test_block_without_the_inhibit_line_is_upgraded(self):
+        patched, _ = self.patch.patch("-- user\n")
+        old = patched.replace("inhibit-start", "old-inhibit")
+        upgraded, changes = self.patch.patch(old)
+        self.assertEqual(changes, 1)
+        self.assertIn("sessionctl.sh inhibit-start", upgraded)
+        self.assertNotIn("old-inhibit", upgraded)
+
     def test_cli_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             conf = pathlib.Path(tmp) / "execs.lua"
