@@ -94,11 +94,12 @@ Singleton {
     // newer recording.
     property int captureGeneration: 0
 
-    // The backend transcribes after the capture ends, so the process stays alive
-    // for as long as the inference takes (up to 5 minutes of audio, which on a
-    // CPU with the large model can take several minutes). Only kill it when it
-    // clearly hangs.
-    property int stopTimeoutMs: 600000
+    // The backend transcribes in stream mode phrase by phrase while
+    // recording; after the stop marker only the final flush slice remains,
+    // which takes seconds on a healthy backend. 90 s is a generous bound
+    // that still rescues the UI from a slice stuck in a decode loop
+    // (observed live: minutes at 370% CPU with a 10 minute timeout).
+    property int stopTimeoutMs: 90000
 
     signal transcriptReady(string text)
     signal transcriptSegment(string text)
@@ -269,6 +270,13 @@ Singleton {
         if (sttProcess.running) {
             sttProcess.running = false;
         }
+        // Reap backends orphaned by a previous shell instance (a shell
+        // restart does not kill Process children): left alone they keep
+        // transcribing and compete for CPU with the new session. The
+        // bracket pattern keeps pkill from matching its own command line.
+        Quickshell.execDetached([
+            "bash", "-c", 'pkill -TERM -f "[a]i/stt/stt.py" 2>/dev/null; true'
+        ]);
         root.captureGeneration += 1;
         sttProcess.command = root.buildCommand(root.liveTyping ? "stream" : "record");
         sttProcess.generation = root.captureGeneration;

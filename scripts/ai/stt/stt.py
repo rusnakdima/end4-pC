@@ -258,6 +258,18 @@ def load_model(WhisperModel, model_id, device, compute_type):
     emit_error("could not load whisper model '%s': %s" % (model_id, last_error))
 
 
+def token_budget(audio_seconds):
+    """Decode token bound for a slice/record of this many seconds.
+
+    Clear speech needs only a few tokens per second; an unbounded decode
+    of a noisy or musical slice can loop for minutes generating repeated
+    tokens (observed live at 370% CPU on a 14 s recording). The floor
+    keeps very short phrases fully decodable, the cap keeps the bound
+    meaningful on long one-shot recordings.
+    """
+    return max(64, min(1500, int(round(float(audio_seconds) * 8))))
+
+
 def transcribe_audio(path, model_id, language, device, compute_type):
     """Transcribe an audio file and return the result payload."""
     WhisperModel = import_faster_whisper()
@@ -281,7 +293,9 @@ def transcribe_audio(path, model_id, language, device, compute_type):
         # Greedy decoding is several times faster than the default beam of 5
         # with a small accuracy trade-off; dictation already uses beam_size=1.
         segments, info = model.transcribe(
-            samples, language=whisper_language, vad_filter=True, beam_size=1
+            samples, language=whisper_language, vad_filter=True, beam_size=1,
+            max_new_tokens=token_budget(len(samples) / SAMPLE_RATE),
+            no_repeat_ngram_size=3,
         )
         texts = []
         detected_language = whisper_language or ""
@@ -658,9 +672,14 @@ def stream_audio(args):
                 chunk,
                 language=language,
                 beam_size=1,
-                vad_filter=False,
+                # VAD-filtering the slice strips music/noise spans that
+                # otherwise send the decoder into minutes-long repetition
+                # loops; the token bound caps what is left.
+                vad_filter=True,
                 without_timestamps=True,
                 condition_on_previous_text=False,
+                max_new_tokens=token_budget(chunk.size / SAMPLE_RATE),
+                no_repeat_ngram_size=3,
             )
             texts = []
             for segment in segments:

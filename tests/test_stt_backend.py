@@ -207,6 +207,35 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(results[0]["text"], "hello world")
         self.assertEqual(results[0]["segments"], 1)
 
+    def test_token_budget_bounds_decode_length(self):
+        self.assertEqual(stt.token_budget(0), 64)
+        self.assertEqual(stt.token_budget(10), 80)
+        self.assertEqual(stt.token_budget(100000), 1500)
+
+    def test_stream_transcribe_filters_vad_and_bounds_tokens(self):
+        # Stream slices must run the VAD filter and a bounded token budget:
+        # unbounded decoding of a noisy slice loops for minutes (observed
+        # live: 4+ minutes at 370% CPU on a 14 s recording).
+        path = self.wav_file(name="speech.wav", frames=24000, tone=True)
+        value, _stdout = self.run_capture(
+            lambda: stt.main(["stream", "--audio", path, "--model", "base",
+                              "--language", "en", "--device", "cpu",
+                              "--compute-type", "int8"])
+        )
+        self.assertEqual(value, 0)
+        calls = FakeWhisperModel.instances[0].calls
+        self.assertTrue(calls)
+        for call in calls:
+            self.assertEqual(call.get("vad_filter"), True)
+            self.assertIn("max_new_tokens", call)
+            self.assertGreaterEqual(call["max_new_tokens"], 64)
+            self.assertLessEqual(call["max_new_tokens"], 224)
+
+    def test_transcribe_audio_bounds_decode_tokens(self):
+        stt.transcribe_audio(self.wav_file(), "base", "en", "cpu", "int8")
+        call = FakeWhisperModel.instances[0].calls[0]
+        self.assertEqual(call.get("max_new_tokens"), 64)
+
     def test_stream_audio_logs_vad_stats_to_stderr(self):
         # A silent VAD failure must be measurable: the stream logs peak
         # energy and voice-frame counts to stderr (stdout stays JSON-only).

@@ -112,6 +112,12 @@ TestCase {
         compare(typeof status.error, "string");
     }
 
+    function test_stop_timeout_is_bounded() {
+        // A backend stuck in one transcription must be killed in 90 s,
+        // not left running (and the UI hung) for ten minutes.
+        compare(SpeechToText.stopTimeoutMs, 90000);
+    }
+
     function test_delivery_mode_defaults_to_the_config() {
         const savedTarget = SpeechToText.sessionTarget;
         const savedElapsed = SpeechToText.elapsed;

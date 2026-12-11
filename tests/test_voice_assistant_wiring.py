@@ -179,6 +179,12 @@ class VoiceAssistantWiringTest(unittest.TestCase):
     def test_speech_to_text_reports_status(self):
         self.assertIn("function status()", STT.read_text())
 
+    def test_launch_capture_reaps_orphaned_backends(self):
+        launch = block(STT, "function launchCapture", 1400)
+        self.assertIn("pkill", launch)
+        # Bracket pattern: matches the backend cmdline, not pkill's own.
+        self.assertIn("[a]i/stt/stt.py", launch)
+
     def test_window_shows_transcribing_and_error_state(self):
         text = WINDOW.read_text()
         self.assertIn("SpeechToText.transcribing", text)
