@@ -110,6 +110,34 @@ class SyncUserRegistryTests(unittest.TestCase):
         self.assertFalse((self.user_layer / "hypr/custom/keybind-overlay.json").exists())
         self.assertFalse((self.user_layer / "hypr/hypr-persist.toml").exists())
 
+    def test_undeclared_live_edits_are_backed_up_before_overwrite(self):
+        # Only declared files are auto-restored, but no user content may be
+        # lost: a live-only file (rsync --delete would remove it) and a hand
+        # edit to a project file must both land in a timestamped backup
+        # before the deploy overwrites them.
+        live_only = self.qs / "my-user-note.txt"
+        live_only.write_text("keep me\n")
+        edited_rel = "systemd/user/end4pc-lock-guard.service"
+        edited = self.qs / edited_rel
+        edited.parent.mkdir(parents=True, exist_ok=True)
+        edited.write_text("USER EDIT\n")
+
+        proc = self.run_sync()
+        self.assertEqual(proc.returncode, 0, proc.stdout + "\n" + proc.stderr)
+
+        backup_roots = sorted((self.sync_dir / "backups").glob("*/quickshell"))
+        self.assertTrue(backup_roots, "no safety backup was written to .sync/backups/")
+        saved = {str(p.relative_to(root)) for root in backup_roots for p in root.rglob("*") if p.is_file()}
+        self.assertIn("my-user-note.txt", saved)
+        self.assertIn(edited_rel, saved)
+        self.assertEqual((backup_roots[0] / edited_rel).read_text(), "USER EDIT\n")
+        self.assertIn("saved 2 overwritten/deleted live file(s)", proc.stdout)
+
+        # The deploy still lands the project version in the live tree; the
+        # live-only file is gone from the tree but survives in the backup.
+        self.assertEqual(edited.read_text(), (self.checkout / edited_rel).read_text())
+        self.assertFalse(live_only.exists())
+
     def test_migration_runs_once_and_records_the_registry_version(self):
         data = dict(REGISTRY)
         data["version"] = 2

@@ -805,6 +805,80 @@ snapshot_user_edits() {
     fi
 }
 
+# Safety net for undeclared user edits. Only files declared in
+# defaults/sync/user-files.json are auto-restored after the deploy, but a
+# hand edit to any other project file in the live tree -- or a live-only
+# file rsync --delete would remove -- must never be lost either. Before
+# anything is copied, every live file the deploy is about to overwrite or
+# delete gets a copy in .sync/backups/<stamp>/<ns>/ preserving its relative
+# path: genuine edits (live differs from the project AND from the last
+# deployed manifest baseline, so a merely stale copy is left alone) plus
+# live-only quickshell files. The copies are not auto-restored -- declared
+# files still win automatically and project files still update -- but the
+# user's content stays recoverable in overwritten-files.txt next to them.
+backup_overwritten_live_files() {
+    [[ $dry_run -eq 1 ]] && return 0
+    load_user_registry
+    load_manifest
+    local stamp count=0 list ns rel live srcfile dest_root backup project_sha root
+    stamp=$(date +%Y%m%d-%H%M%S)
+    mkdir -p "$backups_dir/$stamp"
+    list="$backups_dir/$stamp/overwritten-files.txt"
+    : > "$list"
+    for ns in quickshell hypr; do
+        if [[ $ns == quickshell ]]; then
+            root="$qs_dest"; dest_root="$src"
+        else
+            root="$hypr_dest"; dest_root="$src/dots/.config/hypr"
+        fi
+        [[ -d "$root" ]] || continue
+        while IFS= read -r -d '' live; do
+            rel="${live#"$root"/}"
+            # Paths rsync never touches (excluded/generated/state) cannot be
+            # lost to the deploy, so there is nothing to rescue.
+            case "$rel" in
+                .sync/*|.cache/*|.cargo/*|.git/*|.backup-*/*|state/*|dots/*|.omp/*|.superpowers/*|"file:"/*|verification_complete.txt|__pycache__/*|*/__pycache__/*|*.pyc)
+                    continue ;;
+            esac
+            is_generated_path "$ns" "$rel" && continue
+            # Declared files are snapshotted and restored by the user layer.
+            is_declared_user_file "$ns" "$rel" && continue
+            case "$ns" in
+                hypr)
+                    case "$rel" in
+                        custom/*|profiles/*|shellOverrides/*|monitors.lua|hypridle.conf|hypr-persist.toml|hyprland.lua|hyprland/keybinds.lua|hyprland/colors.lua|colors.lua|colors.conf|hyprlock/colors.conf|hyprlock.conf|hyprlock.conf.*)
+                            continue ;;
+                    esac ;;
+            esac
+            srcfile="$dest_root/$rel"
+            backup="$backups_dir/$stamp/$ns/$rel"
+            if [[ -f "$srcfile" ]]; then
+                project_sha_of "$ns" "$rel" "$srcfile" 2>/dev/null || true
+                project_sha="$RESULT_SHA"
+                [[ -n "$project_sha" ]] || continue
+                is_user_edit "$ns" "$rel" "$live" "$project_sha" || continue
+            else
+                # Live-only file. The hypr tree syncs without --delete, so
+                # only the quickshell deploy can erase these.
+                [[ $ns == quickshell ]] || continue
+                [[ "$rel" == sync.sh ]] && continue
+            fi
+            mkdir -p "$(dirname "$backup")"
+            if cp -p "$live" "$backup" 2>/dev/null; then
+                printf '%s/%s\n' "$ns" "$rel" >> "$list"
+                count=$((count + 1))
+            fi
+        done < <(find "$root" -type f -print0 2>/dev/null)
+    done
+    if [[ $count -gt 0 ]]; then
+        echo "== user content safety backup =="
+        echo "       saved $count overwritten/deleted live file(s) to .sync/backups/$stamp/ (see overwritten-files.txt)"
+    else
+        rm -f "$list"
+        rmdir "$backups_dir/$stamp" 2>/dev/null || true
+    fi
+}
+
 # Put the saved user edits back on top of the freshly deployed files.
 restore_user_edits() {
     [[ $dry_run -eq 1 ]] && return 0
@@ -1092,6 +1166,9 @@ if [[ $keybinds_only -eq 0 ]]; then
         cp -p "$user_config_file" "$user_config_backup" || user_config_backup=""
     fi
     snapshot_user_edits
+    # Undeclared edits and live-only files are not auto-restored, so keep a
+    # recoverable copy of everything the deploy is about to overwrite/delete.
+    backup_overwritten_live_files
 
     sync_tree "quickshell ($qs_dest)" \
         "${qs_keep[@]}" \
