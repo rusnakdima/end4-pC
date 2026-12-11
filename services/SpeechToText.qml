@@ -208,10 +208,57 @@ Singleton {
                 "--compute-type", root.sttComputeType,
                 "--max-seconds", String(root.sttMaxSeconds)
             ];
-        if (root.sttSource.length > 0) {
-            command.push("--source-target", root.sttSource);
+        const target = root.resolvedSourceTarget();
+        if (target.length > 0) {
+            command.push("--source-target", target);
         }
         return command;
+    }
+
+    // Which source target actually reaches pw-record. A configured source
+    // that no longer exists (device unplugged, Bluetooth profile switched)
+    // would capture nothing, so fall back to the PipeWire default for this
+    // session. When no devices are known yet (headless test sandbox) the
+    // configured name is passed through unchanged.
+    function resolveSourceTarget(configured, availableNames, defaultName) {
+        const want = configured ?? "";
+        if (want.length === 0) return "";
+        const names = availableNames ?? [];
+        if (names.length === 0) return want;
+        for (let i = 0; i < names.length; i++) {
+            if (names[i] === want) return want;
+        }
+        return defaultName ?? "";
+    }
+
+    function resolvedSourceTarget() {
+        const names = [];
+        const devices = Audio.inputDevices;
+        for (let i = 0; i < devices.length; i++) {
+            if (devices[i]?.name) names.push(devices[i].name);
+        }
+        return root.resolveSourceTarget(root.sttSource, names, Audio.source?.name ?? "");
+    }
+
+    // Everything a diagnostic needs to tell a healthy idle recorder from a
+    // stuck or failed one, without reaching into QML internals.
+    function status() {
+        return {
+            enabled: root.enabled,
+            state: root.currentState,
+            recording: root.recording,
+            transcribing: root.transcribing,
+            error: root.errorValue,
+            transcript: root.transcriptValue,
+            model: root.sttModel,
+            language: root.sttLanguage,
+            device: root.sttDevice,
+            computeType: root.sttComputeType,
+            source: root.resolvedSourceTarget(),
+            streaming: root.sttStreaming,
+            elapsedSeconds: root.elapsed,
+            deliveryMode: root.deliveryMode
+        };
     }
 
     function launchCapture() {
@@ -286,7 +333,10 @@ Singleton {
         for (let i = 0; i < devices.length; i++) {
             if (devices[i].name === name) return devices[i];
         }
-        return null;
+        // Same fallback as resolvedSourceTarget(): when devices are known
+        // but the configured one is gone, the muted check must examine the
+        // default source that will actually be recorded.
+        return devices.length > 0 ? (Audio.source ?? null) : null;
     }
 
     function clearTranscript() {

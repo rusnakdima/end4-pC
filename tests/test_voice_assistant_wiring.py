@@ -146,6 +146,35 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         self.assertIn('Translation.tr("Listening...")', text)
         self.assertIn('Translation.tr("Assistant")', text)
 
+    def test_shell_exposes_stt_status_ipc(self):
+        ipc = block(SHELL, 'target: "stt"', 900)
+        self.assertIn("function status()", ipc)
+        self.assertIn("SpeechToText.status()", ipc)
+
+    def test_speech_to_text_reports_status(self):
+        self.assertIn("function status()", STT.read_text())
+
+    def test_window_shows_transcribing_and_error_state(self):
+        text = WINDOW.read_text()
+        self.assertIn("SpeechToText.transcribing", text)
+        self.assertIn('Translation.tr("Transcribing...")', text)
+        self.assertIn("SpeechToText.error", text)
+
+    def test_voice_assistant_auto_stop_config(self):
+        config_qml = (ROOT / "modules/common/Config.qml").read_text()
+        self.assertIn("property bool autoStop", config_qml)
+        self.assertIn("property int autoStopPauseMs", config_qml)
+        defaults = json.loads(
+            (ROOT / "defaults/system-config.json").read_text()
+        )["voiceAssistant"]
+        self.assertEqual(defaults["autoStop"], True)
+        self.assertEqual(defaults["autoStopPauseMs"], 1200)
+
+    def test_headset_script_has_no_heredoc_junk(self):
+        text = (ROOT / "scripts/headset-voice-button.py").read_text()
+        self.assertNotIn("\nEOF\n", text)
+        self.assertNotIn("chmod +x", text)
+
 
 if __name__ == "__main__":
     unittest.main()

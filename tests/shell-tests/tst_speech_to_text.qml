@@ -89,6 +89,29 @@ TestCase {
         }
     }
 
+    function test_resolve_source_target_fallbacks() {
+        // No configured source: PipeWire default is used downstream.
+        compare(SpeechToText.resolveSourceTarget("", ["a", "b"], "a"), "");
+        // Configured source exists: keep it.
+        compare(SpeechToText.resolveSourceTarget("b", ["a", "b"], "a"), "b");
+        // Configured source is gone but devices are known: use the default.
+        compare(SpeechToText.resolveSourceTarget("gone", ["a", "b"], "a"), "a");
+        // No devices known (sandbox): keep the configured target unchanged.
+        compare(SpeechToText.resolveSourceTarget("gone", [], "a"), "gone");
+    }
+
+    function test_status_reports_recorder_state() {
+        const status = SpeechToText.status();
+        compare(status.enabled, SpeechToText.enabled);
+        compare(status.state, SpeechToText.state);
+        compare(status.recording, SpeechToText.recording);
+        compare(status.transcribing, SpeechToText.transcribing);
+        compare(status.model, Config.options.stt.model);
+        compare(status.language, Config.options.stt.language);
+        compare(typeof status.source, "string");
+        compare(typeof status.error, "string");
+    }
+
     function test_delivery_mode_defaults_to_the_config() {
         const savedTarget = SpeechToText.sessionTarget;
         const savedElapsed = SpeechToText.elapsed;

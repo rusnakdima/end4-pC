@@ -63,7 +63,9 @@ Window {
                     // key already exists in every shipped locale.
                     text: VoiceAssistant.state === "listening"
                         ? Translation.tr("Listening...")
-                        : Translation.tr("Assistant")
+                        : (SpeechToText.transcribing
+                            ? Translation.tr("Transcribing...")
+                            : Translation.tr("Assistant"))
                     font.pixelSize: Appearance.font.pixelSize.large
                     color: Appearance.m3colors.m3onSurface
                 }
@@ -79,6 +81,29 @@ Window {
                         color: Appearance.colors.colOnSurfaceVariant
                     }
                 }
+            }
+        }
+
+        // Recorder failures must be visible here: a backend error or a
+        // missing microphone otherwise looks like a stuck "Listening...".
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 4
+            visible: SpeechToText.error.trim().length > 0
+            radius: Appearance.rounding.small
+            color: Appearance.colors.colErrorContainer
+            implicitHeight: errorText.implicitHeight + 16
+
+            StyledText {
+                id: errorText
+                anchors.fill: parent
+                anchors.margins: 8
+                text: SpeechToText.error
+                wrapMode: Text.Wrap
+                font.pixelSize: Appearance.font.pixelSize.small
+                color: Appearance.colors.colOnErrorContainer
             }
         }
 

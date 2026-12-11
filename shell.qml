@@ -209,6 +209,10 @@ ShellRoot {
         function stop(): void {
             if (SpeechToText.recording) SpeechToText.stopRecording();
         }
+
+        function status(): string {
+            return JSON.stringify(SpeechToText.status());
+        }
     }
 
     // Voice assistant: the service owns the state, this shell owns the side

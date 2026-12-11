@@ -398,6 +398,8 @@ Singleton {
                 property bool enabled: true
                 property int windowWidth: 420
                 property int windowHeight: 520
+                property bool autoStop: true // send the phrase after a pause, Android-style
+                property int autoStopPauseMs: 1200 // pause after the last phrase before sending
             }
 
             property JsonObject appearance: JsonObject {

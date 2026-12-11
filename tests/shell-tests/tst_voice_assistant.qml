@@ -138,4 +138,65 @@ TestCase {
         compare(status.chatVisible, true);
         compare(status.enabled, Config.options.voiceAssistant.enabled);
     }
+
+    function test_status_includes_live_transcript_and_auto_stop() {
+        reset();
+        VoiceAssistant.appendTranscriptSegment("hello");
+        const status = VoiceAssistant.status();
+        compare(status.liveTranscript, "hello");
+        compare(status.autoStop, VoiceAssistant.autoStop);
+        compare(status.autoStopPauseMs, VoiceAssistant.autoStopPauseMs);
+        compare(status.autoStopPending, VoiceAssistant.autoStopPending);
+    }
+
+    function test_auto_stop_not_armed_before_first_segment() {
+        reset();
+        VoiceAssistant.activate();
+        compare(VoiceAssistant.autoStopPending, false);
+    }
+
+    function test_auto_stop_fires_after_segment_pause() {
+        const blockWrites = Config.blockWrites;
+        const savedPause = Config.options.voiceAssistant.autoStopPauseMs;
+        const savedAutoStop = Config.options.voiceAssistant.autoStop;
+        Config.blockWrites = true;
+        try {
+            compare(Config.setNestedValue("voiceAssistant.autoStop", true), true);
+            compare(Config.setNestedValue("voiceAssistant.autoStopPauseMs", 200), true);
+            compare(VoiceAssistant.autoStopPauseMs, 200);
+            reset();
+            VoiceAssistant.activate();
+            VoiceAssistant.appendTranscriptSegment("hello");
+            compare(VoiceAssistant.autoStopPending, true);
+            wait(2500); // let the pause timer fire (300 ms floor in the service)
+            verify(stopSpy.count > 0, "auto-stop never fired after the pause");
+            compare(VoiceAssistant.state, "idle");
+            compare(stopSpy.count, 1);
+        } finally {
+            Config.setNestedValue("voiceAssistant.autoStopPauseMs", savedPause);
+            Config.setNestedValue("voiceAssistant.autoStop", savedAutoStop);
+            Config.blockWrites = blockWrites;
+            reset();
+        }
+    }
+
+    function test_auto_stop_can_be_disabled_in_config() {
+        const blockWrites = Config.blockWrites;
+        const savedPause = Config.options.voiceAssistant.autoStopPauseMs;
+        const savedAutoStop = Config.options.voiceAssistant.autoStop;
+        Config.blockWrites = true;
+        try {
+            compare(Config.setNestedValue("voiceAssistant.autoStop", false), true);
+            compare(Config.setNestedValue("voiceAssistant.autoStopPauseMs", 200), true);
+            reset();
+            VoiceAssistant.activate();
+            VoiceAssistant.appendTranscriptSegment("hello");
+            compare(VoiceAssistant.autoStopPending, false);
+        } finally {
+            Config.setNestedValue("voiceAssistant.autoStopPauseMs", savedPause);
+            Config.setNestedValue("voiceAssistant.autoStop", savedAutoStop);
+            Config.blockWrites = blockWrites;
+            reset();
+        }
+    }
 }

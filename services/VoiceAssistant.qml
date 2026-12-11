@@ -38,6 +38,11 @@ Singleton {
     }
 
     readonly property bool enabled: Config.options.voiceAssistant.enabled
+    // Android-style turn-taking: after a phrase is streamed, a pause of this
+    // length with no new phrase stops the recording and sends the transcript.
+    readonly property bool autoStop: Config.options.voiceAssistant.autoStop
+    readonly property int autoStopPauseMs: Config.options.voiceAssistant.autoStopPauseMs
+    readonly property bool autoStopPending: autoStopTimer.running
 
     signal dictationStartRequested()
     signal dictationStopRequested()
@@ -47,6 +52,7 @@ Singleton {
         if (!root.enabled || root.state === "listening") return;
         // Show the chat surface immediately: the user must see the window as
         // soon as listening starts, before any transcript is available.
+        autoStopTimer.stop();
         root.pendingTranscript = "";
         root.liveTranscript = "";
         root.chatVisible = true;
@@ -61,12 +67,24 @@ Singleton {
             ? `${root.liveTranscript} ${phrase}`
             : phrase;
         root.chatVisible = true;
+        // Each committed phrase restarts the pause countdown: speaking again
+        // within the pause keeps the recording (and turn) open.
+        if (root.autoStop && root.state === "listening")
+            autoStopTimer.restart();
+    }
+
+    // Single stop path for the manual toggle, the auto-stop timer and a
+    // chat close during a recording.
+    function stopListening(): void {
+        autoStopTimer.stop();
+        if (root.state !== "listening") return;
+        root.state = "idle";
+        root.dictationStopRequested();
     }
 
     function toggle(): void {
         if (root.state === "listening") {
-            root.state = "idle";
-            root.dictationStopRequested();
+            root.stopListening();
             return;
         }
         root.activate();
@@ -75,6 +93,7 @@ Singleton {
     function acceptTranscript(text: string): void {
         const trimmed = (text ?? "").trim();
         if (trimmed.length === 0) return;
+        autoStopTimer.stop();
         root.pendingTranscript = trimmed;
         root.liveTranscript = "";
         root.chatVisible = true;
@@ -85,8 +104,7 @@ Singleton {
     function closeChat(): void {
         // Closing the chat during a recording must stop the microphone too;
         // otherwise the bar/pill keeps recording with no visible surface.
-        if (root.state === "listening")
-            root.dictationStopRequested();
+        root.stopListening();
         root.chatVisible = false;
         root.pendingTranscript = "";
         root.liveTranscript = "";
@@ -96,8 +114,10 @@ Singleton {
     // The recorder can also be stopped from the bar button; do not leave the
     // pill in "listening" after an external stop.
     function syncRecorderState(recording: bool, transcribing: bool): void {
-        if (root.state === "listening" && !recording && !transcribing)
+        if (root.state === "listening" && !recording && !transcribing) {
+            autoStopTimer.stop();
             root.state = "idle";
+        }
     }
 
     function status(): var {
@@ -105,7 +125,21 @@ Singleton {
             state: root.state,
             chatVisible: root.chatVisible,
             pendingTranscript: root.pendingTranscript,
-            enabled: root.enabled
+            liveTranscript: root.liveTranscript,
+            enabled: root.enabled,
+            autoStop: root.autoStop,
+            autoStopPauseMs: root.autoStopPauseMs,
+            autoStopPending: root.autoStopPending
         };
+    }
+
+    Timer {
+        id: autoStopTimer
+        interval: Math.max(300, root.autoStopPauseMs)
+        repeat: false
+        onTriggered: {
+            if (root.state === "listening" && root.liveTranscript.trim().length > 0)
+                root.stopListening();
+        }
     }
 }

@@ -52,7 +52,9 @@
   "voiceAssistant": {
     "enabled": true,
     "windowWidth": 420,
-    "windowHeight": 520
+    "windowHeight": 520,
+    "autoStop": true,
+    "autoStopPauseMs": 1200
   },
   "appearance": {
     "icons": {
