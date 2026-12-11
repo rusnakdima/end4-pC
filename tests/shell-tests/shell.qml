@@ -77,6 +77,7 @@ ShellRoot {
         "tst_wallpaper_video.qml",
         "tst_hotspot_clients.qml",
         "tst_waydroid_service.qml",
+        "tst_waydroid_toggle_click.qml",
         "tst_settings_escape.qml",
         "tst_all_settings.qml",
         "tst_navigation_rail.qml",

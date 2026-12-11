@@ -28,6 +28,10 @@ Singleton {
     property bool monitoring: true
     property bool busy: actionProc.running || uiProc.running || desktopProc.running
     property string lastError: ""
+    // Set by toggle()-initiated starts: a tile click means "show/start", so
+    // a successful helper run is followed by opening the full UI instead of
+    // leaving a windowless background session the user perceives as dead.
+    property bool showUiAfterStart: false
 
     property var status: ({})
     property string session: ""
@@ -88,23 +92,40 @@ Singleton {
         } else if (code !== 0 && stderrText.trim()) {
             root.lastError = stderrText.trim()
         }
+        const shouldShowUi = root.showUiAfterStart && code === 0
+        root.showUiAfterStart = false
         refreshTimer.restart()
+        // Deferred: actionProc may still report running during onExited,
+        // which would make openFullUI()'s busy guard drop the launch.
+        if (shouldShowUi) Qt.callLater(() => root.openFullUI())
     }
 
-    function start(): void {
+    function start(showUiAfterStart = false): void {
         if (root.busy) return
+        root.showUiAfterStart = showUiAfterStart
         root.lastError = ""
         // Bound every action: a hung start/stop would keep `busy` true and
-        // lock out every other control in the panel.
-        actionProc.command = ["timeout", "30", root.helperPath]
+        // lock out every other control in the panel. Start gets a longer
+        // bound than stop: a cold session start (helper wait + guest boot)
+        // outlasts 30s, and killing it mid-wait meant the session never
+        // started at all when launched from the tile.
+        actionProc.command = ["timeout", "90", root.helperPath]
         actionProc.running = true
     }
 
     function stop(): void {
         if (root.busy) return
+        root.showUiAfterStart = false
         root.lastError = ""
         actionProc.command = ["timeout", "30", "waydroid", "session", "stop"]
         actionProc.running = true
+    }
+
+    function toggle(): void {
+        if (WaydroidUtils.toggleAction(root.status) === "stop")
+            root.stop()
+        else
+            root.start(true)
     }
 
     function openFullUI(): void {
@@ -186,6 +207,7 @@ Singleton {
         function refresh(): void { root.refresh() }
         function start(): void { root.start() }
         function stop(): void { root.stop() }
+        function toggle(): void { root.toggle() }
         function openFullUI(): void { root.openFullUI() }
         function status(): string {
             return JSON.stringify({
@@ -193,7 +215,9 @@ Singleton {
                 container: root.container,
                 bootCompleted: root.bootCompleted,
                 appsAvailable: root.appsAvailable,
-                statusText: root.statusText
+                statusText: root.statusText,
+                busy: root.busy,
+                lastError: root.lastError
             })
         }
     }

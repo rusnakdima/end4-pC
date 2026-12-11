@@ -54,4 +54,15 @@ TestCase {
         Waydroid.handleActionResult(124, "")
         compare(Waydroid.lastError, "Waydroid action timed out")
     }
+
+    // A failed toggle-start must not leave showUiAfterStart armed: the next
+    // unrelated successful action would otherwise pop the full UI open.
+    // (The success path itself is covered by the stubbed display-:99 UI
+    // test, so nothing spawns a real window here.)
+    function test_failed_start_disarms_show_full_ui() {
+        Waydroid.showUiAfterStart = true
+        Waydroid.handleActionResult(1, "waydroid-user-start: venus socket missing\n")
+        compare(Waydroid.showUiAfterStart, false)
+        compare(Waydroid.lastError, "waydroid-user-start: venus socket missing")
+    }
 }

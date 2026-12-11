@@ -9,16 +9,23 @@ export XDG_RUNTIME_DIR="/run/user/$uid"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 
 venus_socket=/run/waydroid-venus/venus.sock
+waydroid_cfg="${WAYDROID_CFG:-/var/lib/waydroid/waydroid.cfg}"
 
-# nvidia_driver_mode=venus: the render server is a systemd --user unit.
-if [ ! -S "$venus_socket" ]; then
+# The Venus render server only applies to the NVIDIA fork
+# (nvidia_driver_mode=venus in waydroid.cfg, set up by
+# optional/waydroid/install-waydroid.sh). Stock/mainline installs have no
+# venus socket or unit and must not be blocked by this check.
+needs_venus=0
+grep -Eq '^[[:space:]]*nvidia_driver_mode[[:space:]]*=[[:space:]]*venus' "$waydroid_cfg" 2>/dev/null && needs_venus=1
+
+if [ "$needs_venus" -eq 1 ] && [ ! -S "$venus_socket" ]; then
     systemctl --user start wd-venus.service >/dev/null 2>&1 || true
     for _ in $(seq 1 20); do
         [ -S "$venus_socket" ] && break
         sleep 0.5
     done
 fi
-if [ ! -S "$venus_socket" ]; then
+if [ "$needs_venus" -eq 1 ] && [ ! -S "$venus_socket" ]; then
     echo "waydroid-user-start: $venus_socket missing (is wd-venus.service running?)" >&2
     exit 1
 fi
@@ -47,11 +54,25 @@ if echo "$st" | grep -q 'Session:.*RUNNING' && ! echo "$st" | grep -q 'Container
         waydroid status 2>/dev/null | grep -q 'Session:.*STOPPED' && break
         sleep 1
     done
+    st=$(waydroid status 2>/dev/null || true)
 fi
 
-if ! wait_running; then
+if echo "$st" | grep -q 'Session:.*RUNNING' && echo "$st" | grep -q 'Container:.*RUNNING'; then
+    : # Already fully up; the final check below exits 0.
+elif ! echo "$st" | grep -q 'Session:.*RUNNING'; then
+    # Cold start: nothing is coming up on its own, so issue the start now
+    # instead of burning a full wait_running window first. The old flow
+    # took ~40s here, past the shell timeout guarding quick-toggle actions,
+    # and the start never even ran when launched from the tile.
     nohup waydroid session start >/dev/null 2>&1 &
     wait_running || true
+else
+    # Session up but container not: give it the original wait, then kick a
+    # fresh start if it is still not up.
+    if ! wait_running; then
+        nohup waydroid session start >/dev/null 2>&1 &
+        wait_running || true
+    fi
 fi
 
 st=$(waydroid status 2>/dev/null || true)

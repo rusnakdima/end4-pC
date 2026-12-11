@@ -30,6 +30,10 @@ GroupButton {
     property bool available: toggleModel?.available ?? true
     toggled: toggleModel?.toggled ?? false
     property var mainAction: toggleModel?.mainAction ?? null
+    // When true, a left-click on the tile body calls mainAction even in
+    // expanded size, instead of opening the alt menu. Right-click and
+    // long-press still trigger altAction.
+    property bool bodyToggles: false
     altAction: toggleModel?.hasMenu ? (() => root.openMenu()) : (toggleModel?.altAction ?? null)
 
     property bool editMode: false
@@ -112,7 +116,7 @@ GroupButton {
     property color colIcon: expandedSize ? ((root.toggled) ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer3) : colText
 
     onClicked: {
-        if (root.expandedSize && root.altAction) root.altAction();
+        if (!root.bodyToggles && root.expandedSize && root.altAction) root.altAction();
         else root.mainAction();
     }
 

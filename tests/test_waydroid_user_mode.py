@@ -111,6 +111,65 @@ class WaydroidUserModeTest(unittest.TestCase):
                           "helper invokes sudo directly")
         self.assertIn("Container:.*RUNNING", text)
 
+    def test_user_start_skips_venus_gate_without_venus_mode(self):
+        # Stock/mainline installs have no wd-venus unit or socket; the helper
+        # must not block the session start on the venus check there.
+        cfg = self.root / "waydroid.cfg"
+        cfg.write_text("vendor_type = MAINLINE\nimages_path = /etc/waydroid-extra/images\n")
+        env = dict(self.env, WAYDROID_CFG=str(cfg))
+        proc = subprocess.run([str(SCRIPTS / "waydroid-user-start")],
+                              env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("venus", proc.stderr)
+
+    def test_user_start_requires_venus_socket_in_venus_mode(self):
+        venus = Path("/run/waydroid-venus/venus.sock")
+        if venus.exists():
+            self.skipTest("venus socket present on this host")
+        cfg = self.root / "waydroid.cfg"
+        cfg.write_text("nvidia_driver_mode = venus\n")
+        env = dict(self.env, WAYDROID_CFG=str(cfg))
+        proc = subprocess.run([str(SCRIPTS / "waydroid-user-start")],
+                              env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("venus", proc.stderr)
+
+    def test_user_start_cold_start_issues_session_start_without_full_wait(self):
+        # Regression: on a cold start the helper burned a full 30s
+        # wait_running window before issuing `session start`, so the shell's
+        # old 30s action timeout killed it before Waydroid ever started.
+        # The stub reports STOPPED twice, then RUNNING; the helper must kick
+        # the start immediately and finish well inside 25s.
+        import time
+        stub = self.bin / "waydroid"
+        stub.write_text(
+            "#!/bin/bash\n"
+            "printf '%s %s\\n' \"$(basename \"$0\")\" \"$*\" >> \"$CALL_LOG\"\n"
+            "if [[ \"$1\" == \"status\" ]]; then\n"
+            "  n=$(cat \"$CALL_LOG.count\" 2>/dev/null || echo 0); n=$((n+1)); echo $n > \"$CALL_LOG.count\"\n"
+            "  if [[ $n -le 2 ]]; then printf 'Session:\\tSTOPPED\\nVendor type:\\tMAINLINE\\n';"
+            " else printf 'Session:\\tRUNNING\\nContainer:\\tRUNNING\\n'; fi\n"
+            "  exit 0\n"
+            "fi\n"
+            "exit 0\n"
+        )
+        stub.chmod(0o755)
+        cfg = self.root / "waydroid.cfg"
+        cfg.write_text("vendor_type = MAINLINE\n")
+        env = dict(self.env, WAYDROID_CFG=str(cfg))
+        started = time.monotonic()
+        proc = subprocess.run([str(SCRIPTS / "waydroid-user-start")],
+                              env=env, capture_output=True, text=True, timeout=25)
+        elapsed = time.monotonic() - started
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertLess(elapsed, 25)
+        for _ in range(50):
+            if any(c.startswith("waydroid session start") for c in self.calls()):
+                break
+            time.sleep(0.1)
+        self.assertTrue(any(c.startswith("waydroid session start") for c in self.calls()),
+                        "cold start never issued 'waydroid session start'")
+
     def test_shell_actions_are_bounded_so_a_hung_start_cannot_lock_the_ui(self):
         service = (REPO / "services/Waydroid.qml").read_text()
         # `start()` must not be able to hang forever - the guest can leave
@@ -118,6 +177,10 @@ class WaydroidUserModeTest(unittest.TestCase):
         # block every other control in the panel.
         self.assertRegex(service, r'actionProc\.command\s*=\s*\["timeout"',
                          "start action is not bounded by timeout")
+        # A cold start outlasts 30s (helper waits + guest boot); the old 30s
+        # bound killed the helper before `session start` ever ran.
+        self.assertIn('["timeout", "90", root.helperPath]', service,
+                      "cold start bound must cover helper wait + guest boot")
         self.assertRegex(service, r'command:\s*\["timeout",\s*"[^"]+",\s*"waydroid",\s*"show-full-ui"\]',
                          "open-full-ui action is not bounded by timeout")
 
@@ -144,6 +207,30 @@ class WaydroidUserModeTest(unittest.TestCase):
         config = (REPO / "modules/common/Config.qml").read_text()
         self.assertIn('"type": "waydroid"', config,
                       "no default waydroid quick toggle slot")
+
+    def test_waydroid_tile_body_click_toggles_at_any_size(self):
+        # Regression: in expanded size a body left-click used to route to
+        # altAction (openFullUI), so a second click reopened the UI instead
+        # of stopping the session. The Waydroid tile opts into bodyToggles
+        # and its model delegates to the service toggle().
+        button = (REPO / "modules/ii/sidebarRight/quickToggles/androidStyle/AndroidQuickToggleButton.qml").read_text()
+        self.assertIn("property bool bodyToggles", button)
+        self.assertIn("!root.bodyToggles && root.expandedSize", button)
+
+        android = (REPO / "modules/ii/sidebarRight/quickToggles/androidStyle/AndroidWaydroidToggle.qml").read_text()
+        self.assertIn("bodyToggles: true", android)
+
+        model = (REPO / "modules/common/models/quickToggles/WaydroidToggle.qml").read_text()
+        self.assertIn("Waydroid.toggle()", model)
+
+        service = (REPO / "services/Waydroid.qml").read_text()
+        self.assertIn("function toggle()", service)
+        self.assertIn("WaydroidUtils.toggleAction", service)
+        self.assertIn("function toggle(): void { root.toggle() }", service)
+        # Tile start means show/start: toggle() arms showUiAfterStart and a
+        # successful helper run opens the full UI; plain start() does not.
+        self.assertIn("root.start(true)", service)
+        self.assertIn("showUiAfterStart", service)
 
 
 if __name__ == "__main__":

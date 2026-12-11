@@ -47,3 +47,10 @@ function statusText(status, bootCompleted) {
     if (bootCompleted !== true) return "Session running, guest not booted";
     return "Apps ready";
 }
+
+// The quick toggle is a single button: a second click while Waydroid is up
+// must shut it down, not reopen the UI. Any RUNNING half (even a stale
+// session with a dead container) counts as up, so the click stops it.
+function toggleAction(status) {
+    return (status?.session === "RUNNING" || status?.container === "RUNNING") ? "stop" : "start";
+}
