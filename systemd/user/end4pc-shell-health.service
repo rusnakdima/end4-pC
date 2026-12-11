@@ -1,0 +1,7 @@
+[Unit]
+Description=end4-pC shell health check (Hyprland signature, IPC, workspaces, Alt+Tab globals)
+After=default.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/.config/quickshell/end4-pC/scripts/health-check.sh --fix

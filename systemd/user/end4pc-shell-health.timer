@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the end4-pC shell health check periodically
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=15min
+Persistent=true
+Unit=end4pc-shell-health.service
+
+[Install]
+WantedBy=timers.target

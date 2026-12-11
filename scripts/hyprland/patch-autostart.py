@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Rewrite the Hyprland autostart line to start Quickshell immediately.
+"""Rewrite the Hyprland autostart line to start Quickshell via the launcher.
 
 The installer used to wrap the shell start in a BlueZ wait script. Bluetooth
 status now has a CLI fallback, so the wait only delays the desktop. This
-script unwraps that line and upgrades the legacy sleep/pgrep form to the same
-direct `qs -n -p` invocation. It is idempotent.
+script unwraps that line and upgrades the legacy sleep/pgrep and bare
+`qs -n -p` forms to the quickshell-launch.sh invocation. The launcher
+rediscovers HYPRLAND_INSTANCE_SIGNATURE from the live socket on every
+start: a bare launch without it leaves the shell unable to track
+Hyprland workspaces (2026-12-11 incident). It is idempotent.
 """
 
 import argparse
@@ -17,14 +20,16 @@ LEGACY = re.compile(
 WRAPPED = re.compile(
     r"""hl\.exec_cmd\("bash -c '\\?"?\$HOME/\.config/quickshell/end4-pC/scripts/bluetooth/wait-for-bluez\.sh\\?" && exec qs -n -p ([^']+)'"\)"""
 )
-DIRECT = r'hl.exec_cmd("qs -n -p \1")'
+DIRECT = re.compile(r"""hl\.exec_cmd\("qs -n -p [^"]+"\)""")
+LAUNCHER = 'hl.exec_cmd("$HOME/.config/quickshell/end4-pC/scripts/quickshell-launch.sh")'
 
 
 def patch(text: str) -> tuple[str, int]:
     """Return (new text, number of autostart lines rewritten)."""
-    text, legacy_count = LEGACY.subn(DIRECT, text)
-    text, wrapped_count = WRAPPED.subn(DIRECT, text)
-    return text, legacy_count + wrapped_count
+    text, legacy_count = LEGACY.subn(LAUNCHER, text)
+    text, wrapped_count = WRAPPED.subn(LAUNCHER, text)
+    text, direct_count = DIRECT.subn(LAUNCHER, text)
+    return text, legacy_count + wrapped_count + direct_count
 
 
 def main() -> None:

@@ -1,0 +1,13 @@
+[Unit]
+Description=end4-pC local LLM (LM Studio headless, Qwen2.5-3B on port 1234)
+After=default.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=%h/.lmstudio/bin/lms daemon up
+ExecStart=%h/.lmstudio/bin/lms server start
+ExecStart=%h/.lmstudio/bin/lms load qwen2.5-3b-instruct
+
+[Install]
+WantedBy=default.target
