@@ -207,6 +207,21 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(results[0]["text"], "hello world")
         self.assertEqual(results[0]["segments"], 1)
 
+    def test_stream_audio_logs_vad_stats_to_stderr(self):
+        # A silent VAD failure must be measurable: the stream logs peak
+        # energy and voice-frame counts to stderr (stdout stays JSON-only).
+        path = self.wav_file(name="speech.wav", frames=24000, tone=True)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            stt.stream_audio(FakeArgs(audio=path, language="en"))
+        stats = err.getvalue()
+        self.assertIn("stream stats", stats)
+        self.assertIn("peak=", stats)
+        self.assertIn("segments=1", stats)
+        voice = [part for part in stats.split() if part.startswith("voice_frames=")]
+        self.assertTrue(voice, stats)
+        self.assertGreater(int(voice[0].split("=", 1)[1]), 0)
+
     def test_stream_audio_flush_handles_silence_only_input(self):
         path = self.wav_file(frames=16000)  # silence: no speech, no segment
         result, stdout = self.run_capture(

@@ -633,6 +633,8 @@ def stream_audio(args):
     speech_seen = False
     silence_run = 0
     speech_frames = 0
+    peak_energy = 0.0
+    voice_frames = 0
     last_voice_sample = 0
     full_text = []
     segment_count = 0
@@ -710,13 +712,14 @@ def stream_audio(args):
 
     def handle_frame(frame):
         nonlocal pending_len, noise_floor, speech_seen, silence_run
-        nonlocal speech_frames, last_voice_sample
+        nonlocal speech_frames, last_voice_sample, peak_energy, voice_frames
         if frame.size == 0:
             return
         frames.append(frame)
         pending_len += int(frame.size)
 
         energy = float(np.sqrt(np.mean(frame * frame)))
+        peak_energy = max(peak_energy, energy)
         is_voice = energy > max(0.004, noise_floor * 2.5)
         if not is_voice:
             noise_floor = min(0.02, noise_floor * 0.995 + energy * 0.005)
@@ -724,6 +727,7 @@ def stream_audio(args):
         if is_voice:
             speech_seen = True
             speech_frames += 1
+            voice_frames += 1
             silence_run = 0
             last_voice_sample = pending_len
         elif speech_seen:
@@ -790,6 +794,13 @@ def stream_audio(args):
         commit(min(last_voice_sample + pad_samples, pending_len))
 
     log("stt: live dictation stopped (%s)" % reason)
+    # Measurable evidence when the VAD hears nothing: a peak near the noise
+    # floor (or zero voice frames) points at the mic/source/level, while a
+    # healthy peak with no segments points at the thresholds above.
+    log(
+        "stt: stream stats peak=%.4f voice_frames=%d segments=%d noise_floor=%.4f"
+        % (peak_energy, voice_frames, segment_count, noise_floor)
+    )
     text = " ".join(part for part in full_text if part).strip()
     return {
         "type": "result",

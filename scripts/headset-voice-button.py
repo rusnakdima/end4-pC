@@ -124,5 +124,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-EOF
-chmod +x /mnt/Other/THEMES/end4-pC/scripts/headset-voice-button.py
