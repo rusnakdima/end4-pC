@@ -375,6 +375,9 @@ Singleton {
         function onReadyChanged() {
             if (!Config.ready) return;
             root.addUserModels()
+            // Discovery may complete before Config layers apply (when
+            // defaultProvider still reads "auto"); retry once ready.
+            root.maybeMigrateToPreferredProvider();
         }
     }
 
