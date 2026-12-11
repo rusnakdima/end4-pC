@@ -119,6 +119,14 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         loader = around(SHELL, 'source: "modules/ii/voiceAssistant/VoiceAssistantWindow.qml"')
         self.assertIn("active: Config.options.voiceAssistant.enabled", loader)
 
+    def test_shell_creates_window_fresh_when_chat_opens(self):
+        # Like Peek/AdvancedPaste: the Loader is active only while the
+        # surface is open, so the Window is created (and shows itself in
+        # onCompleted) at activation time instead of being created
+        # invisible at startup and never mapping on Wayland.
+        loader = around(SHELL, 'source: "modules/ii/voiceAssistant/VoiceAssistantWindow.qml"')
+        self.assertIn("VoiceAssistant.chatVisible", loader)
+
     def test_bar_has_assistant_button_in_both_styles(self):
         text = BAR.read_text()
         self.assertIn("active: Config.options.voiceAssistant.enabled", text)

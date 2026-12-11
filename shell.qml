@@ -263,8 +263,10 @@ ShellRoot {
         }
     }
 
+    // Created fresh on open and destroyed on close, like PeekPanel: a
+    // Window created invisible at startup never maps on Wayland.
     Loader {
-        active: Config.options.voiceAssistant.enabled
+        active: Config.options.voiceAssistant.enabled && VoiceAssistant.chatVisible
         source: "modules/ii/voiceAssistant/VoiceAssistantWindow.qml"
     }
 
