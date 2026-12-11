@@ -184,9 +184,11 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         self.assertIn("pgrep", launch)
         # Bracket pattern: matches the backend cmdline, not pgrep's own.
         self.assertIn("[a]i/stt/stt.py", launch)
-        # Only orphans: the just-launched backend (child of this shell)
-        # must never be reaped by its own launch.
-        self.assertIn("ppid", launch)
+        # Only orphans: backends started before this launch. Parent-pid
+        # comparison cannot work here (execDetached children are
+        # reparented to the user manager, the backend is not).
+        self.assertIn("lstart", launch)
+        self.assertIn("Date.now()", launch)
 
     def test_window_shows_transcribing_and_error_state(self):
         text = WINDOW.read_text()
