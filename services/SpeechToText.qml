@@ -272,10 +272,12 @@ Singleton {
         }
         // Reap backends orphaned by a previous shell instance (a shell
         // restart does not kill Process children): left alone they keep
-        // transcribing and compete for CPU with the new session. The
-        // bracket pattern keeps pkill from matching its own command line.
+        // transcribing and compete for CPU with the new session. Only
+        // backends whose parent is NOT this shell are killed, so the
+        // backend launched below (our own child) is never reaped by its
+        // own launch. The bracket pattern keeps pgrep from self-matching.
         Quickshell.execDetached([
-            "bash", "-c", 'pkill -TERM -f "[a]i/stt/stt.py" 2>/dev/null; true'
+            "bash", "-c", 'selfppid=$PPID; for p in $(pgrep -f "[a]i/stt/stt.py"); do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d " ")" != "$selfppid" ] && kill -TERM "$p" 2>/dev/null; done; true'
         ]);
         root.captureGeneration += 1;
         sttProcess.command = root.buildCommand(root.liveTyping ? "stream" : "record");

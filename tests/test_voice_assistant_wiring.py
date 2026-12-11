@@ -180,10 +180,13 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         self.assertIn("function status()", STT.read_text())
 
     def test_launch_capture_reaps_orphaned_backends(self):
-        launch = block(STT, "function launchCapture", 1400)
-        self.assertIn("pkill", launch)
-        # Bracket pattern: matches the backend cmdline, not pkill's own.
+        launch = block(STT, "function launchCapture", 1600)
+        self.assertIn("pgrep", launch)
+        # Bracket pattern: matches the backend cmdline, not pgrep's own.
         self.assertIn("[a]i/stt/stt.py", launch)
+        # Only orphans: the just-launched backend (child of this shell)
+        # must never be reaped by its own launch.
+        self.assertIn("ppid", launch)
 
     def test_window_shows_transcribing_and_error_state(self):
         text = WINDOW.read_text()
