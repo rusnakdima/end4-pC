@@ -8,9 +8,15 @@ set -uo pipefail
 
 # pam_exec exports PAM_USER, so each user gets their own sealed object.
 PIN_DIR="${END4PC_TPM_PIN_DIR:-/etc/tpm2-pin/${PAM_USER:-$(id -un)}}"
-# Keep the original single-user enrollment working after an upgrade.
-if [[ ! -f "$PIN_DIR/seal.pub" && -f /etc/tpm2-pin/seal.pub ]]; then
-    PIN_DIR="/etc/tpm2-pin"
+# Keep the original single-user enrollment working after an upgrade: when
+# this user's per-user seal is absent, fall back to the flat seal beside
+# PIN_DIR. The fallback is parent-relative — "$(dirname "$PIN_DIR")/seal.pub"
+# — so production (/etc/tpm2-pin/<user> -> /etc/tpm2-pin/seal.*) is unchanged,
+# while a custom END4PC_TPM_PIN_DIR root stays isolated and can never fall
+# back to the machine's real /etc/tpm2-pin seal.
+flat_dir="$(dirname "$PIN_DIR")"
+if [[ ! -f "$PIN_DIR/seal.pub" && -f "$flat_dir/seal.pub" ]]; then
+    PIN_DIR="$flat_dir"
 fi
 [[ -f "$PIN_DIR/seal.pub" && -f "$PIN_DIR/seal.priv" ]] || exit 1
 

@@ -205,4 +205,101 @@ assert 'Translation.tr("Verify")' in block, "Verify is outside the button row"
 assert 'Translation.tr("Change")' in block, "Change is outside the button row"
 PY
 
+# --- Provisioning contracts (installer / sync / verify / dialog) -----------
+# tpm2-tools must be installed on a fresh device: set-pin-helper and verify
+# shell out to tpm2_createprimary/tpm2_create/tpm2_load/tpm2_unseal.
+grep -Eq '^[[:space:]]*tpm2-tools([[:space:]#]|$)' "$ROOT/install-system.sh" || \
+    fail "install-system.sh does not install tpm2-tools"
+
+# Installer preflight must name every tool the helpers need.
+for tool in tpm2_createprimary tpm2_create tpm2_load tpm2_unseal chpasswd sudo; do
+    grep -q "$tool" "$ROOT/install.sh" || \
+        fail "install.sh does not preflight/check for $tool"
+done
+
+# Sudoers must be visudo-validated with a backup before replacement.
+grep -q 'visudo -cf' "$ROOT/install.sh" || \
+    fail "install.sh does not validate the credential sudoers file with visudo -cf"
+grep -q '\.bak' "$ROOT/install.sh" || \
+    fail "install.sh does not back up the existing credential sudoers file"
+
+# tss membership must not be gated on /dev/tpm* being present at install
+# time (a device may enumerate later); the group may still not exist yet.
+if grep -q '/dev/tpm' "$ROOT/install.sh"; then
+    fail "install.sh still gates tss membership on /dev/tpm presence"
+fi
+grep -q 'usermod -aG tss "$TARGET_USER"' "$ROOT/install.sh" || \
+    fail "install.sh does not add the target user to tss unconditionally on group presence"
+
+# Legacy root-owned PIN seal must be migrated to the target user.
+grep -q 'tpm2-pin' "$ROOT/install.sh" || \
+    fail "install.sh does not migrate the legacy /etc/tpm2-pin seal ownership"
+grep -q 'chown -R' "$ROOT/install.sh" || \
+    fail "install.sh seal migration does not chown -R the PIN directory"
+
+# verify() must check the credential provisioning, not just config files.
+verify_body="$(sed -n '/^verify()/,/^}/p' "$ROOT/install.sh")"
+[[ -n "$verify_body" ]] || fail "could not extract verify() from install.sh"
+for needle in 'end4pc-set-pin' 'end4pc-set-password' 'SETENV' 'tpm2_unseal' 'chpasswd' 'tss'; do
+    grep -q "$needle" <<<"$verify_body" || \
+        fail "verify() does not check credential provisioning for: $needle"
+done
+
+# Next-steps / skipped-helper remedy must be visible for the no-sudo path.
+grep -q 'sudo ./install.sh' "$ROOT/install.sh" || \
+    fail "install.sh does not name the remedy for skipped credential helpers"
+
+# sync.sh must provision the credential helpers so QML updates cannot
+# outrun the system helpers/sudoers they call.
+grep -q 'end4pc-set-pin' "$ROOT/sync.sh" || \
+    fail "sync.sh does not provision end4pc-set-pin"
+grep -q 'end4pc-set-password' "$ROOT/sync.sh" || \
+    fail "sync.sh does not provision end4pc-set-password"
+grep -Eq 'SETENV: NOPASSWD:.*end4pc-set-pin' "$ROOT/sync.sh" || \
+    fail "sync.sh does not provision the SETENV sudoers rule for the PIN helper"
+grep -q 'visudo -cf' "$ROOT/sync.sh" || \
+    fail "sync.sh does not validate the credential sudoers file with visudo -cf"
+grep -q 'usermod -aG tss' "$ROOT/sync.sh" || \
+    fail "sync.sh does not grant tss membership for TPM PIN unlock"
+
+# setup-polkit-pin.sh must seed /etc/pam.d/polkit-1 from /usr/lib on systems
+# (stock Arch) where only the latter exists.
+grep -q '/usr/lib/pam.d/polkit-1' "$ROOT/scripts/tpm-pin/setup-polkit-pin.sh" || \
+    fail "setup-polkit-pin.sh does not seed a missing /etc/pam.d/polkit-1"
+
+# The installer must pass the target config root to setup-polkit-pin.sh so
+# the pinForLowRisk flag lands in the target user's overrides, not root's.
+grep -q 'END4PC_CONFIG_ROOT=' "$ROOT/install.sh" || \
+    fail "install.sh does not pass END4PC_CONFIG_ROOT to setup-polkit-pin.sh"
+
+# The dialog must capture helper stderr/stdout and surface it instead of
+# only a generic failure message (established pattern: AvatarDropArea.qml).
+grep -q 'StdioCollector' "$DLG" || \
+    fail "credentials dialog does not collect helper output (StdioCollector)"
+grep -q 'stderr:' "$DLG" || \
+    fail "credentials dialog does not collect helper stderr"
+
+# --- Legacy TPM PIN parent traversal ----------------------------------------
+# verify.sh runs as the authenticating user (pam_exec) and must traverse
+# /etc/tpm2-pin to reach the per-user seal. Legacy installs left the parent
+# 0700 root-owned with a flat seal, so the helper must chmod the parent
+# 0711 (execute-only: traverse without listing; per-user dir stays 0700 and
+# seal files 0600 user-owned). A fresh-GUI run masks this via umask 0755.
+grep -q 'chmod 711 "$PIN_ROOT"' "$ROOT/scripts/tpm-pin/set-pin-helper.sh" || \
+    fail "set-pin-helper.sh does not chmod 711 the PIN parent directory"
+[[ "$(stat -c '%a' "$TMP/pinroot")" == "711" ]] || \
+    fail "PIN parent dir is not 0711 after a helper run (got $(stat -c '%a' "$TMP/pinroot"))"
+
+# Installer and sync must migrate the legacy layout: parent 0711 plus the
+# flat fallback seal (verify.sh falls back to /etc/tpm2-pin/seal.* when no
+# per-user seal exists) chowned to the target user at 0600, without moving it.
+grep -q 'chmod 711 /etc/tpm2-pin' "$ROOT/install.sh" || \
+    fail "install.sh does not chmod 711 /etc/tpm2-pin for verifier traversal"
+grep -q '/etc/tpm2-pin/seal.pub' "$ROOT/install.sh" || \
+    fail "install.sh does not migrate the flat legacy PIN seal"
+grep -q 'chmod 711 /etc/tpm2-pin' "$ROOT/sync.sh" || \
+    fail "sync.sh does not chmod 711 /etc/tpm2-pin for verifier traversal"
+grep -q '/etc/tpm2-pin/seal.pub' "$ROOT/sync.sh" || \
+    fail "sync.sh does not migrate the flat legacy PIN seal"
+
 echo "PASS: credential helpers contract"

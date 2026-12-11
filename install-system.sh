@@ -193,6 +193,7 @@ install_packages() {
         hyprshot
         hyprlock
         hypridle
+        tpm2-tools     # TPM PIN: set-pin-helper.sh + verify.sh shell out to tpm2_createprimary/create/load/unseal
         imagemagick
         kitty
         fish

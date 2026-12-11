@@ -74,7 +74,17 @@ case "$MODE" in
 
     install)
         [[ -x "$VERIFY_BIN" ]] || { echo "error: $VERIFY_BIN not found — enroll first" >&2; exit 1; }
-        [[ -f "$pam_file" ]] || { echo "error: $pam_file not found" >&2; exit 1; }
+        if [[ ! -f "$pam_file" ]]; then
+            # Stock Arch ships only /usr/lib/pam.d/polkit-1; seed /etc from it
+            # so the backup/insert flow below has a real file to edit.
+            if [[ -f "/usr/lib/pam.d/polkit-1" ]]; then
+                install -m644 "/usr/lib/pam.d/polkit-1" "$pam_file" || \
+                    { echo "error: could not seed $pam_file from /usr/lib/pam.d/polkit-1" >&2; exit 1; }
+                echo "seeded $pam_file from /usr/lib/pam.d/polkit-1"
+            else
+                echo "error: $pam_file not found" >&2; exit 1
+            fi
+        fi
         if ! grep -qF 'pam_exec.so expose_authtok' "$pam_file"; then
             [[ -f "$pam_file.bak" ]] || cp -p "$pam_file" "$pam_file.bak"
             tmp="$(mktemp "${pam_file}.XXXXXX")"

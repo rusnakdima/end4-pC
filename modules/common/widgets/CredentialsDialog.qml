@@ -104,12 +104,28 @@ WindowDialog {
 
     Process {
         id: helperProc
+        // Same collector pattern as AvatarDropArea.qml: surface the helper's
+        // last error line instead of only a generic failure.
+        stdout: StdioCollector { id: helperOut }
+        stderr: StdioCollector { id: helperErr }
         onExited: code => {
             if (code === 0) {
                 root.clearSecrets();
                 root.done();
             } else {
-                root.fail(Translation.tr("Change failed — try again"));
+                const errLines = helperErr.text.trim().split("\n")
+                    .filter(line => line.trim() !== "");
+                const outLines = helperOut.text.trim().split("\n")
+                    .filter(line => line.trim() !== "");
+                let detail = "";
+                if (errLines.length > 0) detail = errLines[errLines.length - 1].trim();
+                else if (outLines.length > 0) detail = outLines[outLines.length - 1].trim();
+                if (detail !== "") {
+                    if (detail.length > 200) detail = detail.slice(0, 200) + "…";
+                    root.fail(Translation.tr("Change failed") + ": " + detail);
+                } else {
+                    root.fail(Translation.tr("Change failed — try again"));
+                }
             }
         }
     }

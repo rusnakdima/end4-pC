@@ -45,6 +45,13 @@ printf '%s' "$new" | tpm2_create -C "$tmp/primary.ctx" -p file:- \
 
 mkdir -p "$target"
 chmod 700 "$target"
+# The pam_exec verifier runs as $user and must traverse $PIN_ROOT to reach
+# $target. Legacy installs left $PIN_ROOT 0700 root-owned (flat-seal era), so
+# an as-user verifier could not reach even a freshly written per-user seal.
+# Execute-only 0711 permits traversal without listing contents; the per-user
+# dir stays 0700 and the seal files 0600 user-owned, and root keeps ownership
+# of the parent. Unconditional: covers fresh and legacy layouts alike.
+chmod 711 "$PIN_ROOT"
 install -m 600 "$tmp/seal.pub" "$target/seal.pub"
 install -m 600 "$tmp/seal.priv" "$target/seal.priv"
 # The verifier runs as this user via pam_exec; without ownership the user

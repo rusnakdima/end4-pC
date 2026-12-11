@@ -1432,6 +1432,78 @@ if [[ $do_sddm -eq 1 ]]; then
     fi
 fi
 
+# Credential helpers: Settings calls /usr/local/bin/end4pc-set-password and
+# end4pc-set-pin via sudo+SETENV. Syncing QML without these system files
+# leaves a stale/broken helper behind, so provision them here too (mirrors
+# the avatar-helper block above and install.sh install_credential_helpers).
+# Passwordless sudo unavailable => warn with the remedy, do not fail sync.
+echo "== credential helpers =="
+cred_elevate=()
+have_cred_sudo=0
+if [[ $(id -u) -eq 0 ]]; then
+    have_cred_sudo=1
+elif sudo -n true 2>/dev/null; then
+    cred_elevate=(sudo)
+    have_cred_sudo=1
+fi
+if [[ $have_cred_sudo -eq 1 ]]; then
+    if "${cred_elevate[@]}" install -Dm755 "$src/scripts/tpm-pin/set-pin-helper.sh" \
+        /usr/local/bin/end4pc-set-pin 2>/dev/null \
+        && "${cred_elevate[@]}" install -Dm755 "$src/scripts/tpm-pin/set-password-helper.sh" \
+            /usr/local/bin/end4pc-set-password 2>/dev/null \
+        && "${cred_elevate[@]}" install -Dm755 "$src/scripts/tpm-pin/verify.sh" \
+            /usr/local/bin/end4pc-tpm-pin 2>/dev/null; then
+        if getent group tss >/dev/null 2>&1 \
+            && ! id -nG "$TARGET_USER" 2>/dev/null | grep -qw tss; then
+            if "${cred_elevate[@]}" usermod -aG tss "$TARGET_USER"; then
+                echo "  added $TARGET_USER to group tss — log out/in for TPM PIN unlock"
+            else
+                echo "  !! could not add $TARGET_USER to tss" >&2
+            fi
+        fi
+        # Legacy layout: parent 0700 root blocks the as-user verifier from
+        # traversing to any seal; 0711 is execute-only (no listing).
+        if [[ -d /etc/tpm2-pin ]]; then
+            "${cred_elevate[@]}" chmod 711 /etc/tpm2-pin 2>/dev/null \
+                || echo "  !! could not chmod 711 /etc/tpm2-pin for TPM PIN verifier traversal" >&2
+        fi
+        if [[ -f /etc/tpm2-pin/seal.pub && -f /etc/tpm2-pin/seal.priv ]]; then
+            "${cred_elevate[@]}" chown "$TARGET_USER:" /etc/tpm2-pin/seal.pub /etc/tpm2-pin/seal.priv 2>/dev/null \
+                || echo "  !! could not chown flat legacy TPM PIN seal for $TARGET_USER" >&2
+            "${cred_elevate[@]}" chmod 0600 /etc/tpm2-pin/seal.pub /etc/tpm2-pin/seal.priv 2>/dev/null || true
+        fi
+        if [[ -e "/etc/tpm2-pin/$TARGET_USER" ]]; then
+            "${cred_elevate[@]}" chown -R "$TARGET_USER:" "/etc/tpm2-pin/$TARGET_USER" 2>/dev/null \
+                || echo "  !! could not chown legacy TPM PIN seal for $TARGET_USER" >&2
+            "${cred_elevate[@]}" chmod 0700 "/etc/tpm2-pin/$TARGET_USER" 2>/dev/null || true
+            "${cred_elevate[@]}" chmod 0600 "/etc/tpm2-pin/$TARGET_USER"/* 2>/dev/null || true
+        fi
+        cred_sudoers="/etc/sudoers.d/end4pc-credentials-${TARGET_USER}"
+        cred_tmp="$(mktemp)"
+        printf '%s ALL=(root) SETENV: NOPASSWD: /usr/local/bin/end4pc-set-pin\n%s ALL=(root) SETENV: NOPASSWD: /usr/local/bin/end4pc-set-password\n' \
+            "$TARGET_USER" "$TARGET_USER" >"$cred_tmp"
+        if "${cred_elevate[@]}" visudo -cf "$cred_tmp"; then
+            if [[ -f "$cred_sudoers" ]]; then
+                "${cred_elevate[@]}" cp -p "$cred_sudoers" \
+                    "$cred_sudoers.bak.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
+            fi
+            "${cred_elevate[@]}" install -m440 "$cred_tmp" "$cred_sudoers" 2>/dev/null \
+                || { echo "  !! could not install credential sudoers rule" >&2; fail=1; }
+        else
+            echo "  !! visudo rejected credential sudoers candidate — leaving $cred_sudoers untouched" >&2
+            fail=1
+        fi
+        rm -f "$cred_tmp"
+    else
+        echo "  !! could not install credential helpers (run with sudo)" >&2
+        fail=1
+    fi
+else
+    echo "  !! credential helpers not provisioned: passwordless sudo unavailable" >&2
+    echo "     Remedy: sudo ./sync.sh  (or sudo ./install.sh --target-user=$TARGET_USER)" >&2
+    echo "     Until then Settings password/TPM PIN changes will fail." >&2
+fi
+
 if [[ $do_reload -eq 1 ]]; then
     # hyprctl also needs the live instance: a stale signature inherited from a
     # caller (TTY, sudo, old session) makes reload fail with "Couldn't connect".

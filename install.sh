@@ -1272,17 +1272,44 @@ EOF
 # Credential helpers (GUI password / TPM PIN changes)
 # ---------------------------------------------------------------------------
 install_credential_helpers() {
-    require_sudo "the credential helpers" || return 0
+    if ! require_sudo "the credential helpers"; then
+        echo "[install] ERROR: credential helpers NOT installed — Settings password/PIN changes will not work." >&2
+        echo "[install]        Remedy: re-run with passwordless/root sudo: sudo ./install.sh" >&2
+        if [[ -n "${TARGET_USER:-}" ]]; then
+            echo "[install]        (add --target-user=$TARGET_USER if installing for that user)" >&2
+        fi
+        return 0
+    fi
     echo "[install] Installing credential helpers..."
+
+    # Preflight: helpers shell out to tpm2_* / chpasswd via sudo. Missing
+    # tpm2-tools is warned loudly but does not abort: the package step may
+    # legitimately be skipped (root/AUR/offline runs).
+    local _tool
+    for _tool in tpm2_createprimary tpm2_create tpm2_load tpm2_unseal chpasswd sudo; do
+        if ! command -v "$_tool" >/dev/null 2>&1; then
+            echo "[install] WARN: required credential tool '$_tool' not found in PATH — Settings PIN/password changes may fail." >&2
+            if [[ "$_tool" == tpm2_* ]]; then
+                echo "[install]       Install tpm2-tools (install-system.sh / pacman -S tpm2-tools), then re-run: sudo ./install.sh" >&2
+            fi
+        fi
+    done
 
     # pam_exec runs the PIN verifier as the authenticating user, while the TPM
     # device nodes are group tss (0660). Without membership every tpm2_* call
     # in the verifier fails and even a correct PIN is rejected at unlock.
-    if { [[ -e /dev/tpmrm0 || -e /dev/tpm0 ]] && getent group tss >/dev/null 2>&1; }; then
+    # Grant membership whenever the group exists — do not gate on the TPM
+    # device nodes being present at install time (they may enumerate later).
+    if getent group tss >/dev/null 2>&1; then
         if ! id -nG "$TARGET_USER" 2>/dev/null | grep -qw tss; then
-            $ELEVATE usermod -aG tss "$TARGET_USER" || \
+            if $ELEVATE usermod -aG tss "$TARGET_USER"; then
+                echo "[install] Added $TARGET_USER to group tss — log out/in (or reboot) for TPM PIN unlock to take effect."
+            else
                 echo "[install] WARN: could not add $TARGET_USER to tss; PIN unlock needs TPM device access" >&2
+            fi
         fi
+    else
+        echo "[install] WARN: group 'tss' not found — TPM PIN unlock needs tss membership once tpm2-tools is installed" >&2
     fi
 
     local pin_helper="/usr/local/bin/end4pc-set-pin"
@@ -1291,13 +1318,53 @@ install_credential_helpers() {
     $ELEVATE install -Dm755 "$SOURCE_DIR/scripts/tpm-pin/set-password-helper.sh" "$pass_helper" || return 1
     $ELEVATE install -Dm755 "$SOURCE_DIR/scripts/tpm-pin/verify.sh" /usr/local/bin/end4pc-tpm-pin || return 1
 
+    # Legacy seal migration: older installs left /etc/tpm2-pin/<user> root-owned
+    # 0600, so pam_exec (running as the user) cannot read it. Hand it back.
+    # The parent itself must also be traversable by the as-user verifier:
+    # execute-only 0711 (no listing; per-user dirs stay 0700, seals 0600).
+    if [[ -d /etc/tpm2-pin ]]; then
+        $ELEVATE chmod 711 /etc/tpm2-pin 2>/dev/null || \
+            echo "[install] WARN: could not chmod 711 /etc/tpm2-pin; the TPM PIN verifier needs to traverse it" >&2
+    fi
+    # Flat legacy fallback (verify.sh uses /etc/tpm2-pin/seal.* when no
+    # per-user seal exists): hand the flat seal to the target user in place —
+    # do not move or delete it; a per-user seal still takes precedence later.
+    if [[ -f /etc/tpm2-pin/seal.pub && -f /etc/tpm2-pin/seal.priv ]]; then
+        $ELEVATE chown "$TARGET_USER:" /etc/tpm2-pin/seal.pub /etc/tpm2-pin/seal.priv 2>/dev/null || \
+            echo "[install] WARN: could not chown flat legacy TPM PIN seal in /etc/tpm2-pin to $TARGET_USER" >&2
+        $ELEVATE chmod 0600 /etc/tpm2-pin/seal.pub /etc/tpm2-pin/seal.priv 2>/dev/null || \
+            echo "[install] WARN: could not chmod 0600 flat legacy TPM PIN seal in /etc/tpm2-pin" >&2
+    fi
+    local seal_dir="/etc/tpm2-pin/$TARGET_USER"
+    if [[ -e "$seal_dir" ]]; then
+        $ELEVATE chown -R "$TARGET_USER:" "$seal_dir" 2>/dev/null || \
+            echo "[install] WARN: could not chown legacy TPM PIN seal $seal_dir to $TARGET_USER" >&2
+        $ELEVATE chmod 0700 "$seal_dir" 2>/dev/null || \
+            echo "[install] WARN: could not chmod 0700 legacy TPM PIN seal dir $seal_dir" >&2
+        $ELEVATE chmod 0600 "$seal_dir"/* 2>/dev/null || true
+    fi
+
     local sudoers_file="/etc/sudoers.d/end4pc-credentials-$TARGET_USER"
     if require_sudo "the credential helper sudoers rule"; then
-        $ELEVATE tee "$sudoers_file" > /dev/null << EOF
+        # Validate a candidate before touching the live file, and back up any
+        # existing rule: a broken sudoers drop-in can lock out sudo entirely.
+        local candidate
+        candidate=$(mktemp)
+        cat > "$candidate" << EOF
 $TARGET_USER ALL=(root) SETENV: NOPASSWD: $pin_helper
 $TARGET_USER ALL=(root) SETENV: NOPASSWD: $pass_helper
 EOF
-        $ELEVATE chmod 440 "$sudoers_file"
+        if ! $ELEVATE visudo -cf "$candidate"; then
+            echo "[install] ERROR: visudo rejected the credential sudoers candidate — leaving $sudoers_file untouched." >&2
+            rm -f "$candidate"
+            return 1
+        fi
+        if [[ -f "$sudoers_file" ]]; then
+            $ELEVATE cp -p "$sudoers_file" "$sudoers_file.bak.$(date +%Y%m%d%H%M%S)" || \
+                echo "[install] WARN: could not back up existing $sudoers_file" >&2
+        fi
+        $ELEVATE install -m440 "$candidate" "$sudoers_file"
+        rm -f "$candidate"
     fi
 }
 
@@ -1538,6 +1605,31 @@ verify() {
             grep -q 'QT_WAYLAND_DISABLE_WINDOWDECORATION' "$TARGET_HOME/.config/hypr/hyprland/env.lua"
     fi
 
+    # Credential helpers: Settings password/PIN changes shell out via sudo to
+    # /usr/local/bin/end4pc-set-password and /usr/local/bin/end4pc-set-pin.
+    # Without the SETENV sudoers rule sudo strips the new-secret env vars and
+    # the helper fails generically; without tpm2_unseal/chpasswd it cannot run.
+    check "credential helper end4pc-set-pin is executable" \
+        test -x /usr/local/bin/end4pc-set-pin
+    check "credential helper end4pc-set-password is executable" \
+        test -x /usr/local/bin/end4pc-set-password
+    check "TPM PIN verifier end4pc-tpm-pin is executable" \
+        test -x /usr/local/bin/end4pc-tpm-pin
+    check "credential sudoers allows SETENV for $TARGET_USER (end4pc-set-pin)" \
+        grep -Eq "^${TARGET_USER}[[:space:]]+ALL=\(root\) SETENV: NOPASSWD: /usr/local/bin/end4pc-set-pin" \
+        "/etc/sudoers.d/end4pc-credentials-$TARGET_USER"
+    check "credential sudoers allows SETENV for $TARGET_USER (end4pc-set-password)" \
+        grep -Eq "^${TARGET_USER}[[:space:]]+ALL=\(root\) SETENV: NOPASSWD: /usr/local/bin/end4pc-set-password" \
+        "/etc/sudoers.d/end4pc-credentials-$TARGET_USER"
+    check "tpm2_unseal available (tpm2-tools)" \
+        test -n "$(command -v tpm2_unseal 2>/dev/null)"
+    check "chpasswd available" \
+        test -n "$(command -v chpasswd 2>/dev/null)"
+    if getent group tss >/dev/null 2>&1; then
+        check "$TARGET_USER is in group tss (TPM device access)" \
+            sh -c "id -nG $TARGET_USER 2>/dev/null | grep -qw tss"
+    fi
+
     echo ""
     echo "[install] Smoke check: $ok passed, $fail failed"
     return $fail
@@ -1773,7 +1865,8 @@ main() {
     # Opt-in system change: PIN auth for polkit prompts. Never automatic.
     if [[ $SETUP_POLKIT_PIN -eq 1 ]]; then
         step "Provisioning polkit PIN auth"
-        "$SOURCE_DIR/scripts/tpm-pin/setup-polkit-pin.sh" --install || \
+        env END4PC_CONFIG_ROOT="$TARGET_HOME/.config" \
+            "$SOURCE_DIR/scripts/tpm-pin/setup-polkit-pin.sh" --install || \
             echo "[install] WARN: polkit PIN provisioning failed — rerun scripts/tpm-pin/setup-polkit-pin.sh --install" >&2
     fi
 
@@ -1809,6 +1902,10 @@ main() {
     echo "  1. Start Hyprland (log out and select Hyprland session in SDDM)"
     echo "  2. On first launch, run: nvim (to bootstrap lazy.nvim plugins)"
     echo "  3. Press Super+/ to see keybindings"
+    echo "  4. If credential helpers were skipped (no passwordless sudo): re-run sudo ./install.sh --target-user=$TARGET_USER"
+    echo "     so Settings can change your password / TPM PIN."
+    echo "  5. If you were added to group tss: log out/in (or reboot) before TPM PIN unlock works."
+    echo "  6. TPM PIN enrollment is interactive: Settings → TPM PIN, or run scripts/tpm-pin/enroll.sh"
     echo ""
 
     step "Running smoke checks"

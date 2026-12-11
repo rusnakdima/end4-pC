@@ -104,6 +104,11 @@ END4PC_CURRENT_PIN=1234 END4PC_NEW_PIN=5678 env "${MOCKENV[@]}" \
     fail "PIN change failed: $(cat "$TMP/helper.out")"
 
 USER_DIR="$PIN_ROOT2/$TARGET"
+# The pam_exec verifier runs as $TARGET and must traverse the PIN parent to
+# reach the per-user seal. Legacy parents are 0700 root-owned; the helper
+# makes the parent execute-only (0711) without exposing contents.
+[[ "$(stat -c '%a' "$PIN_ROOT2")" == "711" ]] || \
+    fail "PIN parent dir is not 0711 after a helper run (got $(stat -c '%a' "$PIN_ROOT2"))"
 [[ "$(stat -c '%a' "$USER_DIR")" == "700" ]] || fail "changed PIN dir is not 0700"
 [[ "$(stat -c '%a' "$USER_DIR/seal.pub")" == "600" ]] || fail "new seal.pub is not 0600"
 [[ "$(stat -c '%a' "$USER_DIR/seal.priv")" == "600" ]] || fail "new seal.priv is not 0600"
@@ -122,6 +127,26 @@ printf '5678' | runuser -u "$TARGET" -- env "${MOCKENV[@]}" \
 if printf '5678' | runuser -u "$OTHER" -- env "${MOCKENV[@]}" \
     END4PC_TPM_PIN_DIR="$USER_DIR" "$VERIFY2"; then
     fail "$OTHER can read $TARGET's seal after a GUI PIN change"
+fi
+
+# ------------------------------------------------- flat legacy fallback
+# The flat fallback is parent-relative: a per-user PIN_DIR with no seal
+# falls back to the flat seal beside it (production: /etc/tpm2-pin/<user>
+# -> /etc/tpm2-pin/seal.*), never to a hardcoded machine path. This keeps
+# the legacy single-user enrollment working while custom PIN roots stay
+# isolated from the real /etc/tpm2-pin seal.
+FLAT_ROOT="$TMP/pinroot-flat"
+mkdir -p "$FLAT_ROOT"
+: >"$FLAT_ROOT/seal.pub"; : >"$FLAT_ROOT/seal.priv"
+chown "$TARGET" "$FLAT_ROOT/seal.pub" "$FLAT_ROOT/seal.priv"
+chmod 711 "$FLAT_ROOT"
+chmod 600 "$FLAT_ROOT/seal.pub" "$FLAT_ROOT/seal.priv"
+printf '1234' | runuser -u "$TARGET" -- env "${MOCKENV[@]}" \
+    END4PC_TPM_PIN_DIR="$FLAT_ROOT/$TARGET" "$VERIFY2" || \
+    fail "flat parent-relative fallback did not verify the correct PIN"
+if printf '9999' | runuser -u "$TARGET" -- env "${MOCKENV[@]}" \
+    END4PC_TPM_PIN_DIR="$FLAT_ROOT/$TARGET" "$VERIFY2"; then
+    fail "flat parent-relative fallback accepted a wrong PIN"
 fi
 
 # pam_exec runs tpm2_* as the user, and /dev/tpm0|tpmrm0 are group tss (0660).
