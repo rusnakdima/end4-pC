@@ -85,31 +85,27 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         self.assertIn('mode === "chat" || mode === "assistant"', deliver)
         self.assertIn("return;", deliver)
 
-    def test_window_is_frameless_and_always_on_top(self):
+    def test_window_is_always_on_top_overlay_panel(self):
+        # A plain Window maps as a tiled Hyprland toplevel (floating:false):
+        # the compositor then decides size/position and the card opens
+        # huge. A layer-shell PanelWindow on the Overlay layer is always
+        # above normal windows and keeps its configured size.
         text = WINDOW.read_text()
-        self.assertIn("Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint", text)
+        self.assertIn("PanelWindow {", text)
+        self.assertIn("WlrLayershell.layer: WlrLayer.Overlay", text)
         self.assertNotIn("onClosing:", text)
         self.assertNotIn("MouseArea", text)
 
-    def test_window_shows_itself_when_chat_becomes_visible(self):
-        # A plain visible: binding toggle on an always-created Window never
-        # maps on Wayland (no toplevel reaches Hyprland); the working
-        # panels in this theme call show() when their state flips instead.
+    def test_window_panel_is_anchored_sized_and_visible_bound(self):
         text = WINDOW.read_text()
-        self.assertIn("visible: false", text)
-        self.assertIn("function onChatVisibleChanged()", text)
-        self.assertIn("root.show()", text)
-        self.assertIn("root.hide()", text)
-        self.assertIn("VoiceAssistant.chatVisible", text)
+        self.assertIn("visible: VoiceAssistant.chatVisible", text)
+        self.assertIn("anchors.right: true", text)
+        self.assertIn("anchors.bottom: true", text)
+        self.assertIn("implicitWidth: Config.options.voiceAssistant.windowWidth", text)
+        self.assertIn("implicitHeight: Config.options.voiceAssistant.windowHeight", text)
 
     def test_window_size_is_locked_to_config(self):
-        # Without min=max locks the layout's minimum size wins over the
-        # configured width/height and the card opens huge at the top.
         text = WINDOW.read_text()
-        self.assertIn("minimumWidth: width", text)
-        self.assertIn("maximumWidth: width", text)
-        self.assertIn("minimumHeight: height", text)
-        self.assertIn("maximumHeight: height", text)
         self.assertIn("Config.options.voiceAssistant.windowWidth", text)
         self.assertIn("Config.options.voiceAssistant.windowHeight", text)
 

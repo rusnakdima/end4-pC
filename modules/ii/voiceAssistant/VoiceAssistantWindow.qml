@@ -6,9 +6,9 @@ import qs.modules.ii.sidebarLeft.aiChat
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Window
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Wayland
 
 /**
  * Floating, always-on-top chat surface for the voice assistant.
@@ -16,53 +16,32 @@ import Quickshell.Hyprland
  * It shares the shell's Ai conversation, so a spoken message and the answer
  * are the same messages the left sidebar shows. There is no click-away close
  * and no backdrop: clicking another window leaves this one visible.
+ *
+ * A layer-shell PanelWindow, not a plain Window: a plain Window maps as a
+ * tiled Hyprland toplevel, so the compositor decides its size/position
+ * (huge, wrong monitor) and nothing keeps it above other windows. The
+ * Overlay layer plus right/bottom anchors and the configured implicit
+ * size make the card always on top at exactly the configured size.
  */
-Window {
+PanelWindow {
     id: root
 
-    title: "Voice Assistant"
-    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-    color: Appearance.colors.colUiBackground
-    // Not bound to chatVisible: toggling a plain visible binding on an
-    // always-created Wayland window never maps a toplevel. Like PeekPanel,
-    // show()/hide() explicitly when the service flips chatVisible.
-    visible: false
-    width: Config.options.voiceAssistant.windowWidth
-    height: Config.options.voiceAssistant.windowHeight
-    // Lock the configured size: without min/max bounds the layout's
-    // minimum size overrides width/height and the card opens huge.
-    minimumWidth: width
-    maximumWidth: width
-    minimumHeight: height
-    maximumHeight: height
-
-    Connections {
-        target: VoiceAssistant
-        function onChatVisibleChanged(): void {
-            if (VoiceAssistant.chatVisible) {
-                root.show();
-                root.requestActivate();
-            } else {
-                root.hide();
-            }
-        }
-    }
-
-    Component.onCompleted: {
-        if (VoiceAssistant.chatVisible) {
-            root.show();
-            root.requestActivate();
-        }
-    }
-
-    // Qt Quick's Window.screen is a QScreen, not a QuickshellScreenInfo, so
-    // assigning Quickshell.screens[...] fails at runtime ("Unable to assign
-    // QuickshellScreenInfo to QQuickScreenInfo"). Derive the geometry from the
-    // focused screen instead and let Qt pick the monitor from the position.
     readonly property var focusedScreen: WM.focusedScreen
         ?? (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
-    x: focusedScreen ? focusedScreen.x + focusedScreen.width - root.width - 24 : 0
-    y: focusedScreen ? focusedScreen.y + focusedScreen.height - root.height - 24 : 0
+    screen: focusedScreen
+    visible: VoiceAssistant.chatVisible
+    color: Appearance.colors.colUiBackground
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "quickshell:voiceAssistant"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+
+    anchors.right: true
+    anchors.bottom: true
+    margins.right: 24
+    margins.bottom: 24
+    implicitWidth: Config.options.voiceAssistant.windowWidth
+    implicitHeight: Config.options.voiceAssistant.windowHeight
 
     ColumnLayout {
         anchors.fill: parent
