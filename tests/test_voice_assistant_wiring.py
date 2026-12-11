@@ -170,6 +170,16 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         self.assertEqual(defaults["autoStop"], True)
         self.assertEqual(defaults["autoStopPauseMs"], 1200)
 
+    def test_check_stt_diagnostic_script_exists(self):
+        import os
+        script = ROOT / "scripts/ai/stt/check-stt.sh"
+        self.assertTrue(script.is_file())
+        self.assertTrue(os.access(script, os.X_OK))
+        text = script.read_text()
+        self.assertIn("stream --audio", text)
+        self.assertIn("pw-record", text)
+        self.assertIn("transcribe", text)
+
     def test_headset_script_has_no_heredoc_junk(self):
         text = (ROOT / "scripts/headset-voice-button.py").read_text()
         self.assertNotIn("\nEOF\n", text)
