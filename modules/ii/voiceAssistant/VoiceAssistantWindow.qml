@@ -23,9 +23,31 @@ Window {
     title: "Voice Assistant"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: Appearance.colors.colUiBackground
-    visible: VoiceAssistant.chatVisible
+    // Not bound to chatVisible: toggling a plain visible binding on an
+    // always-created Wayland window never maps a toplevel. Like PeekPanel,
+    // show()/hide() explicitly when the service flips chatVisible.
+    visible: false
     width: Config.options.voiceAssistant.windowWidth
     height: Config.options.voiceAssistant.windowHeight
+
+    Connections {
+        target: VoiceAssistant
+        function onChatVisibleChanged(): void {
+            if (VoiceAssistant.chatVisible) {
+                root.show();
+                root.requestActivate();
+            } else {
+                root.hide();
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (VoiceAssistant.chatVisible) {
+            root.show();
+            root.requestActivate();
+        }
+    }
 
     // Qt Quick's Window.screen is a QScreen, not a QuickshellScreenInfo, so
     // assigning Quickshell.screens[...] fails at runtime ("Unable to assign

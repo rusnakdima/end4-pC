@@ -88,9 +88,19 @@ class VoiceAssistantWiringTest(unittest.TestCase):
     def test_window_is_frameless_and_always_on_top(self):
         text = WINDOW.read_text()
         self.assertIn("Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint", text)
-        self.assertIn("visible: VoiceAssistant.chatVisible", text)
         self.assertNotIn("onClosing:", text)
         self.assertNotIn("MouseArea", text)
+
+    def test_window_shows_itself_when_chat_becomes_visible(self):
+        # A plain visible: binding toggle on an always-created Window never
+        # maps on Wayland (no toplevel reaches Hyprland); the working
+        # panels in this theme call show() when their state flips instead.
+        text = WINDOW.read_text()
+        self.assertIn("visible: false", text)
+        self.assertIn("function onChatVisibleChanged()", text)
+        self.assertIn("root.show()", text)
+        self.assertIn("root.hide()", text)
+        self.assertIn("VoiceAssistant.chatVisible", text)
 
     def test_window_reuses_shared_ai_conversation(self):
         text = WINDOW.read_text()
