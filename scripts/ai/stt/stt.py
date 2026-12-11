@@ -672,10 +672,11 @@ def stream_audio(args):
                 chunk,
                 language=language,
                 beam_size=1,
-                # VAD-filtering the slice strips music/noise spans that
-                # otherwise send the decoder into minutes-long repetition
-                # loops; the token bound caps what is left.
-                vad_filter=True,
+                # No Silero filter here: the energy VAD already segmented
+                # this slice, and Silero rejected whole slices of speech
+                # mixed with room audio live (peak=0.63, segments=0).
+                # The token bound below caps decode loops on noise.
+                vad_filter=False,
                 without_timestamps=True,
                 condition_on_previous_text=False,
                 max_new_tokens=token_budget(chunk.size / SAMPLE_RATE),

@@ -212,10 +212,12 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(stt.token_budget(10), 80)
         self.assertEqual(stt.token_budget(100000), 1500)
 
-    def test_stream_transcribe_filters_vad_and_bounds_tokens(self):
-        # Stream slices must run the VAD filter and a bounded token budget:
-        # unbounded decoding of a noisy slice loops for minutes (observed
-        # live: 4+ minutes at 370% CPU on a 14 s recording).
+    def test_stream_transcribe_bounds_tokens_without_silero_filter(self):
+        # Stream slices must NOT use the Silero VAD filter: live evidence
+        # (peak=0.63, voice_frames=199, segments=0) showed it rejecting a
+        # whole speech slice mixed with room audio. The energy VAD has
+        # already segmented the slice; the token bound (not the filter)
+        # is what prevents unbounded decode loops on noise.
         path = self.wav_file(name="speech.wav", frames=24000, tone=True)
         value, _stdout = self.run_capture(
             lambda: stt.main(["stream", "--audio", path, "--model", "base",
@@ -226,7 +228,7 @@ class BackendTests(unittest.TestCase):
         calls = FakeWhisperModel.instances[0].calls
         self.assertTrue(calls)
         for call in calls:
-            self.assertEqual(call.get("vad_filter"), True)
+            self.assertEqual(call.get("vad_filter"), False)
             self.assertIn("max_new_tokens", call)
             self.assertGreaterEqual(call["max_new_tokens"], 64)
             self.assertLessEqual(call["max_new_tokens"], 224)
