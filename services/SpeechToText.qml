@@ -258,7 +258,8 @@ Singleton {
             source: root.resolvedSourceTarget(),
             streaming: root.sttStreaming,
             elapsedSeconds: root.elapsed,
-            deliveryMode: root.deliveryMode
+            deliveryMode: root.deliveryMode,
+            lastStderr: root.stderrText
         };
     }
 
