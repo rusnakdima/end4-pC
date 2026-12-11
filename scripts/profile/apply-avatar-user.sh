@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publish the selected avatar to the user's face files. No root needed:
-# ~/.face.icon is the first place SDDM looks for a user avatar, and the lock
-# screen reads both ~/.face.icon and ~/.face.
+# SDDM looks in its faces dir first and falls back to ~/.face.icon, and the
+# lock screen reads both ~/.face.icon and ~/.face.
 set -euo pipefail
 
 fail() { echo "apply-avatar-user: $*" >&2; exit 1; }

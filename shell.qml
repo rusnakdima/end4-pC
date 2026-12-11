@@ -24,10 +24,27 @@ ShellRoot {
         command: ["python3", `${Directories.scriptPath}/hyprland/autostart.py`]
     }
 
+    function applyAvatar() {
+        const path = Config.options.profile.avatarPicture;
+        if (path !== "") {
+            Quickshell.execDetached([
+                `${Directories.scriptPath}/profile/apply-avatar-bg.sh`,
+                path, SystemInfo.username
+            ]);
+        }
+    }
+
+    Connections {
+        target: Config.options.profile
+        function onAvatarPictureChanged() { root.applyAvatar() }
+    }
+
     Connections {
         target: Config
         function onReadyChanged() {
             if (!Config.ready) return
+
+            root.applyAvatar()
 
             if (WM.compositor === "niri") {
                 Config.options.background.lockWall = ""

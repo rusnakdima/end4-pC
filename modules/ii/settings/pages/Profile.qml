@@ -100,24 +100,6 @@ ContentPage {
         nameFilters: ["*.png", "*.svg", "*.jpg", "*.jpeg", "*.webp"]
     }
 
-    // Applying the avatar is idempotent: the dashboard home page has the
-    // same hook, so a change from either page reaches the lock screen.
-    Connections {
-        target: Config.options.profile
-        function onAvatarPictureChanged() {
-            const path = Config.options.profile.avatarPicture;
-            if (path !== "") {
-                // Do the conversion and the root helper in a detached,
-                // low-priority job. The shell must stay responsive while
-                // an avatar is being applied.
-                Quickshell.execDetached([
-                    FileUtils.trimFileProtocol(Directories.scriptPath) + "/profile/apply-avatar-bg.sh",
-                    path, SystemInfo.username
-                ]);
-            }
-        }
-    }
-
     Process {
         id: hostnameSetProc
         onExited: (exitCode, exitStatus) => {

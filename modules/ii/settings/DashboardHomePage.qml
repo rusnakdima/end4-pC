@@ -75,21 +75,6 @@ Item {
         return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
     }
 
-    Connections {
-        target: Config.options.profile
-        function onAvatarPictureChanged() {
-            const path = Config.options.profile.avatarPicture;
-            if (path !== "") {
-                // Apply in a detached, low-priority job so picking an avatar
-                // never blocks the shell's event loop.
-                Quickshell.execDetached([
-                    FileUtils.trimFileProtocol(Directories.scriptPath) + "/profile/apply-avatar-bg.sh",
-                    path, SystemInfo.username
-                ]);
-            }
-        }
-    }
-
     Component.onCompleted: {
         ResourceUsage.consumers++;
         if (SystemInfo.cpu === "") SystemInfo.refresh();
