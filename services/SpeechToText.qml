@@ -270,22 +270,15 @@ Singleton {
         if (sttProcess.running) {
             sttProcess.running = false;
         }
-        // Reap backends orphaned by a previous shell instance (a shell
-        // restart does not kill Process children): left alone they keep
-        // transcribing and compete for CPU with the new session. Only
-        // backends started BEFORE this launch are killed, so the backend
-        // launched below can never be reaped by its own launch (parent
-        // comparison cannot discriminate: execDetached children are
-        // reparented to the user manager, the backend is not). The
-        // bracket pattern keeps pgrep from matching its own cmdline.
-        Quickshell.execDetached([
-            "bash", "-c", 'cutoff=$1; for p in $(pgrep -f "[a]i/stt/stt.py"); do ep=$(date -d "$(ps -o lstart= -p "$p" 2>/dev/null)" +%s 2>/dev/null); [ -n "$ep" ] && [ "$ep" -lt "$cutoff" ] && kill -TERM "$p" 2>/dev/null; done; true',
-            "bash", String(Math.floor(Date.now() / 1000))
-        ]);
         root.captureGeneration += 1;
         sttProcess.command = root.buildCommand(root.liveTyping ? "stream" : "record");
         sttProcess.generation = root.captureGeneration;
         sttProcess.running = true;
+        // Reap backends orphaned by a previous shell instance shortly
+        // after launch, when this backend's pid is known and can be
+        // excluded exactly (parent/start-time comparisons race the
+        // asynchronous spawn; both were observed killing the new backend).
+        orphanReapTimer.restart();
         startWatchdog.restart();
     }
 
@@ -612,6 +605,25 @@ Singleton {
         repeat: true
         running: root.recording
         onTriggered: root.elapsed++
+    }
+
+    Timer {
+        // Orphaned backends from a previous shell instance (a shell
+        // restart does not kill Process children) keep transcribing and
+        // compete for CPU with this session. Kill every backend except
+        // the one this instance just launched, excluded by exact pid.
+        // The bracket pattern keeps pgrep from matching its own cmdline.
+        id: orphanReapTimer
+        interval: 600
+        repeat: false
+        onTriggered: {
+            if (sttProcess.processId > 0) {
+                Quickshell.execDetached([
+                    "bash", "-c", 'for p in $(pgrep -f "[a]i/stt/stt.py"); do [ "$p" != "$1" ] && kill -TERM "$p" 2>/dev/null; done; true',
+                    "bash", String(sttProcess.processId)
+                ]);
+            }
+        }
     }
 
     Timer {

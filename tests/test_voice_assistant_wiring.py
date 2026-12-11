@@ -180,15 +180,13 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         self.assertIn("function status()", STT.read_text())
 
     def test_launch_capture_reaps_orphaned_backends(self):
-        launch = block(STT, "function launchCapture", 1600)
-        self.assertIn("pgrep", launch)
+        text = STT.read_text()
         # Bracket pattern: matches the backend cmdline, not pgrep's own.
-        self.assertIn("[a]i/stt/stt.py", launch)
-        # Only orphans: backends started before this launch. Parent-pid
-        # comparison cannot work here (execDetached children are
-        # reparented to the user manager, the backend is not).
-        self.assertIn("lstart", launch)
-        self.assertIn("Date.now()", launch)
+        self.assertIn("[a]i/stt/stt.py", text)
+        self.assertIn("orphanReapTimer", text)
+        # The just-launched backend is excluded by its exact pid (parent
+        # and start-time comparisons both race the asynchronous spawn).
+        self.assertIn("sttProcess.processId", text)
 
     def test_window_shows_transcribing_and_error_state(self):
         text = WINDOW.read_text()
