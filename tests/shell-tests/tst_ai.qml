@@ -16,6 +16,17 @@ TestCase {
     name: "Ai"
     when: true
 
+    function test_preferred_provider_migration_decision() {
+        // Pure decision used by maybeMigrateToPreferredProvider: migrate
+        // once when an explicit defaultProvider differs from the saved
+        // model's provider; never for "auto", never twice.
+        compare(Ai.shouldMigrateToPreferred("lmstudio", "gemini", false), true);
+        compare(Ai.shouldMigrateToPreferred("lmstudio", "lmstudio", false), false);
+        compare(Ai.shouldMigrateToPreferred("auto", "gemini", false), false);
+        compare(Ai.shouldMigrateToPreferred("lmstudio", "gemini", true), false);
+        compare(Ai.shouldMigrateToPreferred("lmstudio", "", false), false);
+    }
+
     function test_a_gemini_request_carries_the_contents_and_the_system_prompt() {
         const model = Ai.aiModelComponent.createObject(null, {
             "name": "Test",

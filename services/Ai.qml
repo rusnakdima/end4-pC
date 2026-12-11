@@ -325,6 +325,30 @@ Singleton {
             ?? fromProvider("gemini") ?? fromProvider("mistral") ?? ids[0];
     }
 
+    // A saved model from another provider (e.g. Gemini saved before the
+    // user switched defaultProvider to lmstudio) shadows the explicit
+    // setting forever, because currentModelId prefers the saved id.
+    // Migrate once per session, after local model discovery, when an
+    // explicit non-auto defaultProvider differs from the saved model's
+    // provider. Manual model picks afterwards still win for the session.
+    property bool _preferredProviderMigrated: false
+
+    function shouldMigrateToPreferred(preferred, currentProvider, alreadyDone): bool {
+        return !alreadyDone && preferred !== "auto"
+            && !!currentProvider && currentProvider !== preferred;
+    }
+
+    function maybeMigrateToPreferredProvider(): void {
+        const preferred = Config.options?.ai?.defaultProvider ?? "auto";
+        const currentProvider = models[currentModelId]?.provider ?? "";
+        if (!shouldMigrateToPreferred(preferred, currentProvider, root._preferredProviderMigrated))
+            return;
+        const preferredId = root.preferredModelId();
+        if (!preferredId || models[preferredId]?.provider !== preferred) return;
+        root._preferredProviderMigrated = true;
+        setModel(preferredId, false);
+    }
+
     property var currentModelId: {
         const saved = Persistent.states?.ai?.model;
         if (saved === "mistral-medium-3") return "mistral-medium-latest";
@@ -425,6 +449,7 @@ Singleton {
                     });
 
                     root.modelList = Object.keys(root.models);
+                    root.maybeMigrateToPreferredProvider();
 
                 } catch (e) {
                     console.log("Could not fetch Ollama models:", e);
@@ -459,6 +484,7 @@ Singleton {
                     });
 
                     root.modelList = Object.keys(root.models);
+                    root.maybeMigrateToPreferredProvider();
 
                 } catch (e) {
                     console.log("Could not fetch vLLM models:", e);
@@ -492,6 +518,7 @@ Singleton {
                         });
                     });
                     root.modelList = Object.keys(root.models);
+                    root.maybeMigrateToPreferredProvider();
                 } catch (e) {
                     console.log("Could not fetch LM Studio models:", e);
                 }
