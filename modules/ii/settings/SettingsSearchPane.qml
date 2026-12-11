@@ -94,9 +94,15 @@ Rectangle {
             : (pageName || Translation.tr("Settings"));
         if (result.kind === "page")
             return categoryPath;
-        const withSection = result.kind === "option" || result.kind === "keybind";
-        return [categoryPath, withSection ? result.section : "", withSection ? result.subsection : ""]
-            .filter(part => part).join(" › ");
+        const withSection = result.kind === "option" || result.kind === "keybind"
+            || result.kind === "section";
+        const parts = [categoryPath, withSection ? result.section : "", withSection ? result.subsection : ""]
+            .filter(part => part);
+        // A section hit's label is its section (or subsection) title, already
+        // shown as the row's main text — don't repeat it at the crumb's end.
+        if (parts.length > 0 && parts[parts.length - 1] === result.label)
+            parts.pop();
+        return parts.join(" › ");
     }
 
     component ResultRow: RippleButton {

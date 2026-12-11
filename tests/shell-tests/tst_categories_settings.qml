@@ -172,10 +172,12 @@ TestCase {
         const component = Qt.createComponent("modules/ii/settings/SettingsSearchPane.qml");
         compare(component.status, Component.Ready, "SettingsSearchPane failed to load: " + component.errorString());
         const pane = component.createObject(null);
-        pane.query = "windowSwitcher.cardWidth";
+        // Config paths are navigation metadata, never search text (see
+        // tst_settings_option_catalog's path test); visible words find it.
+        pane.query = "card width";
         pane.runSearch();
         const result = pane.results.find(r => r.path === "windowSwitcher.cardWidth");
-        verify(result !== undefined, "path search must find the advanced option");
+        verify(result !== undefined, "visible-word search must find the advanced option");
         verify(result.control !== null, "the result must carry a live control");
 
         const inline = Qt.createComponent("modules/common/widgets/SettingInlineControl.qml")

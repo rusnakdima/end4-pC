@@ -8,8 +8,10 @@ import "../modules/common/functions/KeybindLabels.js" as KeybindLabels
 
 /*
  * Search over the authoritative SettingsOptionCatalog. Pages are ranked by
- * name, options by visible label/section words. Config paths stay available as
- * navigation metadata but are never searched.
+ * name, then by category/topic/summary words, options by visible
+ * label/section words, and collapsible blocks by their section title (the
+ * catalog carries a kind:"section" entry per block). Config paths stay
+ * available as navigation metadata but are never searched.
  */
 Singleton {
     id: root
@@ -20,6 +22,33 @@ Singleton {
         wifi: ["network", "wireless", "wifi"],
         bluetooth: ["bluetooth", "pair"]
     })
+
+    // Sidebar topic titles by page group, mirroring navSections in
+    // SettingsSidebarPane.qml — the one place the rail groups are named.
+    // Searching a topic word ("Connectivity", "Wallpaper") finds its pages.
+    readonly property var topicByGroup: ({
+        profile: "Account", "config-backups": "Account",
+        connectivity: "Connectivity", network: "Connectivity",
+        appearance: "Display & Appearance", displays: "Display & Appearance",
+        "shell-dock": "Shell & Dock", spotlight: "Shell & Dock",
+        desktop: "Wallpaper",
+        advanced: "System", general: "System", system: "System", keyboard: "System",
+        about: "About"
+    })
+
+    // Every word that can name a page besides its title: its Categories-style
+    // category, its sidebar topic, its group, summary and keywords. This is
+    // page-level vocabulary only — it never makes every option of a page
+    // match a category query.
+    function pageSearchWords(page) {
+        const parent = page.parentId ? SettingsPages.byId(page.parentId) : null;
+        const topic = root.topicByGroup[page.group ?? ""]
+            ?? (parent ? root.topicByGroup[parent.group ?? ""] : "");
+        return [page.category ?? "", topic,
+                page.group ?? "", (page.group ?? "").replace(/-/g, " "),
+                page.summary ?? "", page.keywords ?? ""]
+            .join(" ").toLowerCase();
+    }
 
     property var entriesByPage: SettingsOptionCatalog.entries.reduce((acc, entry) => {
         const id = String(entry.pageId ?? "");
@@ -55,11 +84,15 @@ Singleton {
         const results = [];
         for (const page of SettingsPages.pages) {
             const pageName = page.name.toLowerCase();
-            const pageScore = root.scoreText(pageName, tokens);
+            const nameScore = root.scoreText(pageName, tokens);
+            const metaScore = root.scoreText(root.pageSearchWords(page), tokens);
+            const pageScore = Math.max(nameScore > 0 ? nameScore + 50 : 0,
+                                       metaScore > 0 ? metaScore + 30 : 0);
             if (pageScore > 0) {
                 results.push({
                     pageId: page.id, pageName: page.name, icon: page.icon,
-                    kind: "page", section: "", label: page.name, score: pageScore + 50,
+                    kind: "page", section: "", label: page.name, rawLabel: page.name,
+                    score: pageScore,
                     path: "", control: null
                 });
             }
@@ -79,9 +112,12 @@ Singleton {
                     root.scoreText(label.toLowerCase(), tokens),
                     root.scoreText(rawLabel.toLowerCase(), tokens)
                 );
+                // A section hit is the block itself: its label is the section
+                // title, so it outranks the options that only matched through
+                // the section words in their haystack.
                 const score = labelScore + (entry.kind === "section" ? 10 : 0);
                 results.push({
-                    pageId: page.id, pageName: page.name, icon: entry.icon ?? page.icon,
+                    pageId: page.id, pageName: page.name, icon: entry.icon ? entry.icon : page.icon,
                     kind: entry.kind ?? "option", section: section, label: label,
                     rawLabel: rawLabel, rawSection: entry.section ?? "",
                     subsection: subsection,
@@ -130,33 +166,18 @@ Singleton {
     /**
      * The sidebar's tree view of the same hits search() gives the launcher.
      * Hits are grouped page -> section -> option/keybind. The original hit
-     * objects are attached to the leaves so both surfaces deep-link through
-     * exactly the same result shape.
+     * objects are attached to the page node (page hits), the section node
+     * (section hits) or the leaves (option/keybind hits) so both surfaces
+     * deep-link through exactly the same result shape. Page hits already
+     * include category/topic/summary matches — search() owns that now, so
+     * the tree adds no hits of its own.
      */
     function searchTree(query, limit, includeKeybinds) {
-        const hits = root.search(query, limit, includeKeybinds, false);
+        const allHits = root.search(query, limit, includeKeybinds, false);
 
-        const tokens = String(query ?? "").toLowerCase().trim().split(/\s+/).filter(t => t.length > 0);
         const pagesById = {};
         for (const page of SettingsPages.pages) pagesById[page.id] = page;
 
-        // The sidebar used to find pages by summary/keywords as well as name.
-        // Add those page hits here instead of changing search(), whose flat
-        // output and ranking are shared with the launcher. This must run even
-        // when search() has no hits: a query can match page metadata only.
-        const allHits = hits.slice();
-        for (const page of SettingsPages.pages) {
-            if (allHits.some(hit => hit.kind === "page" && hit.pageId === page.id)) continue;
-            const metadata = [page.summary ?? "", page.keywords ?? "", page.category ?? ""]
-                .join(" ").toLowerCase();
-            const score = root.scoreText(metadata, tokens);
-            if (score === 0) continue;
-            allHits.push({
-                pageId: page.id, pageName: page.name, icon: page.icon,
-                kind: "page", section: "", label: page.name, score: score,
-                path: "", control: null
-            });
-        }
         if (allHits.length === 0) return [];
 
         // Three levels only: page -> section -> option/keybind. Child pages
@@ -195,6 +216,13 @@ Singleton {
                     (hit.section ?? rawSection) + (hit.subsection ? " › " + hit.subsection : ""),
                     hit.pageId, 1, rawSection, null);
                 pageNode.children.push(sectionNode);
+            }
+            if (hit.kind === "section") {
+                // The section hit is the block itself, not an option inside
+                // it: attach it to the section node (like a page hit on the
+                // page node) instead of duplicating it as a leaf below.
+                sectionNode.result = hit;
+                continue;
             }
             sectionNode.children.push(makeNode(
                 hit.kind + ":" + hit.pageId + ":" + (hit.rawLabel ?? hit.label),

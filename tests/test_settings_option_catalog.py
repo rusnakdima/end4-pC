@@ -19,6 +19,7 @@ def entries():
             m = re.search(rf'\b{name}:\s*"([^"]*)"', line)
             return m.group(1) if m else ""
         result.append({
+            "kind": field("kind"),
             "path": field("path"), "label": field("label"), "pageId": field("pageId"),
             "section": field("section"), "subsection": field("subsection"),
             "type": field("type"), "controlKey": field("controlKey"),
@@ -52,6 +53,20 @@ def test_every_entry_has_a_lowercase_vocabulary():
     for row in entries():
         assert row["searchTerms"], row
         assert row["searchTerms"] == row["searchTerms"].lower(), row
+
+
+def test_catalog_has_section_entries_for_every_block_title():
+    # Section (collapsible block) titles are searchable in their own right:
+    # searching "Idle" must find the Idle block on the Behaviour page even
+    # though its rows are custom widgets the option walker does not label.
+    rows = [r for r in entries() if r["kind"] == "section"]
+    assert len(rows) >= 100, len(rows)
+    idle = [r for r in rows if r["pageId"] == "hyprland-behaviour"
+            and r["section"] == "Idle" and r["label"] == "Idle"]
+    assert idle, "no section entry for the Idle block"
+    for row in rows:
+        assert row["path"] == "", row
+        assert row["label"].lower() in row["searchTerms"], row
 
 
 def test_advanced_options_are_owned_by_all_settings():

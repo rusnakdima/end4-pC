@@ -143,9 +143,8 @@ def classic_entries(overrides):
         page_id = pid_by_file.get(path.name, path.stem)
         records = labels(path.read_text())
         by_start = {rec["line"]: rec for rec in records if rec["type"]}
-        for rec in records:
-            if rec["type"] not in LABELLED or not rec["label"]:
-                continue
+
+        def ancestor_names(rec):
             section = subsection = ""
             for ancestor in rec["ancestors"]:
                 if not ancestor:
@@ -155,6 +154,52 @@ def classic_entries(overrides):
                     section = parent["label"]
                 if parent.get("type") == "ContentSubsection" and parent.get("label"):
                     subsection = parent["label"]
+            return section, subsection
+
+        # A section entry whose identity matches an existing option (e.g. the
+        # Bluetooth switch inside the Bluetooth block) would dedup that option
+        # away; the option already makes the block findable, so skip the
+        # section entry in that case.
+        option_keys = set()
+        for rec in records:
+            if rec["type"] in LABELLED and rec.get("label"):
+                opt_section, opt_subsection = ancestor_names(rec)
+                opt_path = rec["path"] or path_overrides.get(rec["label"], "")
+                option_keys.add((page_id, opt_section, opt_subsection, rec["label"], opt_path))
+
+        for rec in records:
+            if not rec["type"] or not rec["label"]:
+                continue
+            section, subsection = ancestor_names(rec)
+            if rec["type"] in SECTIONS:
+                # A collapsible block is searchable by its own title even when
+                # every row inside it is a custom widget (e.g. IdleTimerRow)
+                # that the LABELLED walker below does not index as an option.
+                if rec["type"] == "ContentSubsection" and section:
+                    entry_section, entry_subsection = section, rec["label"]
+                else:
+                    entry_section, entry_subsection = rec["label"], ""
+                if (page_id, entry_section, entry_subsection, rec["label"], "") in option_keys:
+                    continue
+                entry = {
+                    "kind": "section",
+                    "path": "",
+                    "label": rec["label"],
+                    "pageId": page_id,
+                    "section": entry_section,
+                    "subsection": entry_subsection,
+                    "icon": rec["icon"],
+                    "type": "",
+                    "controlKey": "",
+                    "keywords": [],
+                }
+                override = overrides.get(f"{page_id}|{entry_section}|{entry_subsection}|{rec['label']}")
+                if override:
+                    entry.update(override)
+                entries.append(entry)
+                continue
+            if rec["type"] not in LABELLED:
+                continue
             entry = {
                 "path": rec["path"] or path_overrides.get(rec["label"], ""),
                 "label": rec["label"],

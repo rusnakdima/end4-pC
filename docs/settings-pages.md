@@ -12,6 +12,10 @@ toggles and the right-pane dialogs.
 for "network", "wireless" or "wifi" finds Wi-Fi, and "bluetooth" or "pair"
 finds Bluetooth. No search UI behavior changed.
 
+Every page is also findable by its category and sidebar-topic words (see
+`docs/settings-search-catalog.md` → Search semantics), and every
+`ContentSection` block by its title.
+
 ## Right-pane redirect
 
 Each Wi-Fi/Bluetooth quick tile (classic and Android styles) has a small gear

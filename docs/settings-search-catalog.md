@@ -30,6 +30,22 @@ links and inline controls; they are never searched. The Settings sidebar
 renders hits as three levels: page → section → option/keybind. A child page is
 labelled `Parent › Child`; a subsection is folded into its section label.
 
+Two more kinds of words are searchable:
+
+- **Categories and sidebar topics.** A page carries its Categories-style
+  category (`SettingsPages.categories`), its sidebar topic (mirrored in
+  `SettingsSearchIndex.topicByGroup`), its group, summary and keywords as
+  page-level vocabulary. Searching `Personalization`, `Connectivity` or
+  `network internet` returns that category's/topic's pages — without making
+  every option on those pages match the category word.
+- **Section (block) titles.** The generator emits a `kind: "section"` entry
+  per `ContentSection`/`ContentSubsection` title, so a block such as `Idle`
+  is findable by name even when its rows are custom widgets the option walker
+  does not label. A section hit ranks above the options inside it, carries no
+  inline control, and deep-links to the block itself (`ContentPage.goTo`
+  expands it and flashes its title). When an option already carries the same
+  label as its block, no section entry is emitted for that block.
+
 ## Adding an option
 
 1. Add the control to its settings page as usual, with a `title`/`text` wrapped

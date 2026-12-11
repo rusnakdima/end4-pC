@@ -136,6 +136,28 @@ TestCase {
         pane.destroy();
     }
 
+    function test_accepting_a_section_result_targets_the_block_itself() {
+        const component = Qt.createComponent("modules/ii/settings/SettingsSearchPane.qml");
+        compare(component.status, Component.Ready, component.errorString());
+        const pane = component.createObject(null);
+        const hit = SettingsSearchIndex.search("idle", 10)
+            .find(r => r.kind === "section" && r.pageId === "hyprland-behaviour");
+        verify(hit !== undefined, "the Idle section hit must exist");
+        const saved = GlobalStates.settingsTarget;
+        testCase.capturedTarget = null;
+        verify(pane.accept(hit), "accept must succeed");
+        tryVerify(() => testCase.capturedTarget !== null, 3000);
+        const target = testCase.capturedTarget;
+        compare(target.page, "hyprland-behaviour");
+        // ContentPage.goTo() expands and flashes the block when the label is
+        // the section title itself.
+        compare(target.label, "Idle");
+        compare(target.section, "Idle");
+        GlobalStates.settingsTarget = saved;
+        testCase.capturedTarget = null;
+        pane.destroy();
+    }
+
     function test_config_path_does_not_find_the_profile_option() {
         const results = SettingsSearchIndex.search("profile.displayName", 15, true);
         verify(!results.some(r => r.path === "profile.displayName"),

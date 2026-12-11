@@ -207,12 +207,63 @@ TestCase {
             verify(!("entry" in result), "internal catalog entry leaked into a result");
     }
 
+    function test_idle_block_is_findable_by_its_section_name() {
+        const results = SettingsSearchIndex.search("idle", 10);
+        const hit = results.find(result => result.kind === "section"
+            && result.pageId === "hyprland-behaviour" && result.rawSection === "Idle");
+        verify(hit !== undefined, "searching the block name Idle must find the Idle section");
+        compare(hit.label, "Idle");
+        compare(hit.rawLabel, "Idle");
+        verify(hit.control === null, "a section hit carries no inline control");
+        compare(results[0].kind, "section");
+        compare(results[0].label, "Idle");
+    }
+
+    function test_category_name_finds_the_pages_in_that_category() {
+        const results = SettingsSearchIndex.search("personalization", 20);
+        const pages = results.filter(result => result.kind === "page").map(result => result.pageId);
+        verify(pages.indexOf("appearance") !== -1, "Appearance lives in Personalization");
+        verify(pages.indexOf("dock") !== -1, "Dock lives in Personalization");
+        verify(pages.indexOf("wifi") === -1, "Wi-Fi is not in Personalization");
+        verify(results.every(result => result.kind === "page"),
+            "a pure category word must not flood the list with every option in the category");
+    }
+
+    function test_multiword_category_matches_without_the_ampersand() {
+        const results = SettingsSearchIndex.search("network internet", 20);
+        verify(results.some(result => result.kind === "page" && result.pageId === "network"),
+            "Network & internet must match the words network internet");
+        verify(results.some(result => result.kind === "page" && result.pageId === "wifi"),
+            "child pages of the category must match too");
+    }
+
+    function test_sidebar_topic_name_finds_its_pages() {
+        const results = SettingsSearchIndex.search("connectivity", 20);
+        verify(results.some(result => result.kind === "page" && result.pageId === "wifi"),
+            "the Connectivity topic must find Wi-Fi");
+        verify(results.some(result => result.kind === "page" && result.pageId === "bluetooth"),
+            "the Connectivity topic must find Bluetooth");
+    }
+
+    function test_search_tree_attaches_a_section_hit_to_its_section_node() {
+        const tree = SettingsSearchIndex.searchTree("idle", 10, false);
+        const page = tree.find(node => node.nodeId === "page:hyprland-behaviour");
+        verify(page !== undefined, "Behaviour must be the page node for idle");
+        const section = page.children.find(node => node.kind === "section" && node.section === "Idle");
+        verify(section !== undefined, "Idle must be a section node");
+        compare(section.depth, 1);
+        verify(section.result !== null, "the section node must carry the section hit");
+        compare(section.result.kind, "section");
+        compare(section.children.length, 0,
+            "a section hit must not also appear as a duplicate leaf under itself");
+    }
+
     function test_search_tree_groups_hits_into_page_section_leaf() {
         const tree = SettingsSearchIndex.searchTree("codec", 10, false);
         verify(tree.length > 0, "no tree for codec");
         const page = tree.find(node => node.nodeId === "page:cast");
         verify(page !== undefined, "cast must be a top-level page node");
-        compare(page.label, "Network › Cast");
+        compare(page.label, "Network & internet › Cast");
         compare(page.depth, 0);
         const section = page.children.find(node => node.kind === "section" && node.section === "Stream");
         verify(section !== undefined, "the Stream section must be present");

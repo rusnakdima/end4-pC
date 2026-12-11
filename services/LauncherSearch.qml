@@ -1128,13 +1128,13 @@ Singleton {
         ////////////////// Settings search //////////////////
         const settingsEntries = Config.options.settings.style === "dashboard" ? [] : SettingsSearchIndex.search(root.resultQuery, 8);
         const settingsFactories = settingsEntries.map(entry => {
-            const breadcrumb = entry.kind === "page" ? Translation.tr("Settings") : [entry.pageName, entry.kind === "option" ? entry.section : "", entry.kind === "option" ? entry.subsection : ""].filter(part => part).join(" › ");
+            const breadcrumb = entry.kind === "page" ? Translation.tr("Settings") : [entry.pageName, (entry.kind === "option" || entry.kind === "section") ? entry.section : "", (entry.kind === "option" || entry.kind === "section") ? entry.subsection : ""].filter(part => part).join(" › ");
             return () => resultComp.createObject(null, {
                 control: entry.kind === "option" ? (entry.control ?? null) : null,
                 name: entry.label,
                 comment: breadcrumb,
                 verb: Translation.tr("Go"),
-                type: [Translation.tr("Settings"), entry.pageName, entry.kind === "option" ? entry.section : "", entry.kind === "option" ? entry.subsection : ""].filter(part => part).join(" • "),
+                type: [Translation.tr("Settings"), entry.pageName, (entry.kind === "option" || entry.kind === "section") ? entry.section : "", (entry.kind === "option" || entry.kind === "section") ? entry.subsection : ""].filter(part => part).join(" • "),
                 iconName: entry.icon,
                 iconType: LauncherSearchResult.IconType.Material,
                 execute: () => {
