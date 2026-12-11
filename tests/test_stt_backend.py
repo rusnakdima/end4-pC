@@ -282,6 +282,31 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(results[0]["segments"], 1)
         self.assertEqual(results[0]["language"], "")
 
+    def test_stream_rejects_non_speech_hallucination_slices(self):
+        # Whisper hallucinates text (repeatedly Georgian) on non-speech
+        # sounds like the startup pop / chime bleed. Slices its own
+        # scores rate as non-speech must not become segments — otherwise
+        # auto-stop sends hallucinated text before the user speaks.
+        class NoisySegment(FakeSegment):
+            def __init__(self, text):
+                super().__init__(text)
+                self.avg_logprob = -0.5
+                self.no_speech_prob = 0.95
+
+        class NoisyModel(FakeWhisperModel):
+            def transcribe(self, audio, **kwargs):
+                self.calls.append(kwargs)
+                return iter([NoisySegment(" garbage hallucination ")]), FakeInfo()
+
+        stt.import_faster_whisper = lambda: NoisyModel
+        path = self.wav_file(name="speech.wav", frames=24000, tone=True)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = stt.stream_audio(FakeArgs(audio=path, language="en"))
+        self.assertEqual(result["text"], "")
+        self.assertEqual(result["segments"], 0)
+        self.assertIn("no_speech=", err.getvalue())
+
     def test_stream_audio_flush_handles_silence_only_input(self):
         path = self.wav_file(frames=16000)  # silence: no speech, no segment
         result, stdout = self.run_capture(

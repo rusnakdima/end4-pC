@@ -660,8 +660,11 @@ def stream_audio(args):
             return frames[0]
         return np.concatenate(frames)
 
+    last_no_speech_prob = 0.0
+    last_avg_logprob = 0.0
+
     def transcribe_slice(chunk):
-        nonlocal detected_language
+        nonlocal detected_language, last_no_speech_prob, last_avg_logprob
         if chunk.size == 0:
             return ""
         # Detect the language on the first phrase, then keep it: re-detecting
@@ -683,10 +686,29 @@ def stream_audio(args):
                 no_repeat_ngram_size=3,
             )
             texts = []
+            no_speech_probs = []
+            logprobs = []
             for segment in segments:
                 text = getattr(segment, "text", "")
                 if text:
                     texts.append(text.strip())
+                no_speech = getattr(segment, "no_speech_prob", None)
+                if no_speech is not None:
+                    no_speech_probs.append(float(no_speech))
+                logprob = getattr(segment, "avg_logprob", None)
+                if logprob is not None:
+                    logprobs.append(float(logprob))
+            if no_speech_probs:
+                last_no_speech_prob = max(no_speech_probs)
+            if logprobs:
+                last_avg_logprob = sum(logprobs) / len(logprobs)
+            # Whisper hallucinates fluent text on non-speech sounds (the
+            # startup pop and chime bleed produced the same Georgian
+            # phrase every session). Slices its own scores rate as
+            # non-speech are not speech — drop them instead of emitting
+            # a segment that auto-stop would send to the AI.
+            if last_no_speech_prob > 0.6 or (logprobs and last_avg_logprob < -1.0):
+                return ""
             info_language = getattr(info, "language", None)
             if info_language:
                 # Only lock the language when detection is confident: a
@@ -826,7 +848,9 @@ def stream_audio(args):
     # healthy peak with no segments points at the thresholds above.
     log(
         "stt: stream stats peak=%.4f voice_frames=%d segments=%d noise_floor=%.4f"
-        % (peak_energy, voice_frames, segment_count, noise_floor)
+        " no_speech=%.2f logprob=%.2f"
+        % (peak_energy, voice_frames, segment_count, noise_floor,
+           last_no_speech_prob, last_avg_logprob)
     )
     text = " ".join(part for part in full_text if part).strip()
     return {
