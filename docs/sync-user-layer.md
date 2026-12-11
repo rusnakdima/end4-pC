@@ -33,6 +33,23 @@ and restored stale copies over fresh ones.
 `hypr-persist.toml` is also excluded from the drift check: it is live-only by
 design and should not make `sync.sh` report the Hyprland tree as out of sync.
 
+## Running as root: target detection and file ownership
+
+`sync.sh`/`install.sh` run as root without `SUDO_USER` used to pick the first
+user directory under `/home` alphabetically, which could deploy into a
+stranger's home (the real user's configs then look "dropped") or nowhere.
+They now prefer the sole candidate that already owns a deployed config tree
+and refuse to guess when the choice is ambiguous — pass `--user NAME` /
+`--target-user NAME`, set `SUDO_USER`, or set `SYNC_TARGET_HOME`. A
+`SYNC_HOME_ROOT`/`INSTALL_HOME_ROOT` override exists for tests.
+
+A root-started deploy also left root-owned files in the target home (rsync
+temp files, `cp -p` restores, generated Lua), after which the shell could no
+longer write its own config and settings appeared to revert. Both scripts
+now hand the deployed trees back to the target user (`chown -R`) before
+finishing; the `user-overrides.json` guard-restore does the same for the
+single restored file.
+
 ## Versioned migrations
 
 When a change requires updating user-owned config (a new setting, a changed

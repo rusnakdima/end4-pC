@@ -130,14 +130,30 @@ resolve_target_home() {
             user="$SUDO_USER"
             home=$(eval echo "~$user")
         else
-            local -a candidates=()
-            mapfile -t candidates < <(find /home -maxdepth 1 -mindepth 1 -type d -printf '%f\n' 2>/dev/null | sort)
-            if ((${#candidates[@]} == 0)); then
-                echo "sync.sh: cannot detect target user (root without SUDO_USER, no /home user)" >&2
+            # Never guess "the first user under /home": deploying into a
+            # stranger's home (or silently nowhere) reads exactly like the
+            # user's own configs were dropped. Prefer the sole candidate
+            # that already owns a deployed quickshell tree; require an
+            # explicit --user/SUDO_USER/SYNC_TARGET_HOME otherwise.
+            local home_root="${SYNC_HOME_ROOT:-/home}"
+            local -a candidates=() owners=()
+            mapfile -t candidates < <(find "$home_root" -maxdepth 1 -mindepth 1 -type d -printf '%f\n' 2>/dev/null | sort)
+            local c
+            for c in ${candidates[@]+"${candidates[@]}"}; do
+                [[ -d "$home_root/$c/.config/quickshell/end4-pC" ]] && owners+=("$c")
+            done
+            if [[ ${#owners[@]} -eq 1 ]]; then
+                user="${owners[0]}"
+                home="$home_root/$user"
+            elif [[ ${#candidates[@]} -eq 1 ]]; then
+                user="${candidates[0]}"
+                home="$home_root/$user"
+            else
+                echo "sync.sh: cannot detect the target user (running as root, SUDO_USER unset)." >&2
+                echo "         Candidates: ${candidates[*]:-<none>}; with an existing deploy: ${owners[*]:-<none>}" >&2
+                echo "         Re-run with --user NAME, or set SYNC_TARGET_HOME (the right home directory)." >&2
                 exit 2
             fi
-            user="${candidates[0]}"
-            home="/home/$user"
         fi
     else
         user=$(id -un)
@@ -1171,6 +1187,10 @@ if [[ $keybinds_only -eq 0 ]]; then
         if ! cmp -s "$user_config_backup" "$user_config_file"; then
             echo "!! user config changed during the deploy; restoring the saved copy" >&2
             if cp -p "$user_config_backup" "$user_config_file"; then
+                # cp as root would leave the restored file root-owned and the
+                # shell could no longer persist settings into it.
+                [[ $(id -u) -eq 0 && "$TARGET_USER" != root ]] \
+                    && chown "$TARGET_USER:" "$user_config_file" 2>/dev/null || true
                 echo "   restored $user_config_file"
             else
                 echo "  !! could not restore $user_config_file" >&2
@@ -1244,6 +1264,20 @@ generate_keybind_lua
 if [[ $dry_run -eq 0 && $keybinds_only -eq 0 ]]; then
     build_hash_cache
     write_manifest
+fi
+
+# A sync started as root leaves root-owned files behind (rsync temp files,
+# cp -p restores, generated Lua written above). The shell then cannot write
+# its own config, and user settings appear to drop or revert. Hand the
+# deployed trees (and the layered user config) back to the target user.
+if [[ $dry_run -eq 0 && $(id -u) -eq 0 && "$TARGET_USER" != root ]]; then
+    chown -R "$TARGET_USER:" "$qs_dest" "$hypr_dest" 2>/dev/null || true
+    [[ -d "$TARGET_HOME/.config/illogical-impulse" ]] \
+        && chown -R "$TARGET_USER:" "$TARGET_HOME/.config/illogical-impulse" 2>/dev/null || true
+    for unit in "$config_home/systemd/user/end4pc-keep-awake.service" \
+                "$config_home/systemd/user/end4pc-lock-guard.service"; do
+        [[ -e "$unit" ]] && chown "$TARGET_USER:" "$unit" 2>/dev/null || true
+    done
 fi
 
 # Colour output is owned by the runtime, not by this sync -- say so rather than

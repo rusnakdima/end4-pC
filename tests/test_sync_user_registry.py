@@ -140,6 +140,37 @@ class SyncUserRegistryTests(unittest.TestCase):
         self.assertIn("--exclude='/.superpowers/'", sync)
         self.assertIn("--exclude=.superpowers", sync)
 
+    @unittest.skipUnless(os.geteuid() == 0, "root target detection only applies as root")
+    def test_root_sync_targets_the_home_that_owns_the_deploy(self):
+        # As root without SUDO_USER, sync must never guess "the first user
+        # under /home": deploying into the wrong home looks exactly like the
+        # real user's configs were dropped.
+        homes = self.base / "homes"
+        for name in ("alice", "bob"):
+            (homes / name).mkdir(parents=True)
+        (homes / "bob/.config/quickshell/end4-pC").mkdir(parents=True)
+        (homes / "bob/.config/hypr").mkdir(parents=True)
+        env = dict(os.environ)
+        env.pop("SYNC_TARGET_HOME", None)
+        env.pop("SUDO_USER", None)
+        env["SYNC_HOME_ROOT"] = str(homes)
+        env["HOME"] = str(self.home)
+        args = ["bash", str(self.checkout / "sync.sh"), "--dry-run",
+                "--no-reload", "--no-audio-restart", "--force",
+                "--no-session-restore"]
+
+        proc = subprocess.run(args, env=env, capture_output=True, text=True,
+                              timeout=120)
+        self.assertIn("target: bob (%s/bob)" % homes, proc.stdout)
+        self.assertNotIn("target: alice", proc.stdout)
+
+        # Two deploy owners: refuse instead of picking one arbitrarily.
+        (homes / "alice/.config/quickshell/end4-pC").mkdir(parents=True)
+        proc = subprocess.run(args, env=env, capture_output=True, text=True,
+                              timeout=120)
+        self.assertEqual(proc.returncode, 2, proc.stdout + "\n" + proc.stderr)
+        self.assertIn("SYNC_TARGET_HOME", proc.stderr)
+
     def test_live_only_persist_config_is_not_a_drift_error(self):
         sync = (REPO / "sync.sh").read_text()
         self.assertIn("--exclude=hypr-persist.toml", sync)

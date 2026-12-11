@@ -208,19 +208,33 @@ resolve_target_home() {
             TARGET_HOME=$(eval echo "~$SUDO_USER")
             TARGET_USER="$SUDO_USER"
         else
-            local -a candidates
-            mapfile -t candidates < <(find /home -maxdepth 1 -mindepth 1 -type d -printf '%f\n' 2>/dev/null | sort)
-            if ((${#candidates[@]} == 0)); then
-                echo "[install] ERROR: No target user found and SUDO_USER not set. Cannot proceed." >&2
-                exit 1
+            # Never guess "the first user under /home": installing into a
+            # stranger's home reads exactly like the real user's configs
+            # were dropped. Prefer the sole candidate that already owns a
+            # deployed config tree; require --target-user otherwise.
+            local home_root="${INSTALL_HOME_ROOT:-/home}"
+            local -a candidates owners=()
+            mapfile -t candidates < <(find "$home_root" -maxdepth 1 -mindepth 1 -type d -printf '%f\n' 2>/dev/null | sort)
+            local c
+            for c in ${candidates[@]+"${candidates[@]}"}; do
+                if [[ -d "$home_root/$c/.config/quickshell/end4-pC" \
+                   || -d "$home_root/$c/.config/hypr" ]]; then
+                    owners+=("$c")
+                fi
+            done
+            if ((${#owners[@]} == 1)); then
+                TARGET_USER="${owners[0]}"
+                TARGET_HOME="$home_root/$TARGET_USER"
             elif ((${#candidates[@]} == 1)); then
                 TARGET_USER="${candidates[0]}"
-                TARGET_HOME="/home/$TARGET_USER"
+                TARGET_HOME="$home_root/$TARGET_USER"
+            elif ((${#candidates[@]} == 0)); then
+                echo "[install] ERROR: No target user found and SUDO_USER not set. Cannot proceed." >&2
+                exit 1
             else
-                echo "[install] Multiple users found: ${candidates[*]}"
-                echo "[install] Using first candidate: ${candidates[0]}"
-                TARGET_USER="${candidates[0]}"
-                TARGET_HOME="/home/$TARGET_USER"
+                echo "[install] ERROR: Multiple users found (${candidates[*]}) and no single one owns an existing deploy (${owners[*]:-<none>})." >&2
+                echo "[install] Refusing to guess: re-run with --target-user NAME." >&2
+                exit 1
             fi
         fi
     else
@@ -1761,6 +1775,17 @@ main() {
         step "Provisioning polkit PIN auth"
         "$SOURCE_DIR/scripts/tpm-pin/setup-polkit-pin.sh" --install || \
             echo "[install] WARN: polkit PIN provisioning failed — rerun scripts/tpm-pin/setup-polkit-pin.sh --install" >&2
+    fi
+
+    # An install run as root leaves root-owned files in the target home; the
+    # shell then cannot write its own config and user settings appear to
+    # drop. Hand the deployed trees back before anything reloads them.
+    if [[ $(id -u) -eq 0 && "$TARGET_USER" != root ]]; then
+        for tree in "$TARGET_HOME/.config/quickshell/end4-pC" \
+                    "$TARGET_HOME/.config/hypr" \
+                    "$TARGET_HOME/.config/illogical-impulse"; do
+            [[ -d "$tree" ]] && chown -R "$TARGET_USER:" "$tree" 2>/dev/null || true
+        done
     fi
 
     # Files are in place: ask the running shell to reload through IPC. Never
