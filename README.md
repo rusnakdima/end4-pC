@@ -195,11 +195,16 @@ the hardware limits, troubleshooting — in
 
 In fish inside kitty, **Ctrl+R** opens an fzf history browser in a bordered
 **Material You** block that follows your wallpaper: the selected command is
-highlighted, a timestamp column sits beside it, and a preview shows the entry.
+highlighted, a short traditional timestamp (`12 Dec 20:11`, never an epoch
+value) sits beside each command, and a preview shows the entry. **Alt+T**
+toggles between timestamp+command and command-only, **Shift+Del** deletes
+the selected entry, and **Alt+Enter** inserts it indented.
 **Ctrl+T** (file search) and **Alt+C** (directory jump) use the same palette.
 The colours are generated from the shell's `colors.json` and refresh on the
 next keypress after a wallpaper change. If `fzf` is not installed, fish keeps
-its native Ctrl+R search.
+its native Ctrl+R search. The history file is managed by the theme: it is
+deployed on a fresh install and updated by both `install.sh` and `sync.sh`,
+while your own `~/.config/fish/config.fish` is never touched.
 
 ### 🔧 Set as your default shell (optional)
 

@@ -912,6 +912,15 @@ install_fish_config() {
     mkdir -p "$TARGET_HOME/.config/fish"
     rsync -av --ignore-existing "$src/" "$TARGET_HOME/.config/fish/"
 
+    # The rsync above never overwrites, so an existing install would keep a
+    # stale history picker forever. fzf-history.fish is a managed file (the
+    # sync.sh fish step owns the same path): always update it, while the
+    # user's own config.fish and other conf.d files stay untouched.
+    if [[ -f "$src/conf.d/fzf-history.fish" ]]; then
+        install -Dm644 "$src/conf.d/fzf-history.fish" "$TARGET_HOME/.config/fish/conf.d/fzf-history.fish" \
+            || echo "[install] WARN: could not update managed fish history file"
+    fi
+
     # Generate the Material You fzf theme once at deploy time. The fish wrapper
     # regenerates it on demand after a wallpaper change; a missing palette is a
     # no-op, so this must never abort the install.
@@ -1578,6 +1587,8 @@ verify() {
         test -f "$TARGET_HOME/.config/fish/config.fish"
     check "fzf history theme conf.d exists" \
         test -f "$TARGET_HOME/.config/fish/conf.d/fzf-history.fish"
+    check "fzf history uses short traditional time" \
+        grep -q '%d %b %H:%M' "$TARGET_HOME/.config/fish/conf.d/fzf-history.fish"
     if [[ -f "$TARGET_HOME/.local/state/quickshell/user/generated/colors.json" ]]; then
         check "fzf Material You options generated" \
             test -f "$TARGET_HOME/.local/state/quickshell/user/generated/fzf-theme.opts"

@@ -1253,6 +1253,36 @@ if [[ $keybinds_only -eq 0 ]]; then
         fi
     fi
 
+    # Fish history: copy only the managed conf.d file. The rest of
+    # ~/.config/fish is the user's own (config.fish, custom conf.d), so
+    # never rsync the whole fish tree. This is the same single file
+    # install.sh force-installs after its --ignore-existing rsync; the
+    # generated fzf-theme.opts needs no step here -- the fish wrapper
+    # regenerates it lazily when the palette is newer.
+    fish_src="$src/dots/.config/fish/conf.d/fzf-history.fish"
+    fish_dest="$TARGET_HOME/.config/fish/conf.d/fzf-history.fish"
+    if [[ -f "$fish_src" ]]; then
+        echo "== fish history ($fish_dest) =="
+        if [[ $dry_run -eq 1 ]]; then
+            if cmp -s "$fish_src" "$fish_dest" 2>/dev/null; then
+                echo "       unchanged: fish/conf.d/fzf-history.fish"
+            else
+                echo "       would write: fish/conf.d/fzf-history.fish"
+            fi
+        elif cmp -s "$fish_src" "$fish_dest"; then
+            echo "       unchanged: fish/conf.d/fzf-history.fish"
+        else
+            mkdir -p "$(dirname "$fish_dest")"
+            local_ok=1
+            install -Dm644 "$fish_src" "$fish_dest" || local_ok=0
+            [[ $local_ok -eq 1 ]] || { echo "  !! fish history copy failed" >&2; fail=1; }
+            if [[ $(id -u) -eq 0 ]]; then
+                chown "$TARGET_USER:" "$fish_dest" 2>/dev/null || true
+            fi
+            echo "       wrote: fish/conf.d/fzf-history.fish"
+        fi
+    fi
+
     # User edits win: put them back on top of the fresh deploy.
     restore_user_edits
 
@@ -1321,6 +1351,16 @@ if [[ $keybinds_only -eq 0 ]]; then
             echo "OK  WirePlumber config matches the checkout"
         else
             echo "!! WirePlumber config is NOT in sync" >&2
+            fail=1
+        fi
+    fi
+    if [[ -f "$src/dots/.config/fish/conf.d/fzf-history.fish" ]]; then
+        if [[ -f "$TARGET_HOME/.config/fish/conf.d/fzf-history.fish" ]] \
+           && cmp -s "$src/dots/.config/fish/conf.d/fzf-history.fish" \
+                     "$TARGET_HOME/.config/fish/conf.d/fzf-history.fish"; then
+            echo "OK  Fish history config matches the checkout"
+        else
+            echo "!! Fish history config is NOT in sync" >&2
             fail=1
         fi
     fi

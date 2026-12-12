@@ -109,6 +109,23 @@ class InstallerWiringTests(unittest.TestCase):
             with self.subTest(check=expected):
                 self.assertIn(expected, text)
 
+    def test_install_sh_force_installs_managed_fish_history_file(self):
+        text = (ROOT / "install.sh").read_text(encoding="utf-8")
+        body = function_body(text, "install_fish_config")
+        self.assertIn('install -Dm644 "$src/conf.d/fzf-history.fish"', body)
+        self.assertIn("grep -q '%d %b %H:%M'", text)
+
+    def test_sync_sh_deploys_managed_fish_history_file(self):
+        text = (ROOT / "sync.sh").read_text(encoding="utf-8")
+        for expected in (
+            "dots/.config/fish/conf.d/fzf-history.fish",
+            "would write: fish/conf.d/fzf-history.fish",
+            'install -Dm644 "$fish_src" "$fish_dest"',
+            "Fish history config matches the checkout",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, text)
+
     def test_readme_documents_the_history_block(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         for expected in ("Ctrl+R", "fzf", "Material You"):
@@ -118,7 +135,7 @@ class InstallerWiringTests(unittest.TestCase):
 
 @unittest.skipUnless(FISH and shutil.which("fzf"), "fish and fzf are required")
 class FishIntegrationTests(unittest.TestCase):
-    def test_conf_d_file_wires_fzf_widgets_without_overriding_preview(self):
+    def test_conf_d_file_wires_fzf_widgets_with_own_history_widget(self):
         self.assertTrue(FISH_FILE.is_file(), f"missing {FISH_FILE}")
         text = FISH_FILE.read_text(encoding="utf-8")
         for expected in (
@@ -132,16 +149,53 @@ class FishIntegrationTests(unittest.TestCase):
             "function __end4pc_fzf_history",
             "function __end4pc_fzf_file",
             "function __end4pc_fzf_cd",
+            "function __end4pc_fzf_defaults",
+            "function __end4pc_fzf_cmd",
             "bind \\cr __end4pc_fzf_history",
             "bind \\ct __end4pc_fzf_file",
             "bind \\ec __end4pc_fzf_cd",
             "bind -M insert \\cr __end4pc_fzf_history",
             "bind -M insert \\ct __end4pc_fzf_file",
             "bind -M insert \\ec __end4pc_fzf_cd",
+            # Own two-field feed: short traditional time, then the command.
+            # No epoch token anywhere in the displayed/searched fields.
+            "builtin history -z --show-time=",
+            "%d %b %H:%M%t",
+            "--scheme=history",
+            "--accept-nth=2..",
+            "change-with-nth(1..|2..)",
+            "{+sf2..}",
+            "shift-delete:execute-silent(eval builtin history delete",
+            "--preview=",
+            # The shell path contains a space ("fish -c"); it must stay
+            # quoted in the joined FZF_DEFAULT_OPTS string or fzf parses
+            # a bare -c and aborts with "unknown option: -c".
+            "--with-shell=\"'(status fish-path)' -c\"'",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
-        self.assertNotIn("--preview", text)
+        self.assertNotIn("%F %a %T", text)
+        self.assertNotIn("%s%t", text)
+        # The history wrapper is ours, not a delegation to fzf's widget.
+        start = text.index("function __end4pc_fzf_history")
+        end = text.index("function __end4pc_fzf_file", start)
+        self.assertNotIn("fzf-history-widget", text[start:end])
+
+    @unittest.skipUnless(FISH, "fish is required")
+    def test_history_feed_uses_short_traditional_time_without_epoch(self):
+        result = subprocess.run(
+            [FISH, "-c", 'builtin history -z --show-time="%d %b %H:%M%t"'],
+            capture_output=True,
+        )
+        records = [r for r in result.stdout.split(b"\x00") if r]
+        if not records:
+            self.skipTest("no fish history in this environment")
+        fields = records[0].split(b"\t")
+        self.assertEqual(len(fields), 2, records[0])
+        self.assertRegex(
+            fields[0].decode("utf-8", "replace"),
+            r"^\d{2} [A-Z][a-z]{2} \d{2}:\d{2}$",
+        )
 
     def test_fish_defines_wrappers_and_binds_them(self):
         script = textwrap.dedent(f"""\
