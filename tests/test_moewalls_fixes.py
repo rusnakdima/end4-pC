@@ -65,8 +65,32 @@ class MoeWallsFixTest(unittest.TestCase):
         self.assertNotIn("maybeLoadMore", text)
         self.assertNotIn("hasMore", text)
 
+    def test_download_walks_the_quality_ladder_before_the_preview(self):
+        # The ladder runs in the MoeWalls service so closing the picker
+        # cannot kill it; the grid only delegates.
+        self.assertIn("MoeWalls.startDownload(item, root.liveWallsDir)", GRID.read_text())
+        self.assertIn("if (root.downloading || !item) return;", SERVICE.read_text())
+        text = SERVICE.read_text()
+        # Transient CDN failures retry/resume instead of preview fallback.
+        self.assertIn("--retry 3 --retry-all-errors -C -", text)
+        self.assertIn("trap", text)
+        # Compatible H.264 originals keep their source size via a lossless
+        # remux; other codecs (AV1) encode full-res first, then the 2K and
+        # FHD boxes, then give up to the preview fallback in onExited.
+        self.assertIn('"$codec" = "h264"', text)
+        self.assertIn('"$pix" = "yuv420p"', text)
+        self.assertIn("-preset veryfast -crf 18", text)
+        self.assertIn("scale=2560:1440:force_original_aspect_ratio=decrease", text)
+        self.assertIn("scale=1920:1080:force_original_aspect_ratio=decrease", text)
+        # Rungs encode to .part (explicit format) and rename only on success.
+        self.assertIn("-f mp4", text)
+        self.assertIn(".part", text)
+        self.assertIn("mv ", text)
+        # A download that had to fall back to the preview says so.
+        self.assertIn("Original unavailable, saving preview quality", text)
+
     def test_download_bounds_curl_and_removes_partial_files(self):
-        text = GRID.read_text()
+        text = SERVICE.read_text()
         self.assertIn("--max-time", text)
         self.assertIn("rm -f", text)
         self.assertIn("exit $status", text)

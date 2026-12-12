@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GRID = ROOT / "modules/ii/wallpaperSelector/MoeWallsGrid.qml"
+SERVICE = ROOT / "services/MoeWalls.qml"
 
 
 class MoeWallsGridTest(unittest.TestCase):
@@ -31,20 +32,28 @@ class MoeWallsGridTest(unittest.TestCase):
         self.assertIn("ClippingRectangle {", text)
 
     def test_download_keeps_the_original_quality(self):
-        text = GRID.read_text()
-        self.assertNotIn("--prefetch", text)
+        grid = GRID.read_text()
+        service = SERVICE.read_text()
+        self.assertNotIn("--prefetch", grid)
+        self.assertNotIn("--prefetch", service)
+        # The download lives in the service, not the grid: closing the picker
+        # unloads the grid and would kill its Process mid-encode.
+        self.assertNotIn("downloadProc", grid)
+        self.assertIn("MoeWalls.startDownload(item, root.liveWallsDir)", grid)
+        self.assertIn("MoeWalls.downloading", grid)
         # The original is H.264; remux it instead of re-encoding.
-        self.assertIn("ffprobe", text)
-        self.assertIn("-c:v copy", text)
-        self.assertIn("-crf 18", text)
-        self.assertIn("libx264", text)
-        # The grid only emits the path; WallpaperSelectorContent owns the apply.
-        self.assertIn("wallpaperSelected(path)", text)
-        self.assertIn("notify-send", text)
+        self.assertIn("ffprobe", service)
+        self.assertIn("-c:v copy", service)
+        self.assertIn("-crf 18", service)
+        self.assertIn("libx264", service)
+        # The service applies the finished download itself, picker or not.
+        self.assertIn("Wallpapers.select", service)
+        self.assertIn("downloadFinished(path)", service)
+        self.assertIn("notify-send", service)
         # A failed curl/ffmpeg must never emit a path to apply.
-        self.assertIn("&&", text)
-        self.assertIn("rm -f", text)
-        self.assertIn("exitCode === 0", text)
+        self.assertIn("&&", service)
+        self.assertIn("rm -f", service)
+        self.assertIn("exitCode === 0", service)
 
 
 if __name__ == "__main__":

@@ -633,7 +633,9 @@ MouseArea {
                             columns: root.columns
                             previewCellAspectRatio: root.previewCellAspectRatio
                             configuredLiveWallsDir: root.liveWallsPath
-                            onWallpaperSelected: path => root.selectWallpaperPath(path)
+                            // No onWallpaperSelected: the download runs in the
+                            // MoeWalls service (it must survive this picker
+                            // closing) and applies the wallpaper itself.
                         }
                     }
 

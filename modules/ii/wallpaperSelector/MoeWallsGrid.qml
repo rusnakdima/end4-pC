@@ -23,8 +23,6 @@ import Quickshell.Widgets
 Item {
     id: root
 
-    signal wallpaperSelected(string path)
-
     property int columns: Config.options.wallpaperSelector.columns || 4
     property real previewCellAspectRatio: 4 / 3
     property bool active: GlobalStates.wallpaperSelectorOpen
@@ -37,8 +35,6 @@ Item {
     // conventional path that may not exist.
     property string configuredLiveWallsDir: ""
 
-    readonly property string scriptPath: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/wallpapers/moewalls-search.py`
-
     readonly property string liveWallsDir: {
         const configured = String(root.configuredLiveWallsDir ?? "").trim();
         if (configured.length > 0)
@@ -47,10 +43,6 @@ Item {
         if (fallback.startsWith("~")) fallback = `${Quickshell.env("HOME")}${fallback.slice(1)}`;
         if (fallback.length > 0) return FileUtils.trimFileProtocol(fallback).replace(/\/+$/, "");
         return `${FileUtils.trimFileProtocol(Directories.videos)}/Wallpapers`;
-    }
-
-    function shellQuote(value) {
-        return "'" + String(value).replace(/'/g, "'\\''") + "'";
     }
 
     function itemAt(index) {
@@ -70,18 +62,10 @@ Item {
         const item = root.itemAt(root.currentIndex);
         if (!item) return;
         root.stopPlayback();
-        const url = String(item.url ?? "");
-        if (url.length === 0) {
-            const preview = String(item.video ?? "");
-            if (preview.length > 0) downloadProc.download(item, preview, "", "");
-            return;
-        }
-        // The card only carries the 1280x720 preview. Resolve the detail page
-        // on click: its Download button token leads to the original 4K MP4.
-        detailProc.item = item;
-        detailProc.command = ["python3", root.scriptPath, "--detail", url];
-        detailProc.running = false;
-        detailProc.running = true;
+        // The download itself runs in the MoeWalls service: this grid is
+        // unloaded when the picker closes, which would kill a long encode
+        // mid-flight. The service applies the wallpaper when it finishes.
+        MoeWalls.startDownload(item, root.liveWallsDir);
     }
 
     function stopPlayback() {
@@ -138,115 +122,8 @@ Item {
         function onFetchError() { root.stopPlayback(); }
     }
 
-    Process {
-        id: downloadProc
-
-        property var item: null
-        property string videoUrl: ""
-        property string fallbackVideo: ""
-        property string referer: ""
-        property string finalPath: ""
-
-        function download(item, videoUrl, fallbackVideo, referer) {
-            if (!videoUrl) return;
-            root.stopPlayback();
-            downloadProc.item = item;
-            downloadProc.videoUrl = videoUrl;
-            downloadProc.fallbackVideo = fallbackVideo || "";
-            downloadProc.referer = referer || "";
-            const name = `moewalls-${item.id ?? Date.now()}`;
-            const temp = `${root.liveWallsDir}/${name}.download`;
-            downloadProc.finalPath = `${root.liveWallsDir}/${name}.mp4`;
-            const quote = root.shellQuote;
-            const userAgent = "Mozilla/5.0 (X11; Linux x86_64) end4-pC live wallpaper picker";
-            const refererArg = downloadProc.referer.length > 0
-                ? " -e " + quote(downloadProc.referer) : "";
-            downloadProc.command = ["bash", "-c",
-                `mkdir -p ${quote(root.liveWallsDir)} && { `
-                + `curl -fL --silent --connect-timeout 15 --max-time 300 -A ${quote(userAgent)}${refererArg} `
-                + `${quote(videoUrl)} -o ${quote(temp)}; status=$?; `
-                + `if [ $status -eq 0 ]; then `
-                + `codec=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 ${quote(temp)} 2>/dev/null || true); `
-                // The original download is already H.264 MP4: remuxing keeps
-                // every bit of quality and takes a fraction of a second.
-                + `if [ "$codec" = "h264" ]; then `
-                + `timeout 600 ffmpeg -y -loglevel error -i ${quote(temp)} -map 0:v:0 -c:v copy -an `
-                + `-movflags +faststart ${quote(downloadProc.finalPath)}; `
-                + `else `
-                // Preview/fallback files are AV1 WebM; encode them at a high
-                // quality instead of the old default CRF 23.
-                + `timeout 600 ffmpeg -y -loglevel error -i ${quote(temp)} -map 0:v:0 `
-                + `-c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -an `
-                + `-movflags +faststart ${quote(downloadProc.finalPath)}; `
-                + `fi; status=$?; fi; `
-                + `rm -f ${quote(temp)}; exit $status; }`];
-            downloadProc.running = false;
-            downloadProc.running = true;
-        }
-
-        onExited: exitCode => {
-            const path = downloadProc.finalPath;
-            downloadProc.finalPath = "";
-            if (exitCode === 0 && path.length > 0) {
-                downloadProc.item = null;
-                downloadProc.videoUrl = "";
-                downloadProc.fallbackVideo = "";
-                root.wallpaperSelected(path);
-                return;
-            }
-            // A stale download token should still leave the user with the
-            // allowed 720p preview instead of a failed apply.
-            if (downloadProc.fallbackVideo.length > 0
-                && downloadProc.fallbackVideo !== downloadProc.videoUrl) {
-                const pending = downloadProc.item;
-                const fallback = downloadProc.fallbackVideo;
-                downloadProc.fallbackVideo = "";
-                downloadProc.download(pending, fallback, "", downloadProc.referer);
-                return;
-            }
-            Quickshell.execDetached(["notify-send",
-                Translation.tr("Download failed"), path, "-a", "Shell"]);
-        }
-    }
-
-    Process {
-        id: detailProc
-
-        property var item: null
-
-        stdout: StdioCollector {
-            id: detailOut
-        }
-
-        onExited: exitCode => {
-            let video = "";
-            let download = "";
-            if (exitCode === 0) {
-                try {
-                    const parsed = JSON.parse(String(detailOut.text ?? "").trim());
-                    if (parsed.video) video = String(parsed.video);
-                    if (parsed.download) download = String(parsed.download);
-                } catch (e) {}
-            }
-            const pending = detailProc.item;
-            detailProc.item = null;
-            const cardPreview = pending ? String(pending.video ?? "") : "";
-            const preview = video.length > 0 ? video : cardPreview;
-            if (pending && download.length > 0) {
-                downloadProc.download(pending, download, preview, pending.url);
-                return;
-            }
-            if (pending && preview.length > 0) {
-                downloadProc.download(pending, preview, "", pending.url);
-                return;
-            }
-            Quickshell.execDetached(["notify-send",
-                Translation.tr("Download failed"), pending ? String(pending.title ?? "") : "", "-a", "Shell"]);
-        }
-    }
-
     StyledIndeterminateProgressBar {
-        visible: MoeWalls.loading || downloadProc.running || detailProc.running
+        visible: MoeWalls.loading || MoeWalls.downloading
         anchors {
             top: parent.top
             left: parent.left
