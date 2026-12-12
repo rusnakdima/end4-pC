@@ -6,9 +6,9 @@ import qs.modules.ii.sidebarLeft.aiChat
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Wayland
 
 /**
  * Floating, always-on-top chat surface for the voice assistant.
@@ -17,31 +17,53 @@ import Quickshell.Wayland
  * are the same messages the left sidebar shows. There is no click-away close
  * and no backdrop: clicking another window leaves this one visible.
  *
- * A layer-shell PanelWindow, not a plain Window: a plain Window maps as a
- * tiled Hyprland toplevel, so the compositor decides its size/position
- * (huge, wrong monitor) and nothing keeps it above other windows. The
- * Overlay layer plus right/bottom anchors and the configured implicit
- * size make the card always on top at exactly the configured size.
+ * A regular top-level window like Advanced Paste: the Hyprland window rule
+ * for title "Voice Assistant" (float + pin, see keybinds-snippet.lua) keeps
+ * it floating at the configured size on every workspace, and dragging the
+ * header moves it natively via startSystemMove(). Created fresh by the
+ * shell Loader on open and shown in onCompleted, like PeekPanel.
  */
-PanelWindow {
+Window {
     id: root
 
-    readonly property var focusedScreen: WM.focusedScreen
-        ?? (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
-    screen: focusedScreen
-    visible: VoiceAssistant.chatVisible
-    color: Appearance.colors.colUiBackground
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "quickshell:voiceAssistant"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+    title: "Voice Assistant"
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+    color: "transparent"
+    visible: false
+    width: Config.options.voiceAssistant.windowWidth
+    height: Config.options.voiceAssistant.windowHeight
+    minimumWidth: width
+    maximumWidth: width
+    minimumHeight: height
+    maximumHeight: height
 
-    anchors.right: true
-    anchors.bottom: true
-    margins.right: 24
-    margins.bottom: 24
-    implicitWidth: Config.options.voiceAssistant.windowWidth
-    implicitHeight: Config.options.voiceAssistant.windowHeight
+    onClosing: event => {
+        VoiceAssistant.closeChat();
+    }
+
+    Component.onCompleted: {
+        root.show();
+        root.requestActivate();
+        // Only the initial spawn is anchored (bottom-right of the current
+        // screen). After that the compositor owns the position and the
+        // user moves the window by dragging its header.
+        Qt.callLater(() => {
+            const geometry = root.screen?.geometry;
+            if (geometry) {
+                root.x = geometry.x + geometry.width - root.width - 24;
+                root.y = geometry.y + geometry.height - root.height - 24;
+            }
+        });
+    }
+
+    Rectangle {
+        id: card
+        anchors.fill: parent
+        radius: Appearance.rounding.large
+        color: Appearance.colors.colUiBackground
+        border.width: 1
+        border.color: Appearance.colors.colOutlineVariant
+        clip: true
 
     ColumnLayout {
         anchors.fill: parent
@@ -75,6 +97,13 @@ PanelWindow {
                             : Translation.tr("Assistant"))
                     font.pixelSize: Appearance.font.pixelSize.large
                     color: Appearance.m3colors.m3onSurface
+                }
+                // Drag here to move the window like any normal window.
+                MouseArea {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    cursorShape: Qt.SizeAllCursor
+                    onPressed: root.startSystemMove()
                 }
                 RippleButton {
                     implicitWidth: 32
@@ -224,5 +253,6 @@ PanelWindow {
                 }
             }
         }
+    }
     }
 }

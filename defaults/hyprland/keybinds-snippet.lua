@@ -57,6 +57,13 @@ hl.window_rule({ match = { class = "org.quickshell", title = "Peek" }, float = t
 hl.window_rule({ match = { title = "end4-pc-peek" }, float = true, size = { "monitor_w * 0.75", "monitor_h * 0.75" } })
 -- <<< end4-pC peek window rules
 
+-- >>> end4-pC voice-assistant window rule (managed by end4-pC)
+-- Keep the voice assistant chat floating and pinned (visible on every
+-- workspace, above other windows) so it can be moved by dragging its
+-- header like Advanced Paste, at the configured size.
+hl.window_rule({ match = { class = "org.quickshell", title = "Voice Assistant" }, float = true, pin = true, rounding = 18 })
+-- <<< end4-pC voice-assistant window rule
+
 -- >>> end4-pC tap-super launcher keybinds (managed by end4-pC)
 -- Tap Super alone opens the launcher; Super + <key> must not.
 --

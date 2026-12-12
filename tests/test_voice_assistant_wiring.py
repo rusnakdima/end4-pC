@@ -85,24 +85,30 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         self.assertIn('mode === "chat" || mode === "assistant"', deliver)
         self.assertIn("return;", deliver)
 
-    def test_window_is_always_on_top_overlay_panel(self):
-        # A plain Window maps as a tiled Hyprland toplevel (floating:false):
-        # the compositor then decides size/position and the card opens
-        # huge. A layer-shell PanelWindow on the Overlay layer is always
-        # above normal windows and keeps its configured size.
+    def test_window_is_movable_floating_window(self):
+        # Like Advanced Paste: a regular compositor-managed Window, moved
+        # by dragging its header (startSystemMove). The Hyprland rule
+        # (test_window_has_hyprland_float_pin_rule) keeps it floating and
+        # pinned so it stays on top at the configured size.
         text = WINDOW.read_text()
-        self.assertIn("PanelWindow {", text)
-        self.assertIn("WlrLayershell.layer: WlrLayer.Overlay", text)
-        self.assertNotIn("onClosing:", text)
-        self.assertNotIn("MouseArea", text)
+        self.assertIn("Window {", text)
+        self.assertIn('Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint', text)
+        self.assertIn("root.startSystemMove()", text)
+        self.assertIn("VoiceAssistant.closeChat()", text.split("onClosing:")[1][:200])
 
-    def test_window_panel_is_anchored_sized_and_visible_bound(self):
+    def test_window_uses_configured_size_and_fresh_show(self):
         text = WINDOW.read_text()
-        self.assertIn("visible: VoiceAssistant.chatVisible", text)
-        self.assertIn("anchors.right: true", text)
-        self.assertIn("anchors.bottom: true", text)
-        self.assertIn("implicitWidth: Config.options.voiceAssistant.windowWidth", text)
-        self.assertIn("implicitHeight: Config.options.voiceAssistant.windowHeight", text)
+        self.assertIn("visible: false", text)
+        self.assertIn("root.show()", text)
+        self.assertIn("width: Config.options.voiceAssistant.windowWidth", text)
+        self.assertIn("height: Config.options.voiceAssistant.windowHeight", text)
+
+    def test_window_has_hyprland_float_pin_rule(self):
+        rule = 'title = "Voice Assistant" }, float = true, pin = true'
+        snippet = (ROOT / "defaults/hyprland/keybinds-snippet.lua").read_text()
+        self.assertIn(rule, snippet)
+        catalog = json.loads((ROOT / "defaults/hyprland/keybinds.json").read_text())
+        self.assertIn(rule, "\n".join(catalog.get("customPreamble", [])))
 
     def test_window_size_is_locked_to_config(self):
         text = WINDOW.read_text()
