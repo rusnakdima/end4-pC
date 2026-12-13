@@ -706,8 +706,12 @@ def stream_audio(args):
             # startup pop and chime bleed produced the same Georgian
             # phrase every session). Slices its own scores rate as
             # non-speech are not speech — drop them instead of emitting
-            # a segment that auto-stop would send to the AI.
-            if last_no_speech_prob > 0.6 or (logprobs and last_avg_logprob < -1.0):
+            # a segment that auto-stop would send to the AI. Measured:
+            # hallucinations score logprob -0.82..-0.97 with no_speech
+            # 0.42..0.50; real degraded speech -0.17..-0.74 / 0.01..0.25.
+            if last_no_speech_prob > 0.6 or (
+                logprobs and last_avg_logprob < -0.8 and last_no_speech_prob > 0.3
+            ):
                 return ""
             info_language = getattr(info, "language", None)
             if info_language:

@@ -68,6 +68,13 @@ class VoiceAssistantWiringTest(unittest.TestCase):
         self.assertIn("SpeechToText.recording", handler)
         self.assertIn("SpeechToText.stopRecording()", handler)
 
+    def test_shell_refreshes_local_models_on_voice_activation(self):
+        # Local-model discovery runs once at Ai creation; if the local
+        # server was still starting at login, refresh on activation so
+        # the assistant does not fall back to an online model silently.
+        handler = block(SHELL, "function onDictationStartRequested", 800)
+        self.assertIn("Ai.refreshLocalModels()", handler)
+
     def test_shell_sends_assistant_transcript_to_ai(self):
         self.assertIn(
             "Ai.sendUserMessage(text)",

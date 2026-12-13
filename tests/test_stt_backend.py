@@ -307,6 +307,28 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(result["segments"], 0)
         self.assertIn("no_speech=", err.getvalue())
 
+    def test_stream_rejects_borderline_hallucination_slice(self):
+        # Measured live: hallucinated slices score logprob -0.82..-0.97
+        # with no_speech 0.42..0.50, while real (even degraded) speech
+        # scores -0.17..-0.74 / 0.01..0.25. The combined rule rejects
+        # only when BOTH scores are bad.
+        class BorderlineSegment(FakeSegment):
+            def __init__(self, text):
+                super().__init__(text)
+                self.avg_logprob = -0.9
+                self.no_speech_prob = 0.45
+
+        class BorderlineModel(FakeWhisperModel):
+            def transcribe(self, audio, **kwargs):
+                self.calls.append(kwargs)
+                return iter([BorderlineSegment(" hallucinated ")]), FakeInfo()
+
+        stt.import_faster_whisper = lambda: BorderlineModel
+        path = self.wav_file(name="speech.wav", frames=24000, tone=True)
+        result = stt.stream_audio(FakeArgs(audio=path, language="en"))
+        self.assertEqual(result["segments"], 0)
+        self.assertEqual(result["text"], "")
+
     def test_stream_audio_flush_handles_silence_only_input(self):
         path = self.wav_file(frames=16000)  # silence: no speech, no segment
         result, stdout = self.run_capture(

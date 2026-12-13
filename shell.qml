@@ -233,6 +233,9 @@ ShellRoot {
         target: VoiceAssistant
 
         function onDictationStartRequested(): void {
+            // Local-model discovery ran once at Ai creation, possibly
+            // before the local server finished starting at login.
+            Ai.refreshLocalModels();
             SpeechToText.toggleDictation("assistant");
             // A muted or disabled microphone makes toggleDictation() refuse the
             // start without changing recorder state. Clear the listening flag
