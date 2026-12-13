@@ -689,7 +689,7 @@
       },
       "dispatch": {
         "kind": "command",
-        "command": "qs -c $qsConfig ipc call brightness increment",
+        "command": "bash $HOME/.config/quickshell/end4-pC/scripts/brightness/brightness-fallback.sh up",
         "repeatable": true
       },
       "code": "hl.bind(\"XF86MonBrightnessUp\", hl.dsp.global(\"quickshell:runCommand:bind-19\"), { locked = true })"
@@ -708,7 +708,7 @@
       },
       "dispatch": {
         "kind": "command",
-        "command": "qs -c $qsConfig ipc call brightness decrement",
+        "command": "bash $HOME/.config/quickshell/end4-pC/scripts/brightness/brightness-fallback.sh down",
         "repeatable": true
       },
       "code": "hl.bind(\"XF86MonBrightnessDown\", hl.dsp.global(\"quickshell:runCommand:bind-20\"), { locked = true })"
