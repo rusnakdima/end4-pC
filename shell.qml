@@ -68,10 +68,11 @@ ShellRoot {
     // is moved to timers, which fire after the first paint and in small
     // batches so no single event-loop turn does all the heavy work.
     Component.onCompleted: {
+        // Only the theme decides the first frame's colors, so only it
+        // stays synchronous. Hyprsunset (night-light state) and the
+        // Bluetooth restore check move to the deferred batch below:
+        // instantiating those singletons here used to delay first paint.
         MaterialThemeLoader.reapplyTheme()
-        Hyprsunset.load()
-        // Start the post-reload Bluetooth restore check in this engine too.
-        BluetoothRestore.ensureLoaded()
 
         wallpaperInitTimer.start()
         windowModeInitTimer.start()
@@ -109,6 +110,9 @@ ShellRoot {
         interval: root.deferredInitDelay * 2
         repeat: false
         onTriggered: {
+            Hyprsunset.load()
+            // Start the post-reload Bluetooth restore check in this engine too.
+            BluetoothRestore.ensureLoaded()
             FirstRunExperience.load()
             ConflictKiller.load()
             Cliphist.refresh()
