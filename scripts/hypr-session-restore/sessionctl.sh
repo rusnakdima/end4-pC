@@ -15,6 +15,7 @@
 #   delete <name>   remove a snapshot
 #   set-restore on|off   toggle restore_on_start in the TOML config
 #   prepare-exit on|off  set the flag, then save when enabled
+#   snapshot-terminal   rewrite the periodic kitty sidecar snapshot
 #   inhibit-start/stop   take/release the idle inhibitor held during restore
 #
 # Overrides (used by the tests and by alternate hypr-persist configs):
@@ -34,6 +35,12 @@ CONFIG="${HYPERSIST_CONFIG:-${HOME:-/tmp}/.config/hypr/hypr-persist.toml}"
 HYPRCTL="${HYPRCTL_BIN:-hyprctl}"
 WORKSPACES_FILE="${HYPRLAND_WORKSPACES_FILE:-${HOME:-/tmp}/.config/hypr/hyprland/shellOverrides/sessionWorkspaces.lua}"
 LAYOUT_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/layout.py"
+# Periodic terminal snapshot, outside SESSION_DIR so `list` never shows it
+# as a named session. Written by the shell service every minute; merged
+# into reconcile for the unnamed "last" session only, so shutdown paths
+# that skip prepare-exit still restore kitty (60 s stale, like the
+# daemon's own autosaves).
+TERMINAL_SIDECAR="${END4PC_TERMINAL_SIDECAR:-$(dirname "$SESSION_DIR")/end4pc-terminal.toml}"
 
 emit() { printf '%s\n' "$1"; }
 
@@ -52,6 +59,26 @@ write_workspace_rules() {
     [[ -n "$monitors" ]] || return 0
     python3 "$LAYOUT_PY" write --session "$session" \
         --monitors-json "$monitors" --file "$WORKSPACES_FILE" >/dev/null 2>&1
+}
+
+# kitty is excluded in hypr-persist.toml (the daemon would reopen a
+# maximized terminal over every app), so record open terminals ourselves,
+# always tiled. Missing hyprctl (offline tests) is not an error.
+inject_terminal() {
+    local session="$1" clients monitors
+    clients=$("$HYPRCTL" -j clients 2>/dev/null) || return 0
+    [[ -n "$clients" ]] || return 0
+    monitors=$("$HYPRCTL" -j monitors 2>/dev/null) || monitors=""
+    python3 "$LAYOUT_PY" inject-terminal --session "$session" \
+        --clients-json "$clients" --monitors-json "$monitors" >/dev/null 2>&1 || true
+}
+
+current_clients() {
+    "$HYPRCTL" -j clients 2>/dev/null || printf '[]'
+}
+
+current_monitors() {
+    "$HYPRCTL" -j monitors 2>/dev/null || printf '[]'
 }
 
 # --- lock awareness ---------------------------------------------------------
@@ -189,8 +216,13 @@ for w in windows:
 PY
         )
 
-        missing=$(python3 "$LAYOUT_PY" missing --session "$session" \
-            --clients-json "$clients" 2>/dev/null) || missing="[]"
+        # The periodic terminal sidecar only belongs to the unnamed
+        # session; a named restore must not gain today's kitty windows.
+        missing_args=(missing --session "$session" --clients-json "$clients")
+        if [[ "$session" == "$SESSION_DIR/last.toml" && -f "$TERMINAL_SIDECAR" ]]; then
+            missing_args+=(--extra-session "$TERMINAL_SIDECAR")
+        fi
+        missing=$(python3 "$LAYOUT_PY" "${missing_args[@]}" 2>/dev/null) || missing="[]"
         relaunched_this=0
         while IFS=$'\t' read -r ws cmd; do
             [[ -n "$ws" && -n "$cmd" ]] || continue
@@ -343,6 +375,9 @@ case "${1:-}" in
                 save_err=$("$BIN" save 2>&1 >/dev/null) || save_rc=$?
                 if [[ $save_rc -eq 0 ]]; then
                     saved=true
+                    # The daemon just saved without kitty (excluded there);
+                    # record open terminals before anything overwrites it.
+                    inject_terminal "$SESSION_DIR/last.toml"
                     if ! write_workspace_rules "$SESSION_DIR/last.toml"; then
                         error="could not write workspace rules"
                     fi
@@ -382,6 +417,7 @@ case "${1:-}" in
         if [[ "$action" == restore ]]; then
             reconcile_restore "$SESSION_DIR/${name:-last}.toml"
         else
+            inject_terminal "$SESSION_DIR/${name:-last}.toml"
             write_workspace_rules "$SESSION_DIR/${name:-last}.toml" || true
         fi
         emit "$(jq -nc --arg action "$action" --arg name "$name" \
@@ -405,6 +441,18 @@ case "${1:-}" in
             exit 1
         fi
         emit "$(jq -nc --arg name "$name" '{ok: true, action: "delete", name: $name}')"
+        ;;
+
+    snapshot-terminal)
+        # Periodic kitty sidecar for shutdown paths that skip prepare-exit.
+        windows=$(python3 "$LAYOUT_PY" snapshot-terminal --file "$TERMINAL_SIDECAR" \
+            --clients-json "$(current_clients)" \
+            --monitors-json "$(current_monitors)" 2>/dev/null) || windows=0
+        case "$windows" in
+            ''|*[!0-9]*) windows=0 ;;
+        esac
+        emit "$(jq -nc --argjson windows "$windows" \
+            '{ok: true, action: "snapshot-terminal", windows: $windows}')"
         ;;
 
     inhibit-start)
@@ -431,7 +479,7 @@ case "${1:-}" in
         ;;
 
     *)
-        emit '{"ok": false, "error": "usage: sessionctl.sh list|status|save [name]|restore [name]|delete <name>|set-restore on|off|prepare-exit on|off|inhibit-start|inhibit-stop|reconcile"}'
+        emit '{"ok": false, "error": "usage: sessionctl.sh list|status|save [name]|restore [name]|delete <name>|set-restore on|off|prepare-exit on|off|snapshot-terminal|inhibit-start|inhibit-stop|reconcile"}'
         exit 2
         ;;
 esac

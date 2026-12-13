@@ -72,6 +72,118 @@ def render_file(existing: str, block: str) -> str:
     return block
 
 
+TERMINAL_CLASS = "kitty"
+TERMINAL_LAUNCH_CMD = "kitty"
+
+
+def _monitor_names(monitors_json: str) -> dict:
+    try:
+        monitors = json.loads(monitors_json or "[]")
+        return {m["id"]: str(m.get("name", "")) for m in monitors
+                if isinstance(m, dict) and "id" in m}
+    except (TypeError, ValueError):
+        return {}
+
+
+def terminal_windows(clients_json: str, monitors_json: str = "") -> list[dict]:
+    """Open kitty windows from `hyprctl -j clients`, safe to reopen.
+
+    kitty is excluded from hypr-persist (the daemon reapplies a saved
+    fullscreen flag, reopening a maximized terminal over every app), so
+    the custom layer records it instead — always with fullscreen off.
+    Windows on special workspaces (minimized stash) are not restored.
+    """
+    try:
+        clients = json.loads(clients_json or "[]")
+    except (TypeError, ValueError):
+        return []
+    names = _monitor_names(monitors_json)
+    windows = []
+    for client in clients:
+        if not isinstance(client, dict) or client.get("class") != TERMINAL_CLASS:
+            continue
+        workspace = client.get("workspace") or {}
+        name = str(workspace.get("name", "")) if isinstance(workspace, dict) else str(workspace)
+        if not name or name.startswith("special:"):
+            continue
+        windows.append({
+            "app_id": TERMINAL_CLASS,
+            "launch_cmd": TERMINAL_LAUNCH_CMD,
+            "workspace": name,
+            "monitor": names.get(client.get("monitor"), ""),
+            "floating": bool(client.get("floating")),
+            "fullscreen": False,
+            "position": [int(v) for v in client.get("at", [])[:2]] if client.get("at") else [],
+            "size": [int(v) for v in client.get("size", [])[:2]] if client.get("size") else [],
+        })
+    return windows
+
+
+def _toml_value(value) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, list):
+        return "[" + ", ".join(str(int(v)) for v in value) + "]"
+    return json.dumps(str(value), ensure_ascii=False)
+
+
+def render_terminal_block(windows: list[dict]) -> str:
+    lines = []
+    for window in windows:
+        lines.append("[[window]]")
+        for key in ("app_id", "launch_cmd", "workspace", "monitor",
+                    "floating", "fullscreen", "position", "size"):
+            if key in window:
+                lines.append("%s = %s" % (key, _toml_value(window[key])))
+        lines.append("")
+    return "\n".join(lines)
+
+
+def inject_terminal_windows(path: Path, clients_json: str,
+                            monitors_json: str = "") -> int:
+    """Append open kitty windows the file does not already record.
+
+    Matching is a multiset over (app_id, workspace, monitor), so running
+    this twice with the same clients appends nothing the second time.
+    Returns the number of windows appended.
+    """
+    existing = read_windows(path) if path.exists() else []
+    counts = collections.Counter(
+        (w.get("app_id", ""), w.get("workspace", ""), w.get("monitor", ""))
+        for w in existing if w.get("app_id") == TERMINAL_CLASS
+    )
+    appended = []
+    for window in terminal_windows(clients_json, monitors_json):
+        key = (window["app_id"], window["workspace"], window["monitor"])
+        if counts[key] > 0:
+            counts[key] -= 1
+            continue
+        appended.append(window)
+    if not appended:
+        return 0
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if text and not text.endswith("\n"):
+        text += "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text + render_terminal_block(appended), encoding="utf-8")
+    return len(appended)
+
+
+def write_terminal_snapshot(path: Path, clients_json: str,
+                            monitors_json: str = "") -> int:
+    """Rewrite the periodic kitty sidecar from the current clients.
+
+    Unlike inject (one-shot at save time, into a file the daemon will
+    overwrite), the sidecar is ours alone: a closed terminal disappears
+    from it at the next snapshot instead of being resurrected at login.
+    """
+    windows = terminal_windows(clients_json, monitors_json)
+    text = '[session]\nname = "terminal"\n\n' + render_terminal_block(windows)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return len(windows)
+
+
 def missing_windows(windows: list[dict[str, str]], clients_json: str,
                     live: list[str]) -> list[dict[str, str]]:
     """Return saved windows not present in the live client list.
@@ -124,11 +236,34 @@ def main() -> None:
 
     missing = sub.add_parser("missing", help="list saved windows that are not live")
     missing.add_argument("--session", required=True, type=Path)
+    missing.add_argument("--extra-session", type=Path, default=None,
+                         help="also consider this file's windows (terminal sidecar)")
     missing.add_argument("--clients-json", default="[]")
     missing.add_argument("--live", action="append", default=[])
 
+    inject = sub.add_parser("inject-terminal", help="record open kitty windows in a session file")
+    inject.add_argument("--session", required=True, type=Path)
+    inject.add_argument("--clients-json", default="[]")
+    inject.add_argument("--monitors-json", default="")
+
+    snapshot = sub.add_parser("snapshot-terminal", help="rewrite the kitty sidecar snapshot")
+    snapshot.add_argument("--file", required=True, type=Path)
+    snapshot.add_argument("--clients-json", default="[]")
+    snapshot.add_argument("--monitors-json", default="")
+
     args = parser.parse_args()
+
+    if args.command == "inject-terminal":
+        print(inject_terminal_windows(args.session, args.clients_json, args.monitors_json))
+        return
+    if args.command == "snapshot-terminal":
+        print(write_terminal_snapshot(args.file, args.clients_json, args.monitors_json))
+        return
+
     windows = read_windows(args.session)
+    if args.command == "missing" and args.extra_session is not None \
+            and args.extra_session.exists():
+        windows = windows + read_windows(args.extra_session)
 
     if args.command == "rules":
         try:

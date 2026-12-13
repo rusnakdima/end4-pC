@@ -147,6 +147,29 @@ Singleton {
         Quickshell.execDetached(["notify-send", "-a", "Shell", Translation.tr("Session restore"), message]);
     }
 
+    // kitty is excluded from hypr-persist (see hypr-persist.toml), so the
+    // daemon's autosave never records a terminal we later want back.
+    // Snapshot open terminals every minute into the sidecar sessionctl
+    // merges at reconcile; shutdown paths that skip prepare-exit (tty
+    // reboot, forced poweroff) still restore kitty, 60 s stale like the
+    // daemon's own saves. First snapshot immediately once availability
+    // is known, so even a quick reboot after login keeps the terminal.
+    onAvailableChanged: {
+        if (available) terminalSnapshotProc.running = true;
+    }
+
+    Timer {
+        interval: 60000
+        repeat: true
+        running: root.available
+        onTriggered: terminalSnapshotProc.running = true
+    }
+
+    Process {
+        id: terminalSnapshotProc
+        command: ["bash", root.helperPath, "snapshot-terminal"]
+    }
+
     Component.onCompleted: root.refresh()
 
     Connections {

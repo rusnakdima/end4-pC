@@ -104,6 +104,65 @@ class SessionLayoutTests(unittest.TestCase):
         missing = layout.missing_windows(windows, clients, ["zen:11"])
         self.assertEqual([w["workspace"] for w in missing], ["19"])
 
+    @staticmethod
+    def kitty_client(workspace="2", monitor=0, floating=False, fullscreen=1):
+        return {
+            "class": "kitty",
+            "workspace": {"name": workspace},
+            "monitor": monitor,
+            "floating": floating,
+            "fullscreen": fullscreen,
+            "at": [10, 20],
+            "size": [800, 600],
+        }
+
+    def test_terminal_windows_strips_fullscreen_and_resolves_monitor(self):
+        clients = json.dumps([
+            self.kitty_client(workspace="2", fullscreen=1),
+            {"class": "zen", "workspace": {"name": "11"}, "monitor": 1},
+            self.kitty_client(workspace="special:minimized", monitor=0),
+        ])
+        monitors = json.dumps([{"id": 0, "name": "eDP-1"}, {"id": 1, "name": "DP-2"}])
+        windows = layout.terminal_windows(clients, monitors)
+        # Only real kitty windows: no zen, no special-workspace terminals.
+        self.assertEqual(len(windows), 1)
+        self.assertEqual(windows[0]["app_id"], "kitty")
+        self.assertEqual(windows[0]["launch_cmd"], "kitty")
+        self.assertEqual(windows[0]["workspace"], "2")
+        self.assertEqual(windows[0]["monitor"], "eDP-1")
+        # A maximized terminal must come back tiled, never over every app.
+        self.assertIs(windows[0]["fullscreen"], False)
+
+    def test_inject_terminal_windows_appends_once_per_open_kitty(self):
+        path = self.session_file(
+            '[[window]]\napp_id = "zen"\nlaunch_cmd = "/opt/zen/zen"\n'
+            'workspace = "11"\nmonitor = "DP-2"\n'
+        )
+        clients = json.dumps([self.kitty_client(), self.kitty_client(workspace="5")])
+        monitors = json.dumps([{"id": 0, "name": "eDP-1"}])
+        self.assertEqual(layout.inject_terminal_windows(path, clients, monitors), 2)
+        text = path.read_text()
+        self.assertEqual(text.count('app_id = "kitty"'), 2)
+        self.assertIn("fullscreen = false", text)
+        self.assertNotIn("fullscreen = true", text)
+        # Re-injecting the same clients (daemon did not resave) is a no-op.
+        self.assertEqual(layout.inject_terminal_windows(path, clients, monitors), 0)
+        self.assertEqual(path.read_text(), text)
+        windows = layout.read_windows(path)
+        self.assertEqual(len(windows), 3)
+
+    def test_write_terminal_snapshot_rewrites_from_current_clients(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "end4pc-terminal.toml"
+        clients = json.dumps([self.kitty_client(workspace="3")])
+        monitors = json.dumps([{"id": 0, "name": "eDP-1"}])
+        self.assertEqual(layout.write_terminal_snapshot(path, clients, monitors), 1)
+        self.assertEqual(len(layout.read_windows(path)), 1)
+        # Terminal closed since: the snapshot must not resurrect it.
+        self.assertEqual(layout.write_terminal_snapshot(path, "[]", monitors), 0)
+        self.assertEqual(layout.read_windows(path), [])
+
     def test_missing_windows_skips_blank_launch_cmd(self):
         windows = [
             {"app_id": "portal", "launch_cmd": "", "workspace": "2", "monitor": "eDP-1"},

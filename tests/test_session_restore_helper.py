@@ -355,6 +355,65 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.workspaces.read_text(), "-- my own tuning\n")
 
+    ZEN_ONLY = (
+        "[[window]]\n"
+        'app_id = "zen"\n'
+        'launch_cmd = "/opt/zen/zen"\n'
+        'workspace = "11"\n'
+        'monitor = "DP-2"\n'
+    )
+
+    KITTY_CLIENTS = (
+        '[{"class":"kitty","fullscreen":1,"floating":false,"at":[10,20],'
+        '"size":[800,600],"monitor":0,"workspace":{"name":"2"}}]'
+    )
+
+    def test_prepare_exit_injects_open_kitty_back_tiled(self):
+        # The daemon never saves kitty (excluded), so prepare-exit records
+        # the open terminal itself — fullscreen stripped, or it would
+        # reopen maximized over every other restored window.
+        self.env["END4PC_TERMINAL_SIDECAR"] = str(self.root / "terminal.toml")
+        binary = self.fake_binary(self.ZEN_ONLY)
+        hyprctl, _ = self.fake_hyprctl(
+            clients=self.KITTY_CLIENTS,
+            monitors='[{"id":0,"name":"eDP-1"}]',
+        )
+        result = self.run_helper("prepare-exit", "on", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = (self.sessions / "last.toml").read_text()
+        self.assertIn('app_id = "kitty"', text)
+        self.assertIn('workspace = "2"', text)
+        self.assertIn('monitor = "eDP-1"', text)
+        self.assertIn("fullscreen = false", text)
+        self.assertNotIn("fullscreen = true", text)
+        # The workspace rule for the terminal's workspace is written too.
+        rules = self.workspaces.read_text()
+        self.assertIn('hl.workspace_rule({ workspace = "2", monitor = "eDP-1" })', rules)
+
+    def test_snapshot_terminal_sidecar_reconciled_when_prepare_exit_skipped(self):
+        # Shutdown paths that never run prepare-exit (tty, forced reboot)
+        # still restore kitty from the periodic sidecar snapshot.
+        sidecar = self.root / "terminal.toml"
+        self.env["END4PC_TERMINAL_SIDECAR"] = str(sidecar)
+        binary = self.fake_binary()
+        hyprctl, _ = self.fake_hyprctl(
+            clients=self.KITTY_CLIENTS,
+            monitors='[{"id":0,"name":"eDP-1"}]',
+        )
+        result = self.run_helper("snapshot-terminal", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["windows"], 1)
+        self.assertTrue(sidecar.exists())
+        self.assertIn("fullscreen = false", sidecar.read_text())
+
+        (self.sessions / "last.toml").write_text(self.ZEN_ONLY)
+        hyprctl2, log = self.fake_hyprctl(clients="[]")
+        result = self.run_helper("reconcile", binary=binary, hyprctl=hyprctl2)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = log.read_text()
+        self.assertIn('hl.exec_cmd("kitty", { workspace = "2 silent" })', calls)
+
     def test_restore_rebinds_and_relaunches_missing_windows_silently(self):
         (self.sessions / "last.toml").write_text(self.SESSION)
         binary = self.fake_binary()
