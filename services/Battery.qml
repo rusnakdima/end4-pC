@@ -12,19 +12,48 @@ Singleton {
     property bool available: UPower.displayDevice.isLaptopBattery
     property var chargeState: UPower.displayDevice.state
     property bool isCharging: chargeState == UPowerDeviceState.Charging
-    property bool isPluggedIn: isCharging || chargeState == UPowerDeviceState.PendingCharge
+
+    // Pure state helpers, unit-tested in tst_battery_glitch_guard.qml.
+    // UPower device refreshes can expose a transient 0%/Unknown reading
+    // (visible in `upower -d` history at full charge and on resume), and
+    // FullyCharged on AC is not "not charging": trusting either fired
+    // "Critically low battery" and an immediate suspend at 100%.
+    function readingIsValid(state, pct) {
+        if (state === UPowerDeviceState.Unknown)
+            return false;
+        // 0% is genuine only for a battery UPower already calls Empty;
+        // anything else at exactly 0 is a refresh glitch.
+        return pct > 0 || state === UPowerDeviceState.Empty;
+    }
+    function stateIsDischarging(state) {
+        return state === UPowerDeviceState.Discharging
+            || state === UPowerDeviceState.PendingDischarge
+            || state === UPowerDeviceState.Empty;
+    }
+    function stateIsPluggedIn(state) {
+        return state === UPowerDeviceState.Charging
+            || state === UPowerDeviceState.PendingCharge
+            || state === UPowerDeviceState.FullyCharged;
+    }
+
+    readonly property bool readingValid: available && readingIsValid(chargeState, percentage)
+    readonly property bool isDischarging: stateIsDischarging(chargeState)
+    property bool isPluggedIn: stateIsPluggedIn(chargeState)
     property real percentage: UPower.displayDevice?.percentage ?? 1
     readonly property bool allowAutomaticSuspend: Config.options.battery.automaticSuspend
     readonly property bool soundEnabled: Config.options.sounds.battery
 
-    property bool isLow: available && (percentage <= Config.options.battery.low / 100)
-    property bool isCritical: available && (percentage <= Config.options.battery.critical / 100)
-    property bool isSuspending: available && (percentage <= Config.options.battery.suspend / 100)
-    property bool isFull: available && (percentage >= Config.options.battery.full / 100)
+    property bool isLow: readingValid && (percentage <= Config.options.battery.low / 100)
+    property bool isCritical: readingValid && (percentage <= Config.options.battery.critical / 100)
+    property bool isSuspending: readingValid && (percentage <= Config.options.battery.suspend / 100)
+    property bool isFull: readingValid && (percentage >= Config.options.battery.full / 100)
 
-    property bool isLowAndNotCharging: isLow && !isCharging
-    property bool isCriticalAndNotCharging: isCritical && !isCharging
-    property bool isSuspendingAndNotCharging: allowAutomaticSuspend && isSuspending && !isCharging
+    // "NotCharging" keeps its historical name for consumers; it now means
+    // explicitly discharging on a trustworthy reading. FullyCharged on AC
+    // and Unknown/0% refresh glitches never count as draining.
+    property bool isLowAndNotCharging: isLow && isDischarging
+    property bool isCriticalAndNotCharging: isCritical && isDischarging
+    property bool isSuspendingAndNotCharging: allowAutomaticSuspend && isSuspending && isDischarging
     property bool isFullAndCharging: isFull && isCharging
 
     property real energyRate: UPower.displayDevice.changeRate
@@ -132,10 +161,27 @@ Singleton {
         if (root.soundEnabled) Audio.playSystemSound("suspend-error");
     }
 
-    onIsSuspendingAndNotChargingChanged: {
-        if (root.available && isSuspendingAndNotCharging) {
+    // A genuine drain stays suspending; a refresh glitch clears within
+    // seconds. Suspend only after 15 s continuous, and log the values
+    // that caused it — the old instant path left no journal trace.
+    Timer {
+        id: suspendDebounceTimer
+        interval: 15000
+        repeat: false
+        onTriggered: {
+            if (!root.isSuspendingAndNotCharging) return;
+            console.warn("[Battery] auto-suspend after sustained critical level: percentage="
+                + (root.percentage * 100).toFixed(1) + "% state=" + root.chargeState
+                + " pluggedIn=" + root.isPluggedIn);
             Quickshell.execDetached(["bash", "-c", `systemctl suspend || loginctl suspend`]);
         }
+    }
+
+    onIsSuspendingAndNotChargingChanged: {
+        if (root.available && isSuspendingAndNotCharging)
+            suspendDebounceTimer.restart();
+        else
+            suspendDebounceTimer.stop();
     }
 
     onIsFullAndChargingChanged: {
