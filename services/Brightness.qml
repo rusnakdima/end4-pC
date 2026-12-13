@@ -33,6 +33,70 @@ Singleton {
         return monitors.find(m => m.screen === screen);
     }
 
+    // --- Pure helpers (unit-tested in tst_brightness_hardening.qml) ---
+
+    // Software dim opacity for a level: hardware backlights clamp the
+    // zero step to ~1%, so the dim layer floors at 99% opaque (1% of
+    // the image stays visible) instead of the old brighter 5% floor.
+    function softwareDimOpacityFor(level: real): real {
+        const clamped = Math.max(0, Math.min(1, level));
+        return (1 - clamped) * 0.99;
+    }
+
+    // Stable identity for a persisted software level: EDID serial when
+    // the monitor reports a usable one, connector name otherwise (which
+    // is also the legacy key, so old saved levels still match).
+    function softwareStateKeyFor(screenObj): string {
+        const serial = String(screenObj?.serialNumber ?? "").trim();
+        const model = String(screenObj?.model ?? "").trim();
+        if (serial !== "" && serial !== "0" && model !== "")
+            return model + "|" + serial;
+        return String(screenObj?.name ?? "");
+    }
+
+    // One `ddcutil detect --brief` block -> {name, busNum}, or null.
+    // Blocks ddcutil did not validate ("Invalid display") are not
+    // evidence of a working DDC channel and are rejected.
+    function parseDdcDetectBlock(block: string): var {
+        if (!block.startsWith("Display "))
+            return null;
+        const lines = block.split("\n").map(l => l.trim());
+        const connector = lines.find(l => l.startsWith("DRM connector:"));
+        const bus = lines.find(l => l.startsWith("I2C bus:"));
+        if (!connector || !bus)
+            return null;
+        const name = connector.split("-").slice(1).join("-").trim();
+        const busNum = (bus.split("/dev/i2c-")[1] ?? "").trim();
+        if (!name || !busNum)
+            return null;
+        return { name, busNum };
+    }
+
+    // Internal panels expose an AUX channel in ddcutil's list, but that
+    // is not an I2C monitor channel and internal backlights are sysfs.
+    function isInternalConnector(name: string): bool {
+        return name.startsWith("eDP-") || name.startsWith("LVDS-") || name.startsWith("DSI-");
+    }
+
+    function ddcMatchFor(screenName: string, usedBusNums: var): var {
+        if (isInternalConnector(screenName))
+            return null;
+        return ddcMonitors.find(m => m.name === screenName && !usedBusNums.includes(m.busNum)) ?? null;
+    }
+
+    // User-visible backend tag for a screen: the monitor's own DDC/CI,
+    // the kernel sysfs backlight, or the software simulation.
+    function backendLabelFor(screen: ShellScreen): string {
+        const monitor = getMonitorForScreen(screen);
+        if (!monitor || !monitor.ready)
+            return "";
+        if (monitor.isSoftware)
+            return Translation.tr("Software");
+        if (monitor.isDdc)
+            return Translation.tr("DDC");
+        return Translation.tr("Backlight");
+    }
+
     function increaseBrightness(screen): void {
         // if gamma is not yet 100, first increase gamma
         if (Hyprsunset.gamma !== 100) {
@@ -79,23 +143,40 @@ Singleton {
         root.ddcDetectDone = false;
         ddcProc.running = true;
         backlightDeviceProc.running = true;
+        detectionWatchdog.restart();
     }
 
-    // Both detections must finish before monitors pick DDC vs sysfs backlight.
-    function maybeInitialize(): void {
-        if (root.ddcDetectDone && root.backlightDevicesReady)
-            initializeMonitor(0);
-    }
-
-    function initializeMonitor(i: int): void {
-        if (i >= monitors.length)
-            return;
-        monitors[i].initialize();
+    // Each monitor initializes as soon as the detection IT needs is
+    // done (sysfs map always; DDC list only when no sysfs device
+    // matched), instead of waiting for every detection and then
+    // probing screens one after another.
+    function maybeInitializeAll(): void {
+        for (const monitor of monitors)
+            monitor.maybeInitialize();
     }
 
     function ddcDetectFinished(): void {
         root.ddcDetectDone = true;
-        root.maybeInitialize();
+        root.maybeInitializeAll();
+    }
+
+    // A hung or missing detection binary must not leave every screen
+    // permanently unready: after 10 s, proceed with whatever arrived.
+    Timer {
+        id: detectionWatchdog
+        interval: 10000
+        repeat: false
+        onTriggered: {
+            if (!root.ddcDetectDone) {
+                console.warn("[Brightness] ddcutil detect timed out; proceeding without DDC data");
+                root.ddcDetectDone = true;
+            }
+            if (!root.backlightDevicesReady) {
+                console.warn("[Brightness] backlight device scan timed out; proceeding without sysfs data");
+                root.backlightDevicesReady = true;
+            }
+            root.maybeInitializeAll();
+        }
     }
 
     Process {
@@ -110,7 +191,7 @@ Singleton {
         }
         onExited: {
             root.backlightDevicesReady = true;
-            root.maybeInitialize();
+            root.maybeInitializeAll();
         }
     }
 
@@ -121,16 +202,9 @@ Singleton {
         stdout: SplitParser {
             splitMarker: "\n\n"
             onRead: data => {
-                if (data.startsWith("Display ")) {
-                    const lines = data.split("\n").map(l => l.trim());
-                    const connector = lines.find(l => l.startsWith("DRM connector:"));
-                    const bus = lines.find(l => l.startsWith("I2C bus:"));
-                    if (!connector || !bus) return;
-                    const name = connector.split("-").slice(1).join("-");
-                    const busNum = bus.split("/dev/i2c-")[1];
-                    if (!name || !busNum) return;
-                    root.ddcMonitors.push({ name, busNum });
-                }
+                const parsed = root.parseDdcDetectBlock(data);
+                if (parsed)
+                    root.ddcMonitors.push(parsed);
             }
         }
         onExited: root.ddcDetectFinished()
@@ -152,11 +226,10 @@ Singleton {
         property real brightness
         property real brightnessMultiplier: 1.0
         property real multipliedBrightness: Math.max(0, Math.min(1, brightness * (Config.options.light.antiFlashbang.enable ? brightnessMultiplier : 1)))
-        // A hardware backlight clamps its zero step to 1%, so the screen never
-        // becomes completely unreadable. Match that behaviour in software:
-        // the dim layer never gets more than 95% opaque (5% of the image
-        // stays visible) instead of turning the panel into a black hole.
-        readonly property real softwareDimOpacity: (1 - monitor.multipliedBrightness) * 0.95
+        // Mirrors the hardware zero step: at level 0 the dim layer is
+        // 99% opaque, leaving the same ~1% visible image a real
+        // backlight's minimum step leaves.
+        readonly property real softwareDimOpacity: root.softwareDimOpacityFor(monitor.multipliedBrightness)
         property bool ready: false
         property bool animateChanges: !monitor.isDdc
 
@@ -171,16 +244,21 @@ Singleton {
         // their own brightness across shell reloads already.
         function savedSoftwareLevel(): real {
             const entries = Persistent.states?.brightness?.software ?? [];
-            const entry = entries.find(e => e.name === monitor.screen.name);
+            const key = root.softwareStateKeyFor(monitor.screen);
+            // EDID key first, legacy connector-name key as fallback so
+            // levels saved before EDID keying still match.
+            const entry = entries.find(e => e.name === key)
+                ?? entries.find(e => e.name === monitor.screen.name);
             if (!entry) return 1.0;
             return Math.max(0, Math.min(1, Number(entry.value)));
         }
 
         function saveSoftwareLevel(): void {
             if (!monitor.isSoftware) return;
+            const key = root.softwareStateKeyFor(monitor.screen);
             const entries = (Persistent.states?.brightness?.software ?? [])
-                .filter(e => e.name !== monitor.screen.name);
-            entries.push({ name: monitor.screen.name, value: monitor.brightness });
+                .filter(e => e.name !== key && e.name !== monitor.screen.name);
+            entries.push({ name: key, value: monitor.brightness });
             Persistent.states.brightness.software = entries;
         }
 
@@ -199,61 +277,180 @@ Singleton {
             else setTimer.restart();
         }
 
-        function initialize() {
-            monitor.ready = false;
-            const match = root.ddcMonitors.find(m => m.name === screen.name && !root.monitors.slice(0, root.monitors.indexOf(this)).some(mon => mon.busNum === m.busNum));
-            monitor.isDdc = !!match;
-            monitor.busNum = match?.busNum ?? "";
-            monitor.isSoftware = !monitor.isDdc && !root.backlightDevices[screen.name];
-            monitor.backlightDevice = root.backlightDevices[screen.name] ?? "";
-            if (monitor.isSoftware) {
-                monitor.rawMaxBrightness = 100;
-                monitor.brightness = monitor.savedSoftwareLevel();
-                monitor.ready = true;
-                initializeMonitor(root.monitors.indexOf(monitor) + 1);
+        property bool initStarted: false
+        property string probeStage: ""
+        property int probeGen: 0
+        property int activeProbeGen: -1
+        property int ddcAttempts: 0
+        property var lastProbeCommand: []
+        property int writeFailures: 0
+
+        // Precedence mirrors the hardware: an exact sysfs backlight
+        // (internal panel) is built-in tech and wins; DDC/CI next; the
+        // software layer only when neither answers a probe.
+        function maybeInitialize(): void {
+            if (monitor.ready || monitor.initStarted) return;
+            if (!root.backlightDevicesReady) return;
+            const sysfsDevice = root.backlightDevices[monitor.screen.name] ?? "";
+            if (sysfsDevice) {
+                monitor.startSysfsProbe(sysfsDevice);
                 return;
             }
-            const read = monitor.isDdc
-                ? null
-                : `brightnessctl -d ${monitor.backlightDevice}`;
-            initProc.command = monitor.isDdc
-                ? ["ddcutil", "-b", monitor.busNum, "getvcp", "10", "--brief"]
-                : ["sh", "-c", `echo "a b c $(${read} g) $(${read} m)"`];
+            if (!root.ddcDetectDone) return;
+            const usedBuses = root.monitors
+                .slice(0, root.monitors.indexOf(monitor))
+                .map(m => m.busNum)
+                .filter(b => b);
+            const match = root.ddcMatchFor(monitor.screen.name, usedBuses);
+            if (match)
+                monitor.startDdcProbe(match.busNum);
+            else
+                monitor.enterSoftware(false);
+        }
+
+        function startDdcProbe(bus: string): void {
+            monitor.initStarted = true;
+            monitor.probeStage = "ddc";
+            monitor.isDdc = true;
+            monitor.isSoftware = false;
+            monitor.busNum = bus;
+            monitor.backlightDevice = "";
+            monitor.ddcAttempts = 0;
+            monitor.lastProbeCommand = ["ddcutil", "-b", bus, "getvcp", "10", "--brief"];
+            monitor.beginProbe();
+        }
+
+        function startSysfsProbe(device: string): void {
+            monitor.initStarted = true;
+            monitor.probeStage = "sysfs";
+            monitor.isDdc = false;
+            monitor.isSoftware = false;
+            monitor.busNum = "";
+            monitor.backlightDevice = device;
+            monitor.lastProbeCommand = ["sh", "-c",
+                `echo "a b c $(/usr/bin/brightnessctl -d ${device} g) $(/usr/bin/brightnessctl -d ${device} m)"`];
+            monitor.beginProbe();
+        }
+
+        function beginProbe(): void {
+            monitor.probeGen += 1;
+            monitor.activeProbeGen = monitor.probeGen;
+            initProc.command = monitor.lastProbeCommand;
             initProc.running = true;
+            probeTimer.restart();
+        }
+
+        function enterSoftware(keepBrightness: bool): void {
+            monitor.initStarted = true;
+            monitor.probeStage = "software";
+            monitor.isDdc = false;
+            monitor.isSoftware = true;
+            monitor.busNum = "";
+            monitor.backlightDevice = "";
+            monitor.rawMaxBrightness = 100;
+            monitor.animateChanges = true;
+            if (!keepBrightness)
+                monitor.brightness = monitor.savedSoftwareLevel();
+            monitor.ready = true;
+            probeTimer.stop();
+            if (keepBrightness)
+                monitor.saveTimer.restart();
+        }
+
+        // A failed probe must not leave a screen with no control at
+        // all: DDC failure falls through to sysfs, then to software.
+        function probeFailed(): void {
+            if (monitor.probeStage === "ddc") {
+                const device = root.backlightDevices[monitor.screen.name] ?? "";
+                if (device) {
+                    monitor.startSysfsProbe(device);
+                    return;
+                }
+            }
+            monitor.enterSoftware(false);
+        }
+
+        function downgradeToSoftware(reason: string): void {
+            if (monitor.isSoftware) return;
+            console.warn("[Brightness] " + monitor.screen.name + ": " + reason
+                + "; switching to the software dim layer at the current level");
+            monitor.enterSoftware(true);
+        }
+
+        // Bounded probe: a monitor that never answers must not block
+        // this screen (or, via the old serial chain, every other one).
+        readonly property Timer probeTimer: Timer {
+            interval: 8000
+            repeat: false
+            onTriggered: {
+                monitor.probeGen += 1;
+                monitor.activeProbeGen = -1;
+                initProc.running = false;
+                console.warn("[Brightness] " + monitor.screen.name + ": probe timed out");
+                monitor.probeFailed();
+            }
+        }
+
+        readonly property Timer probeRetryTimer: Timer {
+            interval: 1200
+            repeat: false
+            onTriggered: monitor.beginProbe()
+        }
+
+        function parseProbeOutput(data: string): var {
+            const parts = data.trim().split(/\s+/);
+            const current = parseInt(parts[3]);
+            const max = parseInt(parts[4]);
+            if (!Number.isFinite(current) || !Number.isFinite(max) || max <= 0)
+                return null;
+            return { current, max };
         }
 
         readonly property Process initProc: Process {
             stdout: SplitParser {
                 onRead: data => {
-                    const [, , , current, max] = data.split(" ");
-                    const parsedMax = parseInt(max);
-                    const parsedCurrent = parseInt(current);
-                    if (!Number.isFinite(parsedMax) || parsedMax <= 0
-                            || !Number.isFinite(parsedCurrent)) return;
-                    monitor.rawMaxBrightness = parsedMax;
-                    monitor.brightness = parsedCurrent / parsedMax;
+                    const parsed = monitor.parseProbeOutput(data);
+                    if (!parsed) return;
+                    monitor.rawMaxBrightness = parsed.max;
+                    monitor.brightness = parsed.current / parsed.max;
                     monitor.ready = true;
                 }
             }
             onExited: (exitCode, exitStatus) => {
-                if (!monitor.ready) {
-                    // A failed DDC or sysfs probe must not leave a screen
-                    // with no control at all; software dimming always works.
-                    monitor.isDdc = false;
-                    monitor.isSoftware = true;
-                    monitor.busNum = "";
-                    monitor.backlightDevice = "";
-                    monitor.rawMaxBrightness = 100;
-                    monitor.brightness = monitor.savedSoftwareLevel();
-                    monitor.ready = true;
+                if (monitor.activeProbeGen !== monitor.probeGen) return;
+                monitor.activeProbeGen = -1;
+                monitor.probeTimer.stop();
+                if (monitor.ready) return;
+                // Flaky DDC buses (portable monitors) get one bounded
+                // retry before the screen is declared software-only.
+                if (monitor.probeStage === "ddc" && monitor.ddcAttempts < 1) {
+                    monitor.ddcAttempts += 1;
+                    monitor.probeRetryTimer.restart();
+                    return;
                 }
-                initializeMonitor(root.monitors.indexOf(monitor) + 1);
+                monitor.probeFailed();
             }
         }
 
         // One process per screen: a shared Process would let a second
-        // monitor's write cancel the first one mid-exec.
-        readonly property Process writeProc: Process {}
+        // monitor's write cancel the first one mid-exec. Writes that
+        // keep failing mean the hardware channel is not really there:
+        // log it and downgrade to the simulation instead of letting
+        // the UI diverge from the screen forever.
+        readonly property Process writeProc: Process {
+            onExited: (exitCode, exitStatus) => {
+                if (monitor.isSoftware) return;
+                if (exitCode === 0) {
+                    monitor.writeFailures = 0;
+                    return;
+                }
+                monitor.writeFailures += 1;
+                console.warn("[Brightness] " + monitor.screen.name + ": brightness write failed ("
+                    + monitor.writeFailures + "/3), exit=" + exitCode + " status=" + exitStatus);
+                if (monitor.writeFailures >= 3)
+                    monitor.downgradeToSoftware("hardware writes keep failing");
+            }
+        }
 
         // We need a delay for DDC monitors because they can be quite slow and might act weird with rapid changes
         property var setTimer: Timer {
@@ -272,10 +469,41 @@ Singleton {
                 writeProc.exec(["ddcutil", "-b", monitor.busNum, "setvcp", "10", rawValueRounded]);
             } else {
                 if (!monitor.backlightDevice) return;
-                const valuePercentNumber = Math.floor(brightnessValue * 100);
-                let valuePercent = `${valuePercentNumber}%`;
-                if (valuePercentNumber == 0) valuePercent = "1"; // Prevent fully black
-                writeProc.exec(["brightnessctl", "-d", monitor.backlightDevice, "s", valuePercent, "--quiet"])
+                // Raw steps, not integer percents: a 65535-step panel
+                // keeps its resolution on slider drags. The 1% floor
+                // preserves the never-fully-black minimum step.
+                const floorRaw = Math.max(1, Math.round(monitor.rawMaxBrightness * 0.01));
+                const rawValue = Math.max(floorRaw, Math.round(brightnessValue * monitor.rawMaxBrightness));
+                writeProc.exec(["/usr/bin/brightnessctl", "-d", monitor.backlightDevice, "s", String(rawValue), "--quiet"])
+            }
+        }
+
+        // Hardware can change behind our back (monitor OSD, EC keys,
+        // other tools, resume restore). Re-read periodically and adopt
+        // the level; failed reads (flaky DDC) are ignored, not acted on.
+        readonly property Timer readbackTimer: Timer {
+            id: readbackTimer
+            interval: monitor.isDdc ? 120000 : 30000
+            repeat: true
+            running: monitor.ready && !monitor.isSoftware
+            onTriggered: {
+                if (readProc.running || monitor.setTimer.running) return;
+                readProc.command = monitor.isDdc
+                    ? ["ddcutil", "-b", monitor.busNum, "getvcp", "10", "--brief"]
+                    : ["sh", "-c", `echo "a b c $(/usr/bin/brightnessctl -d ${monitor.backlightDevice} g) $(/usr/bin/brightnessctl -d ${monitor.backlightDevice} m)"`];
+                readProc.running = true;
+            }
+        }
+
+        readonly property Process readProc: Process {
+            stdout: SplitParser {
+                onRead: data => {
+                    if (!monitor.ready || monitor.isSoftware) return;
+                    const parsed = monitor.parseProbeOutput(data);
+                    if (!parsed) return;
+                    monitor.rawMaxBrightness = parsed.max;
+                    monitor.brightness = parsed.current / parsed.max;
+                }
             }
         }
 
@@ -810,6 +1038,11 @@ Singleton {
     // Software brightness layer: one click-through black surface per screen
     // when the backend is software. Top layer keeps it over normal windows,
     // and the empty input mask lets every click reach the desktop.
+    // Inherent simulation limits vs a real backlight: the layer is part
+    // of the composited image (screenshots/screencast see the dim, the
+    // cursor plane stays undimmed), it sits below the session lock and
+    // greeter, and it saves no panel power. The level itself mimics
+    // hardware steps: linear in the same 0..1 range, 1% visible floor.
     Variants {
         model: Quickshell.screens
 
@@ -851,6 +1084,18 @@ Singleton {
 
         function decrement() {
             root.decreaseBrightness()
+        }
+
+        // Per-screen backend + level, for diagnosis from a terminal:
+        //   qs ipc call brightness status
+        function status(): string {
+            return JSON.stringify(root.monitors.map(m => ({
+                screen: m.screen.name,
+                ready: m.ready,
+                backend: m.isSoftware ? "software" : (m.isDdc ? "ddc" : "sysfs"),
+                device: m.isDdc ? m.busNum : m.backlightDevice,
+                brightness: m.brightness
+            })));
         }
     }
 

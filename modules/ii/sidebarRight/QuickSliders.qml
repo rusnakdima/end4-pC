@@ -44,8 +44,10 @@ Rectangle {
     }
 
     function setNativeBrightness(value): void {
+        // Hardware level only. Gamma is an independent control (keys
+        // raise it first below 100); resetting it here destroyed the
+        // user's gamma whenever the slider merely moved.
         root.brightnessMonitor?.setBrightness(value);
-        if (Hyprsunset.gamma !== 100) Hyprsunset.setGamma(100);
     }
 
     function setSoftwareBrightness(value): void {
@@ -112,6 +114,7 @@ Rectangle {
                 secondaryMaterialSymbol: "wb_twilight"
                 value: root.displayBrightness
                 tooltipContent: `${Math.round(root.displayBrightness * 100)}%`
+                    + (root.brightnessMonitor?.isSoftware ? " · " + Translation.tr("Software") : "")
                 onMoved: {
                     if (root.brightnessMonitor?.isSoftware)
                         root.setSoftwareBrightness(value);

@@ -15,5 +15,7 @@ OsdValueIndicator {
     rotateIcon: true
     scaleIcon: true
     name: Translation.tr("Brightness")
+        + (Brightness.backendLabelFor(focusedScreen) !== ""
+            ? " · " + Brightness.backendLabelFor(focusedScreen) : "")
     value: root.brightnessMonitor?.brightness ?? 0.5
 }

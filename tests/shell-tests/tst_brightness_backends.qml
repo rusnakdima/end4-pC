@@ -50,8 +50,8 @@ TestCase {
             wait(300);
             // Hardware backlights clamp their zero step to 1%; the software
             // layer must leave the same kind of faintly visible image instead
-            // of an opaque black surface. 5% visibility is the floor.
-            verify(monitor.softwareDimOpacity > 0 && monitor.softwareDimOpacity <= 0.95 + 0.001,
+            // of an opaque black surface. 1% visibility is the floor.
+            verify(monitor.softwareDimOpacity > 0 && monitor.softwareDimOpacity <= 0.99 + 0.001,
                 "software dim at 0 is " + monitor.softwareDimOpacity);
             monitor.setBrightness(original);
             wait(200);

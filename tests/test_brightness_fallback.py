@@ -19,12 +19,11 @@ class BrightnessFallbackTest(unittest.TestCase):
     def test_non_ddc_screens_get_a_software_backend(self):
         self.assertIn("property bool isSoftware", BRIGHTNESS)
         self.assertIn("isSoftware = true", BRIGHTNESS)
-        # A screen with neither DDC nor a sysfs backlight must not fall through
-        # to the global brightnessctl write.
-        self.assertRegex(
-            BRIGHTNESS,
-            r"isSoftware\s*=\s*!monitor\.isDdc\s*&&\s*!root\.backlightDevices\[screen\.name\]",
-        )
+        # A screen with neither DDC nor a sysfs backlight must not fall
+        # through to the global brightnessctl write; it enters software.
+        self.assertIn("function enterSoftware(keepBrightness: bool)", BRIGHTNESS)
+        self.assertIn("monitor.enterSoftware(false)", BRIGHTNESS)
+        self.assertNotIn("brightnessctl --class backlight", BRIGHTNESS)
 
     def test_software_dim_is_a_click_through_layer_surface(self):
         for needle in (
