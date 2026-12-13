@@ -1,13 +1,12 @@
 [Unit]
-Description=end4-pC local LLM (LM Studio headless, Qwen2.5-3B on port 1234)
+Description=end4-pC local LLM (llama.cpp server, Qwen2.5-3B on port 1234, LM Studio-compatible API)
 After=default.target
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=%h/.lmstudio/bin/lms daemon up
-ExecStart=%h/.lmstudio/bin/lms server start
-ExecStart=%h/.lmstudio/bin/lms load qwen2.5-3b-instruct
+Type=simple
+ExecStart=/usr/bin/llama-server -m %h/.lmstudio/models/lmstudio-community/Qwen2.5-3B-Instruct-GGUF/Qwen2.5-3B-Instruct-Q4_K_M.gguf --host 127.0.0.1 --port 1234 --ctx-size 8192 --alias qwen2.5-3b-instruct
+Restart=on-failure
+RestartSec=3
 
 [Install]
 WantedBy=default.target
