@@ -198,6 +198,13 @@ class TapRippleDaemonWiringTest(unittest.TestCase):
     def test_daemon_never_grabs_the_device(self):
         self.assertNotIn("grab()", self.script())
 
+    def test_daemon_uses_real_evdev_read_api(self):
+        # python-evdev InputDevice has read(), not read_events(); calling the
+        # latter crash-loops the service on the first touchpad event.
+        text = self.script()
+        self.assertNotIn(".read_events(", text)
+        self.assertIn(".read()", text)
+
     def test_device_is_matched_by_capability_not_event_path(self):
         text = self.script()
         self.assertIn("ABS_MT_TRACKING_ID", text)

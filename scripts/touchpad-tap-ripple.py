@@ -237,12 +237,16 @@ def main(argv=None) -> int:
                     if session is None:
                         continue
                     try:
-                        for event in session.dev.read_events():
+                        # select() said the fd is readable, so read() returns
+                        # the queued events without blocking (python-evdev
+                        # InputDevice.read(); there is no read_events()).
+                        for event in session.dev.read():
                             session.handle(event)
                             if event.type == ecodes.EV_SYN and event.code == ecodes.SYN_REPORT:
                                 session.flush(event.timestamp() * 1000.0)
-                    except OSError:
-                        log.warning("touchpad %s went away; will rescan", session.dev.path)
+                    except Exception:
+                        log.exception("touchpad %s read failed; will rescan",
+                                      session.dev.path)
                         session.tracker.reset()
                         try:
                             session.dev.close()
