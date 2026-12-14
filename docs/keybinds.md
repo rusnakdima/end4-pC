@@ -97,8 +97,9 @@ Each entry in `defaults/hyprland/keybinds.json` has these fields:
 | `code` | The literal Lua statement. Emitted verbatim for `raw` binds; for all other kinds the generator rebuilds the statement from `combo` + `dispatch` + `options`, emitting `code:<n>` for layout-dependent keys. |
 | `line` | Source line recorded when the catalog was extracted; bookkeeping only, not used at runtime. |
 
-So: edit `dispatch`, not `code`, for a non-`raw` bind; a `raw` bind is opaque and
-its `code` is preserved as-is.
+So: edit `dispatch`, not `code`, for a non-`raw` bind; a `raw` bind is opaque
+and its `code` is preserved as-is except for the combo literal, which an
+overlay override may rewrite (see below).
 
 ## Overlay format
 
@@ -128,7 +129,11 @@ generator never writes it. A missing overlay is the normal case (defaults only).
 
 - `overrides`: keyed by catalog `id`. Editable fields are `combo`,
   `description`, `category`, `dispatch` and `options`; `enabled: false` also
-  drops the bind. A command bind's `dispatch` stays with the catalog.
+  drops the bind. A command bind's `dispatch` stays with the catalog. For a
+  `raw` bind only `combo` is honored: the generator rewrites the combo literal
+  of its first `hl.bind(` call and keeps the rest of the statement; a raw combo
+  built dynamically (`"..." .. n`, typical of the numbered series) is refused
+  and stays with `seriesOverrides`.
 - `adds`: new binds. Give each a unique `id`; for a command bind set
   `dispatch.kind` to `"command"` and `dispatch.id` to the same `id` — that id
   becomes a `generated-commands.json` entry. `code` is the legacy-mode fallback
@@ -150,8 +155,10 @@ Settings → **Keyboard**:
   Rebinding a catalog (theme) bind — from a row or a conflict move — writes
   `overrides[id].combo` through `ManagedKeybinds` (`setOverride()` /
   `update()`); the catalog's dispatch and options stay frozen. A `raw` bind
-  (77 of the 214 defaults) emits its Lua verbatim, so its keys are not
-  editable in Settings and its combo override is refused.
+  stores its Lua statement instead of a dispatch spec: its combo is edited the
+  same way (the generator rewrites only the combo literal), while every other
+  field stays locked. A raw combo built dynamically cannot be rewritten and is
+  edited through its series modifier field instead.
 - **Disable / delete** — `services/DisabledKeybinds.qml` maps the row's delete
   id to its catalog ids and calls `ManagedKeybinds.disable()`, which appends
   them to `overlay.disabled`. The bind disappears from the generated Lua on

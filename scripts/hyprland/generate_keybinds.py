@@ -16,8 +16,11 @@ The overlay (optional) contains only user changes, keyed by bind id:
 `seriesOverrides` applies one edit to every raw bind in a catalog series
 (identified by its `seriesId` metadata). `mods` rewrites the modifier prefix of
 each member's stored Lua `code` and `combo` in lockstep; `enabled: false`
-disables the whole series. It exists because raw binds emit their `code`
-verbatim, so a normal per-bind combo override cannot take effect on them.
+disables the whole series. Series edits apply first; a per-bind `combo`
+override on a raw bind wins over them by replacing the combo literal of the
+first `hl.bind(` call (the rest of the statement is preserved byte-for-byte).
+A raw bind whose combo literal is a dynamic expression (`"..." .. n`) cannot
+be rewritten that way and is rejected during validation.
 
 Nothing in the catalog is ever modified by this script. Overlay data is
 validated before generation; invalid overlay entries are rejected with a
@@ -258,6 +261,55 @@ def rewrite_raw_combo(code, mods):
     return code[:m.start()] + '"' + new_inner + '"' + code[m.end():]
 
 
+BIND_CALL = 'hl.bind('
+
+
+def raw_combo_literal(code):
+    """Locate the combo literal of the first ``hl.bind(`` call in raw code.
+
+    Returns ``(match, dynamic)``: ``match`` is the FIRST_STRING_RE match of the
+    first argument's string literal (or None), ``dynamic`` is True when that
+    literal is concatenated (``"SUPER + ALT + code:" .. 87``), i.e. the combo is
+    computed at runtime and cannot be replaced by a static override.
+    """
+    if not isinstance(code, str):
+        return None, False
+    start = code.find(BIND_CALL)
+    if start < 0:
+        return None, False
+    m = FIRST_STRING_RE.search(code, start + len(BIND_CALL))
+    if not m:
+        return None, False
+    # Only the first argument itself: a literal nested in the dispatcher or
+    # options must never be mistaken for the combo.
+    if code[start + len(BIND_CALL):m.start()].strip():
+        return None, False
+    return m, code[m.end():].lstrip().startswith('..')
+
+
+def rewrite_raw_combo_full(code, combo):
+    """Replace the whole combo literal of the first ``hl.bind(`` call.
+
+    Sibling of rewrite_raw_combo (which only rewrites the modifier prefix for
+    series overrides). A per-bind combo override wins over the series rewrite,
+    so the entire literal becomes the layout-aware ``keycode_combo(combo)``;
+    the rest of the Lua statement stays byte-for-byte. Raises ValueError when
+    there is no static literal to replace (dynamic concatenation, no string).
+    """
+    m, dynamic = raw_combo_literal(code)
+    if m is None:
+        raise ValueError(
+            f'raw code has no static combo literal in its first hl.bind call '
+            f'to rewrite: {code!r}'
+        )
+    if dynamic:
+        raise ValueError(
+            'raw bind combo is a dynamic expression (the hl.bind literal is '
+            'followed by `..`); a per-bind combo override cannot rewrite it'
+        )
+    return code[:m.start()] + lua_string(keycode_combo(combo)) + code[m.end():]
+
+
 def apply_series_overrides(nb, series_overrides):
     """Apply a series-level override to a merged bind. Returns a new bind dict."""
     sid = nb.get('seriesId')
@@ -378,15 +430,25 @@ def validate_overlay(catalog, overlay):
                     parse_combo(ov['combo'])
                 except ValueError as exc:
                     errors.append(f'overrides.{bid}: combo: {exc}')
-                target_dispatch = (catalog_by_id.get(bid) or {}).get('dispatch')
+                target = catalog_by_id.get(bid) or {}
+                target_dispatch = target.get('dispatch')
                 if (isinstance(target_dispatch, dict)
                         and target_dispatch.get('kind') == 'raw'):
-                    errors.append(
-                        f'overrides.{bid}: combo override has no effect on a raw '
-                        f'bind (raw binds emit their stored code verbatim); '
-                        f'edit defaults/hyprland/keybinds.json and change the raw '
-                        f'`code` statement instead, or use a command/global bind'
-                    )
+                    code = target.get('code') or target_dispatch.get('code')
+                    m, dynamic = raw_combo_literal(code)
+                    if m is None:
+                        errors.append(
+                            f'overrides.{bid}: combo override needs a static '
+                            f'first hl.bind(...) string literal in the raw code; '
+                            f'edit defaults/hyprland/keybinds.json instead'
+                        )
+                    elif dynamic:
+                        errors.append(
+                            f'overrides.{bid}: combo override cannot rewrite a '
+                            f'dynamic raw combo (the hl.bind literal is followed '
+                            f'by `..`); edit defaults/hyprland/keybinds.json '
+                            f'instead'
+                        )
             if 'dispatch' in ov:
                 try:
                     validate_dispatch(ov['dispatch'], bid)
@@ -491,10 +553,13 @@ def merged_binds(catalog, overlay, exec_mode='bridge'):
             continue
         nb = dict(b)
         ov = overrides.get(b['id'])
+        combo_override = None
         if ov:
             for key in ('combo', 'description', 'category', 'dispatch', 'options', 'label'):
                 if key in ov:
                     nb[key] = ov[key]
+            if 'combo' in ov:
+                combo_override = ov['combo']
             if ov.get('enabled') is False:
                 continue
         so = series_overrides.get(nb.get('seriesId')) if nb.get('seriesId') else None
@@ -505,6 +570,13 @@ def merged_binds(catalog, overlay, exec_mode='bridge'):
             # combo/dispatch/options overrides change the emitted statement;
             # keep the stored code in sync (consumed by the validator).
             nb['code'] = render_bind(nb, {}, exec_mode)
+        elif combo_override is not None:
+            # Per-bind combo override wins over the series modifier rewrite.
+            # Raw binds emit their code verbatim, so rewrite the combo literal
+            # of the first hl.bind call and leave the rest byte-for-byte.
+            code = nb.get('code') or (nb.get('dispatch') or {}).get('code', '')
+            nb['code'] = rewrite_raw_combo_full(code, combo_override)
+            nb['combo'] = combo_override
         binds.append(nb)
     for a in adds:
         nb = dict(a)
@@ -540,7 +612,13 @@ def main():
     if args.user_config:
         user = load_json(args.user_config)
         if isinstance(user, dict) and isinstance(user.get('keybinds'), dict):
-            overlay = user['keybinds']
+            # The JSON overlay is the source of truth for keybinds: it is the
+            # file Settings writes, and the user config can lag behind it (its
+            # value is persisted asynchronously). Only fall back to the user
+            # config when no overlay file was given, otherwise a stale copy
+            # would resurrect a reverted keybind.
+            if overlay is None:
+                overlay = user['keybinds']
     errors = validate_overlay(catalog, overlay)
     if errors:
         print(f'error: {len(errors)} overlay validation error(s):', file=sys.stderr)

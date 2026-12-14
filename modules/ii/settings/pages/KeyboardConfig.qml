@@ -524,16 +524,21 @@ ContentPage {
     // keybind_overrides.conf was never read by the generator, so it could
     // show a combo Hyprland did not actually listen for.
     property var captureCatalogIds: []
-    // Set when a row cannot be edited here (raw Lua bind) or a write failed.
+    // Set when a row cannot be edited here (raw bind without a catalog id) or
+    // a write failed.
     property string captureError: ""
 
     function startCapture(captureKey, catalogIds, raw) {
-        if (raw === true) {
+        const ids = (catalogIds ?? []).map(id => String(id ?? "")).filter(id => id !== "");
+        // A raw bind is only editable through its catalog id: the override
+        // rewrites the combo literal in the catalog statement. Without one the
+        // row would fall into the legacy overrides file the generator ignores.
+        if (raw === true && ids.length === 0) {
             page.captureError = Translation.tr("This keybind is raw Lua; its keys cannot be changed in Settings.");
             return;
         }
         page.captureError = "";
-        page.captureCatalogIds = (catalogIds ?? []).map(id => String(id ?? "")).filter(id => id !== "");
+        page.captureCatalogIds = ids;
         page.capturing = captureKey;
         // The window inhibitor reports `active` back; until then the hint
         // tells the user the compositor may still own the chord.
@@ -761,6 +766,7 @@ ContentPage {
         case "newline-category": return Translation.tr("The category must be on one line.");
         case "empty-combo": return Translation.tr("Press a key combination first.");
         case "raw-combo": return Translation.tr("This keybind is raw Lua; its keys cannot be changed in Settings.");
+        case "raw-only-combo": return Translation.tr("This keybind is raw Lua; only its key combination can be changed here.");
         case "not-loaded": return Translation.tr("The keybind file has not loaded yet. Try again.");
         case "not-found": return Translation.tr("That keybind is no longer in the file.");
         default: return Translation.tr("The keybind could not be saved.");
@@ -1144,8 +1150,9 @@ ContentPage {
                             }
                         }
 
-                        // A refused rebind (raw Lua) or a failed overlay write
-                        // is reported here instead of silently doing nothing.
+                        // A refused rebind (raw Lua without a catalog id) or a
+                        // failed overlay write is reported here instead of
+                        // silently doing nothing.
                         StyledText {
                             Layout.fillWidth: true
                             visible: page.captureError !== ""
@@ -2007,8 +2014,8 @@ ContentPage {
     // One logical row for a set of raw binds that share a catalog seriesId.
     // The label and count come straight from the catalog; the member caps show
     // each bind's keyLabel and the combo it actually loads with. The edit
-    // controls write one seriesOverrides entry instead of N per-bind overrides
-    // (raw binds refuse those), through the same overlay save pipeline.
+    // controls write one seriesOverrides entry instead of N per-bind overrides,
+    // through the same overlay save pipeline.
     component SeriesRow: Rectangle {
         id: seriesRow
         required property var seriesData
@@ -2222,8 +2229,9 @@ ContentPage {
 
     // A keybind that is not a shell action. Rebinding it writes
     // overrides[id].combo into the JSON overlay; the generator rebuilds the
-    // bind from that combo. A raw-Lua bind is exempt: its statement is emitted
-    // verbatim, so the row shows a lock instead of an edit affordance.
+    // bind from that combo. A raw-Lua bind with a catalog id is rebound the
+    // same way (only its combo literal is rewritten); one without a catalog id
+    // has nowhere to write and keeps the lock instead of an edit affordance.
     //
     // The layout is the shortcut row's: description on the left in the same
     // size, key caps after it, the edit affordance and the reset last.
@@ -2257,6 +2265,9 @@ ContentPage {
         readonly property string catalogId: String(bindData?.catalogBind?.id ?? bindData?.id ?? "")
         readonly property bool raw: bindData?.raw === true
             || String(bindData?.catalogBind?.dispatch?.kind ?? "") === "raw"
+        // A raw bind writes through its catalog id; without one the capture
+        // would land in the legacy overrides file the generator ignores.
+        readonly property bool locked: otherBindRow.raw && otherBindRow.catalogId === ""
         readonly property bool overridden: otherBindRow.catalogId !== ""
             && ManagedKeybinds.isOverridden(otherBindRow.catalogId)
         readonly property bool capturing: page.capturing === otherBindRow.overrideId
@@ -2349,28 +2360,28 @@ ContentPage {
                 MouseArea {
                     anchors.fill: parent
                     anchors.margins: -6
-                    cursorShape: otherBindRow.raw ? Qt.ArrowCursor : Qt.PointingHandCursor
+                    cursorShape: otherBindRow.locked ? Qt.ArrowCursor : Qt.PointingHandCursor
                     onClicked: page.startCapture(
                         otherBindRow.overrideId, [otherBindRow.catalogId], otherBindRow.raw)
                 }
             }
 
             // A visible edit affordance, the same one the shortcut rows have.
-            // A raw bind's Lua is emitted verbatim, so there is nothing to
-            // capture: show a lock and explain it in the tooltip instead.
+            // A raw bind without a catalog id has nothing to capture: show a
+            // lock and explain it in the tooltip instead.
             Item {
                 visible: !otherBindRow.capturing
                 implicitWidth: 20
                 implicitHeight: 20
                 property bool hovered: rawEditMouseArea.containsMouse
-                Accessible.name: otherBindRow.raw
+                Accessible.name: otherBindRow.locked
                     ? Translation.tr("Keys fixed (raw Lua)")
                     : Translation.tr("Edit keybind")
                 Accessible.role: Accessible.Button
 
                 MaterialSymbol {
                     anchors.centerIn: parent
-                    text: otherBindRow.raw ? "lock" : "edit"
+                    text: otherBindRow.locked ? "lock" : "edit"
                     iconSize: Appearance.font.pixelSize.normal
                     color: Appearance.colors.colSubtext
                 }
@@ -2380,13 +2391,13 @@ ContentPage {
                     anchors.fill: parent
                     anchors.margins: -6
                     hoverEnabled: true
-                    cursorShape: otherBindRow.raw ? Qt.ArrowCursor : Qt.PointingHandCursor
+                    cursorShape: otherBindRow.locked ? Qt.ArrowCursor : Qt.PointingHandCursor
                     onClicked: page.startCapture(
                         otherBindRow.overrideId, [otherBindRow.catalogId], otherBindRow.raw)
                 }
 
                 StyledToolTip {
-                    extraVisibleCondition: otherBindRow.raw
+                    extraVisibleCondition: otherBindRow.locked
                     text: Translation.tr("This keybind is raw Lua; its keys cannot be changed in Settings.")
                 }
             }

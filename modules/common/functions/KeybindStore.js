@@ -185,9 +185,9 @@ function parseBlock(text) {
 //     "disabled": [ "<bind-id>", ... ],
 //     "seriesOverrides": { "<seriesId>": { mods, enabled } } }
 //
-// `seriesOverrides` is optional: raw binds emit their Lua verbatim, so a
-// per-bind combo override cannot move them. One series edit rewrites the
-// modifier prefix of every member in the generator instead.
+// `seriesOverrides` is optional: one series edit rewrites the modifier prefix
+// of every member in the generator, which is why it still exists next to the
+// per-bind combo override a raw bind now accepts.
 
 var OVERLAY_DEFAULT = { overrides: {}, adds: [], disabled: [] };
 
@@ -264,11 +264,23 @@ function effectiveBinds(catalog, overlay) {
             // row (and as the reset target) while `combo` below is what the
             // generator actually emits from the overlay.
             next.originalCombo = b.combo;
-            // Only these fields are user-editable. `code`, `source`, `line`
-            // and the dispatch of a command bind stay with the frozen catalog.
-            // A raw bind is exempt: the generator emits its code verbatim and
-            // rejects such an override, so honouring it here would drift.
-            if (!isRawBind(b)) {
+            if (isRawBind(b)) {
+                // A raw bind's statement is emitted verbatim except for its
+                // combo literal, which the generator rewrites from
+                // overrides[id].combo. Description/category/dispatch/options
+                // overrides have no effect on it, so they are not applied.
+                if (Object.prototype.hasOwnProperty.call(override, "combo")) {
+                    next.combo = override.combo;
+                    // keyLabel names the frozen combo's key token. Keep it only
+                    // while that token survives, or the caps would label the
+                    // new combo with the old key.
+                    if (String(next.keyLabel ?? "") !== ""
+                            && keyToken(next.combo) !== keyToken(b.combo))
+                        next.keyLabel = "";
+                }
+            } else {
+                // Only these fields are user-editable. `code`, `source`, `line`
+                // and the dispatch of a command bind stay with the frozen catalog.
                 for (const key of ["combo", "description", "category", "dispatch", "options"]) {
                     if (Object.prototype.hasOwnProperty.call(override, key)) next[key] = override[key];
                 }
@@ -416,6 +428,17 @@ function comboMods(combo) {
     return parts.slice(0, -1).join(" + ");
 }
 
+// The token a catalog keyLabel describes: the combo's `code:N` part when it
+// has one (displayCombo swaps exactly that), otherwise its last part. A label
+// stays valid only while this token is unchanged by a combo override.
+function keyToken(combo) {
+    const parts = String(combo ?? "").split(" + ")
+        .map(part => part.trim()).filter(part => part !== "");
+    const code = parts.find(part => /^code:/.test(part));
+    if (code !== undefined) return code;
+    return parts.length > 0 ? parts[parts.length - 1] : "";
+}
+
 // Display-only label for a `code:N` token. Capture still produces Qt key
 // names for NEW binds; this only makes a catalog bind's own keyLabel ("1",
 // "Num 7") readable in the settings rows and key caps.
@@ -488,10 +511,10 @@ function isDisabled(overlay, id) {
     return (overlay?.disabled ?? []).some(item => String(item ?? "") === wanted);
 }
 
-// A raw bind's `code` is emitted verbatim, so a combo override cannot be
-// applied to it: the generator rejects the overlay and the cheatsheet would
-// drift from what Hyprland loaded. The UI uses this to refuse combo editing
-// before writing anything.
+// A raw bind stores its Lua statement instead of a dispatch spec. The
+// statement is emitted verbatim except for the combo literal, which the
+// generator rewrites from an override: only the combo is editable, and the
+// UI still uses this to keep every other field locked.
 function isRawBind(bind) {
     const kind = String(bind?.dispatch?.kind ?? "");
     return kind === "raw";

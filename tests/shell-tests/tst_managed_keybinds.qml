@@ -398,18 +398,42 @@ TestCase {
         verify(!ManagedKeybinds.isOverridden("bind"));
     }
 
-    function test_raw_default_bind_refuses_a_combo_override() {
+    function test_raw_default_bind_allows_a_combo_only_override() {
         tryVerify(() => ManagedKeybinds.catalogLoaded, 5000,
             "the catalog never loaded, so raw binds cannot be recognised");
         reseed([]);
-        const viaSetter = ManagedKeybinds.setOverride("screen", "SUPER + Z");
-        verify(!viaSetter.ok, "a raw bind's combo must not be overridable");
-        compare(viaSetter.error, "raw-combo");
 
-        const viaUpdate = ManagedKeybinds.update("screen", { combo: "SUPER + Z" });
-        verify(!viaUpdate.ok, "update must refuse a raw bind too");
-        compare(viaUpdate.error, "raw-combo");
-        verify(readTempOverlay().indexOf("screen") === -1,
-            "nothing may be written for a refused raw override");
+        const viaSetter = ManagedKeybinds.setOverride("screen", "SUPER + Z");
+        verify(viaSetter.ok, "a raw bind's combo must be overridable: " + viaSetter.error);
+        waitForFileToContain('"screen"', "the raw combo override never reached the temp overlay");
+
+        const viaUpdate = ManagedKeybinds.update("screen", { combo: "SUPER + Y" });
+        verify(viaUpdate.ok, "update must accept a raw combo: " + viaUpdate.error);
+        waitForFileToContain('"SUPER + Y"', "the updated raw combo never reached the temp overlay");
+
+        const refusedFields = [
+            { description: "Renamed" },
+            { category: "Elsewhere" },
+            { dispatch: { kind: "command", id: "screen", command: "true" } },
+            { options: { locked: false } },
+            { name: "Renamed" },
+            { command: "true" },
+            { combo: "SUPER + Q", description: "Renamed" }
+        ];
+        for (const patch of refusedFields) {
+            const refused = ManagedKeybinds.update("screen", patch);
+            verify(!refused.ok, "only a combo may change on a raw bind: " + JSON.stringify(patch));
+            compare(refused.error, "raw-only-combo");
+        }
+
+        syncInMemory();
+        const overlay = KeybindStore.parseOverlay(readTempOverlay());
+        compare(overlay.overrides["screen"].combo, "SUPER + Y");
+        compare(overlay.overrides["screen"].description, undefined,
+            "a refused field must not reach the overlay");
+        compare(overlay.overrides["screen"].dispatch, undefined);
+        verify(readTempOverlay().indexOf("SUPER + Q") === -1,
+            "a refused patch must not be written");
+        verify(ManagedKeybinds.isOverridden("screen"));
     }
 }

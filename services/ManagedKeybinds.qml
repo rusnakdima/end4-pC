@@ -40,7 +40,7 @@ Singleton {
     property var overlay: KeybindStore.newOverlay()
 
     // The frozen catalog is read-only, but edits need it for id lookup and to
-    // know which binds are raw Lua (their combo cannot be overridden).
+    // know which binds are raw Lua (only their combo can be overridden).
     property var catalog: null
     property bool catalogLoaded: false
 
@@ -300,9 +300,9 @@ Singleton {
     }
 
     // A frozen catalog bind can only be changed through overrides[id]: the
-    // catalog itself is never edited. Raw binds are refused outright — their
-    // Lua is emitted verbatim, so neither combo nor description can be
-    // overridden without making the panel disagree with what Hyprland loads.
+    // catalog itself is never edited. A raw bind takes a combo-only patch:
+    // the generator rewrites the combo literal in its stored statement, while
+    // every other field is emitted verbatim.
     function updateCatalogBind(id, entry) {
         const catalog = root.catalogBind(id);
         if (catalog === null) return { ok: false, error: "not-found" };
@@ -313,7 +313,13 @@ Singleton {
             if (Object.prototype.hasOwnProperty.call(entry ?? {}, key)) patch[key] = entry[key];
         }
         if (Object.keys(patch).length === 0) return { ok: false, error: "not-found" };
-        if (KeybindStore.isRawBind(catalog)) return { ok: false, error: "raw-combo" };
+
+        if (KeybindStore.isRawBind(catalog)) {
+            // Refuse a field the generator would ignore instead of storing an
+            // override that makes the panel show a change Hyprland never loads.
+            const refused = Object.keys(patch).filter(key => key !== "combo");
+            if (refused.length > 0) return { ok: false, error: "raw-only-combo" };
+        }
 
         // The form speaks name/command; the overlay stores description/dispatch.
         if ("name" in patch) {
@@ -353,10 +359,10 @@ Singleton {
     // Narrow combo override for a catalog bind. Used by the conflict fixer and
     // by row capture for binds that do not come from an overlay add. Only
     // `combo` is written; dispatch/options stay with the frozen catalog. Raw
-    // Lua binds are refused: their combo is part of the verbatim statement.
+    // Lua binds take it too: the generator rewrites the combo literal in
+    // their stored statement.
     function setOverride(id, combo) {
         if (!root.loaded || String(id ?? "") === "") return { ok: false, error: "bad-id" };
-        if (root.isRawBind(id)) return { ok: false, error: "raw-combo" };
         const overrides = Object.assign({}, root.overlay.overrides ?? {});
         overrides[id] = Object.assign({}, overrides[id] ?? {}, KeybindStore.comboOverride(combo));
         const overlay = KeybindStore.withOverrides(root.overlay, overrides);

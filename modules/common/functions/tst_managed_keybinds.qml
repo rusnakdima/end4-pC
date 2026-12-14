@@ -310,18 +310,55 @@ TestCase {
             "looking a bind up must not copy or rewrite it");
     }
 
-    function test_effective_binds_ignores_an_old_raw_combo_override() {
+    function test_effective_binds_applies_only_a_combo_to_a_raw_bind() {
         const catalog = sampleCatalog();
-        catalog.binds.push(rawCatalogBind("raw-1", "SUPER + Minus"));
+        const rawBind = rawCatalogBind("raw-1", "SUPER + code:20");
+        rawBind.keyLabel = "-";
+        catalog.binds.push(rawBind);
         const overlay = KeybindStore.newOverlay();
-        overlay.overrides = { "raw-1": { combo: "SUPER + Z", description: "Renamed" } };
+        overlay.overrides = { "raw-1": {
+            combo: "SUPER + code:21",
+            description: "Renamed",
+            category: "Elsewhere",
+            dispatch: { kind: "command", id: "raw-1", command: "nope" },
+            options: { locked: false }
+        } };
 
         const binds = KeybindStore.effectiveBinds(catalog, overlay);
         const raw = binds.find(bind => bind.id === "raw-1");
-        compare(raw.combo, "SUPER + Minus",
-            "a legacy raw override must not make the panel drift from the generated Lua");
-        compare(raw.description, "Raw raw-1");
-        compare(raw.originalCombo, "SUPER + Minus");
+        compare(raw.combo, "SUPER + code:21", "the raw combo override must win");
+        compare(raw.originalCombo, "SUPER + code:20",
+            "the frozen combo must be recorded for the reset target");
+        compare(raw.description, "Raw raw-1", "a raw bind's description is not overridable");
+        compare(raw.category, "Screen", "a raw bind's category is not overridable");
+        compare(raw.dispatch.kind, "raw", "a raw bind's dispatch is not overridable");
+        sameJson(raw.options, { locked: true }, "a raw bind's options are not overridable");
+        compare(raw.keyLabel, "",
+            "the catalog keyLabel describes the frozen code token and must not go stale");
+    }
+
+    function test_effective_binds_keeps_a_raw_key_label_only_while_its_key_token_survives() {
+        const catalog = sampleCatalog();
+        const codeBind = rawCatalogBind("raw-code", "SUPER + code:20");
+        codeBind.keyLabel = "-";
+        const plainBind = rawCatalogBind("raw-plain", "SUPER + 1");
+        plainBind.keyLabel = "1";
+        catalog.binds.push(codeBind, plainBind);
+        const overlay = KeybindStore.newOverlay();
+        overlay.overrides = {
+            // A modifier-only rebind leaves the key token alone.
+            "raw-code": { combo: "CTRL + code:20" },
+            // A different key makes the old "1" label wrong.
+            "raw-plain": { combo: "SUPER + 2" }
+        };
+
+        const binds = KeybindStore.effectiveBinds(catalog, overlay);
+        const code = binds.find(bind => bind.id === "raw-code");
+        const plain = binds.find(bind => bind.id === "raw-plain");
+        compare(code.keyLabel, "-", "the label still describes code:20");
+        compare(KeybindStore.displayCombo(code, code.combo), "CTRL + -");
+        compare(plain.keyLabel, "", "the label described the old key");
+        compare(KeybindStore.displayCombo(plain, plain.combo), "SUPER + 2");
     }
 
     function test_validate_rejects_an_invalid_entry_without_building_an_add() {
@@ -587,26 +624,26 @@ TestCase {
             "plain digit combos stay readable in the member list");
     }
 
-    function test_series_disabled_flag_and_raw_bind_refuses_a_per_bind_override() {
+    function test_series_disabled_flag_and_per_bind_combo_override() {
         let overlay = KeybindStore.newOverlay();
         overlay = KeybindStore.withSeriesOverride(overlay, "workspace-switch", { enabled: false });
-        // A hand-written per-bind combo override for a raw series member must
-        // not win: the generator rejects it (the code is emitted verbatim).
+        // A per-bind combo override rewrites the raw member's combo literal;
+        // its description override still does not apply.
         overlay.overrides = { "ws-1": { combo: "SUPER + Z", description: "Renamed" } };
         const catalog = seriesCatalog();
         const binds = KeybindStore.effectiveBinds(catalog, overlay);
 
-        compare(binds[1].combo, "SUPER + code:10",
-            "a raw member refused the per-bind combo override");
+        compare(binds[1].combo, "SUPER + Z",
+            "a raw member takes the per-bind combo override");
         compare(binds[1].description, "Raw ws-1");
         compare(binds[1].originalCombo, "SUPER + code:10");
         verify(binds[1].seriesEnabled === false, "a disabled series must be flagged for the UI");
         verify(KeybindStore.isRawBind(KeybindStore.catalogBind(catalog, "ws-1")),
-            "series members are raw binds, which is why seriesOverrides exists");
+            "series members are raw binds");
 
         const group = KeybindStore.groupBySeries(binds, overlay)[0];
         verify(group.enabled === false,
             "the series row must stay visible so the series can be re-enabled");
-        compare(group.members[0].displayCombo, "SUPER + 1");
+        compare(group.members[0].displayCombo, "SUPER + Z");
     }
 }
