@@ -283,20 +283,12 @@ TestCase {
         tryVerify(() => testCase.content.contentLoader.item !== null, 3000);
     }
 
-    function test_content_pane_follows_surface_token() {
+    function test_content_pane_does_not_repaint_the_window_surface() {
+        // The Settings window paints the window surface once. A second coat of
+        // the same alpha colour on the pane would composite to ~1.0 and the
+        // compositor blur behind the window would never show.
         const pane = testCase.content.contentPaneItem;
-        compare(String(pane.color), String(Appearance.colors.colSurfaceWindow),
-            "content pane must use the semantic window surface token");
-        const savedEnable = Config.options.appearance.transparency.enable;
-        const savedAutomatic = Config.options.appearance.transparency.automatic;
-        const savedBackground = Config.options.appearance.transparency.backgroundTransparency;
-        Config.options.appearance.transparency.enable = true;
-        Config.options.appearance.transparency.automatic = false;
-        Config.options.appearance.transparency.backgroundTransparency = 0.2;
-        verify(pane.color.a < 1, "content pane must let the desktop show through when transparency is enabled");
-        Config.options.appearance.transparency.enable = savedEnable;
-        Config.options.appearance.transparency.automatic = savedAutomatic;
-        Config.options.appearance.transparency.backgroundTransparency = savedBackground;
+        compare(pane.color.a, 0, "the content pane must stay transparent");
     }
 
     function test_search_row_stays_a_single_row() {

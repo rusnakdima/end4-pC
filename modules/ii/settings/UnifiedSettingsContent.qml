@@ -245,7 +245,11 @@ Item {
             leftMargin: (!root.narrow && sidebarShell.visible) ? 8 : 0
             right: parent.right
         }
-        color: Appearance.colors.colSurfaceWindow
+        // Transparent on purpose: the window already paints the window
+        // surface. Painting the same ~0.9 alpha colour again would composite
+        // into an effectively opaque pane and hide the compositor blur behind
+        // the whole Settings window (the sidebar below keeps its own tint).
+        color: "transparent"
         radius: Appearance.rounding.normal
         clip: true
 
