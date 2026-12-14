@@ -340,6 +340,26 @@ Item {
                         }
                     }
 
+                    // Previous
+                    RippleButton {
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        Layout.rightMargin: -4
+                        buttonRadius: 13
+                        colBackground: "transparent"
+                        colBackgroundHover: Appearance.colors.colPrimaryContainerHover
+                        colRipple: Appearance.colors.colPrimaryContainerActive
+                        downAction: () => root.activePlayer?.previous()
+                        contentItem: MaterialSymbol {
+                            anchors.centerIn: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "skip_previous"
+                            iconSize: Appearance.font.pixelSize.large
+                            fill: 1
+                            color: root.contentColor
+                        }
+                    }
+
                     // Play/Pause
                     RippleButton {
                         implicitWidth: 40
