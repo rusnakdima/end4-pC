@@ -44,17 +44,21 @@ Variants {
         property list<HyprlandWorkspace> workspacesForMonitor: Hyprland.workspaces.values.filter(workspace => workspace.monitor && workspace.monitor.name == monitor.name)
         property var activeWorkspaceWithFullscreen: workspacesForMonitor.filter(workspace => ((workspace.toplevels.values.filter(window => window.wayland?.fullscreen)[0] != undefined) && workspace.active))[0]
 
-        // The external player draws its own layer below this window. Keeping
-        // this full-screen Bottom layer mapped above it makes Qt repaint the
-        // whole shell at video rate (measured 92-100% on the QML thread), so
-        // unmap it while the player is actually up. The poster comes back the
-        // moment the player stops, and the lock screen keeps its own window.
+        // mpvpaper draws the clip on the compositor's Background layer, BELOW
+        // this Bottom layer. The desktop widgets live in this window, so it
+        // must stay mapped while the external player runs or the clock, the
+        // visualizer and every other widget disappear behind the video.
+        // Only the wallpaper imagery steps aside (see the still visibilities
+        // below): the frozen poster must never sit on top of the live clip.
+        // A mapped transparent layer with static content measured ~0% on the
+        // QML thread, so keeping the widgets up is cheap; the old unmap was
+        // overkill and hid the whole desktop.
         readonly property bool externalVideoActive: !Config.options.background.inShellVideo
             && bgRoot.wallpaperIsVideo
             && LiveWallpaper.available
             && !bgRoot.wallpaperSuppressed
             && !GlobalStates.screenLocked
-        visible: !bgRoot.externalVideoActive
+        visible: true
 
         readonly property bool hiddenForFullscreen: !GlobalStates.screenLocked
             && (activeWorkspaceWithFullscreen != undefined)
@@ -334,8 +338,8 @@ Variants {
                 mipmap: true
                 smooth: true
                 layer.enabled: true
-                visible: !bgRoot.videoVisible
-                opacity: bgRoot.videoVisible ? 0 : 1
+                visible: !bgRoot.videoVisible && !bgRoot.externalVideoActive
+                opacity: (bgRoot.videoVisible || bgRoot.externalVideoActive) ? 0 : 1
             }
 
             StyledImage {
@@ -348,7 +352,7 @@ Variants {
                 mipmap: true
                 asynchronous: true
                 layer.enabled: bgRoot.wallpaperIsVideo ? false : true
-                visible: !blurLoader.active && !bgRoot.videoVisible
+                visible: !blurLoader.active && !bgRoot.videoVisible && !bgRoot.externalVideoActive
                     && (bgRoot.wallpaperAnimation === "" || bgRoot.transitionProgress >= 1.0)
                     && !centeredWallpaper.centeredHidesFullWallpaper
                 opacity: centeredWallpaper.centeredFullWallpaperOpacity()
@@ -415,7 +419,7 @@ Variants {
             ShaderEffect {
                 id: transitionEffect
                 anchors.fill: parent
-                visible: !blurLoader.active && bgRoot.wallpaperAnimation !== "" && !centeredWallpaper.centeredShapeActive && !bgRoot.videoRevealed
+                visible: !blurLoader.active && bgRoot.wallpaperAnimation !== "" && !centeredWallpaper.centeredShapeActive && !bgRoot.videoRevealed && !bgRoot.externalVideoActive
                     && bgRoot.transitionProgress < 1.0
 
                 property var fromImage: previousWallpaper
