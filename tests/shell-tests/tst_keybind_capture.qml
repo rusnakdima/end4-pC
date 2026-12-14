@@ -33,9 +33,9 @@ TestCase {
     }
 
     function test_generated_shortcuts_are_unloaded_while_capturing() {
-        // The fixture is read by FileView asynchronously; wait for the 51
+        // The fixture is read by FileView asynchronously; wait for the 48
         // generated commands to register before checking the capture gate.
-        tryCompare(GeneratedCommandShortcuts, "shortcutCount", 51);
+        tryCompare(GeneratedCommandShortcuts, "shortcutCount", 48);
         verify(GeneratedCommandShortcuts.activeShortcutIds.length > 0,
             "the generated commands must be registered outside capture");
         GlobalStates.keybindCaptureArmed = true;

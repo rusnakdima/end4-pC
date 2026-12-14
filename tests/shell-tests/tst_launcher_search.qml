@@ -332,13 +332,11 @@ TestCase {
         LauncherSearch.activeCategory = "all";
         LauncherSearch.query = ";clipboard";
         tryCompare(LauncherSearch, "resultQuery", ";clipboard", 1000);
-        wait(150);
-        let found = false;
-        for (const entry of LauncherSearch.tabResults) {
-            if (entry.clipboard && entry.name === "explicit clipboard text")
-                found = true;
-        }
-        verify(found, "clipboard result missing from All tab for explicit ; prefix");
+        // The search engine rebuilds its results asynchronously: poll instead
+        // of a fixed wait, which loses the race on a loaded machine.
+        tryVerify(() => LauncherSearch.tabResults.some(
+            entry => entry.clipboard && entry.name === "explicit clipboard text"), 2000,
+            "clipboard result missing from All tab for explicit ; prefix");
         Cliphist.entries = savedEntries;
         resetTabs();
     }

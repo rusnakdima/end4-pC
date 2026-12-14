@@ -72,7 +72,11 @@ TestCase {
     function test_wm_matches_the_detector_in_the_real_session() {
         // The hosted shell inherits the live session environment, which is
         // exactly the environment that used to make WM.compositor "unknown".
-        const expected = CompositorDetect.detect(key => Quickshell.env(key));
+        // WM normalises a marker-less environment to "hyprland" because it
+        // falls back to the Hyprland backend (see WM.qml Component.onCompleted),
+        // and a hosted run may have no session markers at all.
+        const detected = CompositorDetect.detect(key => Quickshell.env(key));
+        const expected = detected === "unknown" ? "hyprland" : detected;
         compare(WM.compositor, expected);
         compare(WM.isHyprland, expected === "hyprland");
     }

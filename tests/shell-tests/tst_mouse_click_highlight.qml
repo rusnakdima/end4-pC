@@ -9,6 +9,17 @@ TestCase {
     name: "MouseClickHighlight"
     when: true
 
+    // A real click in the live session would bump the shared sequence counter
+    // mid-test. Arming capture unloads every global shortcut handler, so only
+    // this test's direct activate() calls publish clicks.
+    function init() {
+        GlobalStates.keybindCaptureArmed = true;
+    }
+
+    function cleanup() {
+        GlobalStates.keybindCaptureArmed = false;
+    }
+
     function test_disabled_ignores_click() {
         Config.options.overlay.mouseClickRipple = false;
         const before = MouseClickHighlight.sequence;

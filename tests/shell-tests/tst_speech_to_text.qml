@@ -75,12 +75,19 @@ TestCase {
         SpeechToText.stopPath = "/tmp/stt-stream.stop";
 
         try {
-            compare(Config.setNestedValue("stt.source", "test-source"), true);
+            // Use the session's live default source: a made-up name is not
+            // among the real devices, so resolveSourceTarget() would replace
+            // it with the default and the assertion would depend on the
+            // audio hardware connected to the machine.
+            const liveSource = String(Audio.source?.name ?? "");
+            compare(Config.setNestedValue("stt.source", liveSource), true);
             const command = SpeechToText.buildCommand("stream");
             compare(command[2], "stream");
             compare(indexOf(command, "--out"), -1);
             compare(option(command, "--stop-file"), "/tmp/stt-stream.stop");
-            compare(option(command, "--source-target"), "test-source");
+            // An empty source means "let PipeWire pick": the flag is omitted.
+            if (liveSource === "") compare(indexOf(command, "--source-target"), -1);
+            else compare(option(command, "--source-target"), liveSource);
             compare(option(command, "--model"), Config.options.stt.model);
         } finally {
             Config.setNestedValue("stt.source", savedSource);

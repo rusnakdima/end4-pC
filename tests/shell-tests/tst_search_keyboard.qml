@@ -70,18 +70,15 @@ TestCase {
         const widget = createWidget();
         LauncherSearch.query = "!custom";
         tryCompare(LauncherSearch, "resultQuery", "!custom", 1000);
-        wait(200);
-        let found = false;
-        for (const entry of LauncherSearch.tabResults) {
-            if (entry.clipboard && entry.name === "custom prefix note")
-                found = true;
-        }
+        // Results are rebuilt asynchronously; poll instead of a fixed wait.
+        tryVerify(() => LauncherSearch.tabResults.some(
+            entry => entry.clipboard && entry.name === "custom prefix note"), 2000,
+            "engine ignored the configured clipboard prefix");
         Config.options.search.prefix.clipboard = savedPrefix;
         wait(200);
         Cliphist.entries = savedEntries;
         widget.destroy();
         reset();
-        verify(found, "engine ignored the configured clipboard prefix");
     }
 
     function test_clipboard_prefix_shows_entries_in_results() {
@@ -91,15 +88,12 @@ TestCase {
         const widget = createWidget();
         LauncherSearch.query = ";clipboard";
         tryCompare(LauncherSearch, "resultQuery", ";clipboard", 1000);
-        wait(200);
-        let found = false;
-        for (const entry of LauncherSearch.tabResults) {
-            if (entry.clipboard && entry.name === "keyboard clipboard note")
-                found = true;
-        }
+        // Results are rebuilt asynchronously; poll instead of a fixed wait.
+        tryVerify(() => LauncherSearch.tabResults.some(
+            entry => entry.clipboard && entry.name === "keyboard clipboard note"), 2000,
+            "clipboard entries missing from the visible results");
         Cliphist.entries = savedEntries;
         widget.destroy();
         reset();
-        verify(found, "clipboard entries missing from the visible results");
     }
 }
