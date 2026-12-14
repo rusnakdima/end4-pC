@@ -1376,10 +1376,30 @@ def live_session(hint: Path) -> tuple[Path, str] | None:
     if not root.is_dir():
         return None
     try:
-        candidates = sorted(root.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
+        dirs = [p for p in root.iterdir() if p.is_dir()]
     except OSError:
         return None
-    for sig in candidates[:6]:
+    # Only a live session has the command socket; stale signature dirs
+    # (left behind by every exited Hyprland) keep at most .socket2.sock
+    # and a log. Sorting by dir mtime and trying only the newest few
+    # missed the live session whenever more than a handful of Hyprland
+    # instances had been started since: the long-running session is the
+    # OLDEST dir (its files are written inside, the dir mtime never
+    # moves), so newer stale dirs shadowed it and wayvnc crash-looped
+    # with "no Hyprland session ... is available". Filter to dirs with a
+    # command socket, newest activity (socket/log mtime) first.
+    def activity(path: Path) -> float:
+        newest = 0.0
+        for name in (".socket.sock", "hyprland.log"):
+            try:
+                newest = max(newest, (path / name).stat().st_mtime)
+            except OSError:
+                pass
+        return newest
+
+    candidates = [p for p in dirs if (p / ".socket.sock").exists()]
+    candidates.sort(key=activity, reverse=True)
+    for sig in candidates:
         env = os.environ.copy()
         env["XDG_RUNTIME_DIR"] = str(hint)
         env["HYPRLAND_INSTANCE_SIGNATURE"] = sig.name
