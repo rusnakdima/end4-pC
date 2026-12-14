@@ -328,18 +328,26 @@ TestCase {
         const flick = page.flickableItem;
         const diag = " [diag contentY=" + flick.contentY
             + " flickH=" + flick.height + " flickContentH=" + flick.contentHeight
-            + " contentItemY=" + flick.contentItem.y
             + " pageY=" + page.y + " pageHeight=" + page.height
             + " columnY=" + page.contentColumnItem.y
             + " mapToPage=" + page.contentColumnItem.mapToItem(page, 0, 0).y
             + " mapToFlick=" + page.contentColumnItem.mapToItem(flick, 0, 0).y
-            + " parentY=" + (page.parent ? page.parent.y : -1)
-            + " grandY=" + (page.parent && page.parent.parent ? page.parent.parent.y : -1)
-            + " rowH=" + (page.parent && page.parent.parent ? page.parent.parent.children[0].height : -1)
+            + " loaderY=" + (page.parent ? page.parent.y : -1)
             + " loaderH=" + (page.parent ? page.parent.height : -1)
-            + " paneY=" + pane.y + "]";
-        verify(pos.y <= 60,
-            "content must start near the top of the content pane, got absolute y=" + pos.y + diag);
+            + " paneH=" + pane.height + "]";
+        // The page starts below the pinned settings toolbar, not at the raw
+        // top of the pane: 12 px pane margin + 36 px toolbar + 8 px layout
+        // spacing + the page's own 20 px content margin = 76 px. The original
+        // <= 60 predates the toolbar (added 2026-12-01); a few px of slack
+        // keeps rounding from mattering without hiding a real offset.
+        verify(pos.y <= 80,
+            "content must start just below the settings toolbar, got absolute y=" + pos.y + diag);
+        // The empty-state hint overlays the pane; if it ever reserves layout
+        // space again, the page is squeezed into half the pane and its bottom
+        // stops short.
+        verify(page.mapToItem(pane, 0, page.height).y >= pane.height - 20,
+            "the page must fill the content pane below the toolbar, got bottom="
+            + page.mapToItem(pane, 0, page.height).y + diag);
         verify(pos.x <= 60,
             "content must start near the left of the content pane, got absolute x=" + pos.x);
     }

@@ -249,6 +249,48 @@ Item {
         radius: Appearance.rounding.normal
         clip: true
 
+        // The empty-state hint overlays the pane instead of sharing the
+        // ColumnLayout with the page loader. This shell does not re-run a
+        // layout when a child's visibility changes at runtime: the hint is
+        // visible while no page is selected yet, and as a fill-height sibling
+        // it kept half of the pane reserved after a page opened, pushing the
+        // page 314 px down. As an overlay it reserves nothing, so the page
+        // loader always gets the full space under the toolbar; the hint paints
+        // underneath the toolbar chrome and only while no page is selected.
+        Item {
+            id: emptyPane
+            anchors.fill: parent
+            visible: root.selectedPageId === ""
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                spacing: 12
+
+                MaterialSymbol {
+                    Layout.alignment: Qt.AlignHCenter
+                    iconSize: 48
+                    text: "explore"
+                    color: Appearance.colors.colPrimary
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: Translation.tr("Select a pane")
+                    color: Appearance.colors.colOnSurface
+                    font.pixelSize: Appearance.font.pixelSize.title
+                }
+                RippleButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    buttonIcon: "menu"
+                    buttonText: Translation.tr("Open navigation")
+                    onClicked: {
+                        root.userSidebarOpen = true
+                        root.focusSearch()
+                    }
+                }
+            }
+        }
+
         ColumnLayout {
             anchors {
                 fill: parent
@@ -326,41 +368,6 @@ Item {
                     onClicked: root.setPageSectionsCollapsed(false)
                     StyledToolTip {
                         text: Translation.tr("Expand all")
-                    }
-                }
-            }
-
-            Item {
-                id: emptyPane
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: root.selectedPageId === ""
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 12
-
-                    MaterialSymbol {
-                        Layout.alignment: Qt.AlignHCenter
-                        iconSize: 48
-                        text: "explore"
-                        color: Appearance.colors.colPrimary
-                    }
-                    StyledText {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: Translation.tr("Select a pane")
-                        color: Appearance.colors.colOnSurface
-                        font.pixelSize: Appearance.font.pixelSize.title
-                    }
-                    RippleButton {
-                        Layout.alignment: Qt.AlignHCenter
-                        buttonIcon: "menu"
-                        buttonText: Translation.tr("Open navigation")
-                        onClicked: {
-                            root.userSidebarOpen = true
-                            root.focusSearch()
-                        }
                     }
                 }
             }
