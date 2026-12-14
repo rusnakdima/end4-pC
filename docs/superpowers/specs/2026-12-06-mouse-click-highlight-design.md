@@ -112,6 +112,17 @@ notification instead of breaking the compositor callback. Each finger count
 has its own config color (`mouseClickRippleFinger3Color` green,
 `mouseClickRippleFinger4Color` blue, `mouseClickRippleFinger5Color` purple).
 
+## Touchpad tap extension (added 2026-12-14)
+
+`hl.gesture` has no tap kind and libinput synthesizes taps only for up to
+3 fingers, so 3/4/5-finger *taps* (no movement) are observed by a small
+evdev user service (`scripts/touchpad-tap-ripple.py`,
+`end4pc-touchpad-tap-ripple.service`) that never grabs the device: it
+classifies a completed contact sequence (peak 3–5 fingers, ≤300 ms,
+≤~6 mm movement) and dispatches the same `finger3|4|5` shortcuts.
+Design: `docs/superpowers/specs/2026-12-14-touchpad-tap-ripple-design.md`;
+plan: `docs/superpowers/plans/2026-12-14-touchpad-tap-ripple.md`.
+
 ## What is left to the builder
 
 - Nothing; live verification remains the user's own check.
