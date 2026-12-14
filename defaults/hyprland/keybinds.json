@@ -820,9 +820,9 @@
       "options": {},
       "dispatch": {
         "kind": "raw",
-        "code": "hl.bind(\"CTRL + SUPER + code:27\", function() hl.dispatch(hl.dsp.exec_cmd(\"env WAYLAND_DISPLAY=wayland-1 \" .. qsIpcCall .. \" wallpapers reloadShell || qs -n -p $HOME/.config/quickshell/$qsConfig\")) end, { description = \"Shell: Reload theme\" })"
+        "code": "hl.bind(\"CTRL + SUPER + code:27\", function() hl.dispatch(hl.dsp.exec_cmd(\"env WAYLAND_DISPLAY=wayland-1 \" .. qsIpcCall .. \" wallpapers reloadShell || bash $HOME/.config/quickshell/$qsConfig/scripts/quickshell-launch.sh --restart\")) end, { description = \"Shell: Reload theme\" })"
       },
-      "code": "hl.bind(\"CTRL + SUPER + code:27\", function() hl.dispatch(hl.dsp.exec_cmd(\"env WAYLAND_DISPLAY=wayland-1 \" .. qsIpcCall .. \" wallpapers reloadShell || qs -n -p $HOME/.config/quickshell/$qsConfig\")) end, { description = \"Shell: Reload theme\" })",
+      "code": "hl.bind(\"CTRL + SUPER + code:27\", function() hl.dispatch(hl.dsp.exec_cmd(\"env WAYLAND_DISPLAY=wayland-1 \" .. qsIpcCall .. \" wallpapers reloadShell || bash $HOME/.config/quickshell/$qsConfig/scripts/quickshell-launch.sh --restart\")) end, { description = \"Shell: Reload theme\" })",
       "keyLabel": "R"
     },
     {

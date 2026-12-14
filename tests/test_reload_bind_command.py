@@ -14,8 +14,8 @@ class ReloadBindCommandTest(unittest.TestCase):
         bind = next(b for b in catalog["binds"] if b["id"] == "bind-26")
         self.assertEqual(bind["combo"], "CTRL + SUPER + code:27")
         self.assertIn('"env WAYLAND_DISPLAY=wayland-1 " .. qsIpcCall .. " wallpapers reloadShell', bind["code"])
-        self.assertIn("qs -n -p $HOME/.config/quickshell/$qsConfig", bind["code"])
-        self.assertNotIn("|| qs -p", bind["code"])
+        self.assertIn("bash $HOME/.config/quickshell/$qsConfig/scripts/quickshell-launch.sh --restart", bind["code"])
+        self.assertNotIn("|| qs -", bind["code"])
 
     def test_generated_lua_reload_bind_matches_catalog(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -30,4 +30,4 @@ class ReloadBindCommandTest(unittest.TestCase):
         reload_lines = [line for line in lua if line.startswith('hl.bind("CTRL + SUPER + code:27"')]
         self.assertEqual(len(reload_lines), 1)
         self.assertIn("WAYLAND_DISPLAY=wayland-1", reload_lines[0])
-        self.assertIn("qs -n -p", reload_lines[0])
+        self.assertIn("quickshell-launch.sh --restart", reload_lines[0])

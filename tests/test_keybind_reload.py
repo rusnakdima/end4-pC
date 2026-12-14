@@ -26,7 +26,7 @@ class KeybindReloadTest(unittest.TestCase):
             'hl.bind("CTRL + SUPER + code:27", function() '
             'hl.dispatch(hl.dsp.exec_cmd("env WAYLAND_DISPLAY=wayland-1 " .. '
             'qsIpcCall .. " wallpapers reloadShell || '
-            'qs -n -p $HOME/.config/quickshell/$qsConfig")) '
+            'bash $HOME/.config/quickshell/$qsConfig/scripts/quickshell-launch.sh --restart")) '
             'end, { description = "Shell: Reload theme" })'
         )
         self.assertEqual(bind["dispatch"]["kind"], "raw")
@@ -51,7 +51,7 @@ class KeybindReloadTest(unittest.TestCase):
                 main = main_file.read()
             self.assertIn("wallpapers reloadShell", main)
             self.assertIn("WAYLAND_DISPLAY=wayland-1", main)
-            self.assertIn("qs -n -p $HOME/.config/quickshell/$qsConfig", main)
+            self.assertIn("bash $HOME/.config/quickshell/$qsConfig/scripts/quickshell-launch.sh --restart", main)
             self.assertIn("function() hl.dispatch(hl.dsp.exec_cmd(", main)
             self.assertNotIn('hl.dsp.global("quickshell:shellReload")', main)
 
