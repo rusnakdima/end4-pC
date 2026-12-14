@@ -840,6 +840,7 @@
     "pasteCommand": "ydotool key -d 1 29:1 47:1 47:0 29:0",
     "pasteDelay": 0.08,
     "ocrOpensPopup": true,
+    "ocrLanguages": "auto",
     "colorPickerOpensPopup": true
   },
   "imagePreview": {

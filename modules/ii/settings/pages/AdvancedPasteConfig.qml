@@ -45,6 +45,24 @@ ContentPage {
                     checked: Config.options.advancedPaste.ocrOpensPopup
                     onCheckedChanged: { Config.options.advancedPaste.ocrOpensPopup = checked; }
                 }
+                ConfigTextArea {
+                    id: ocrLanguagesField
+                    Layout.fillWidth: true
+                    fieldWidth: 260
+                    Layout.minimumWidth: 220
+                    buttonIcon: "translate"
+                    text: Translation.tr("OCR languages")
+                    description: Translation.tr("auto, or a tesseract list like rus+eng")
+                    placeholderText: "auto"
+                    value: Config.options.advancedPaste.ocrLanguages
+                    onValueChanged: { ocrLanguagesDebounce.restart(); }
+                    Timer {
+                        id: ocrLanguagesDebounce
+                        interval: 600
+                        repeat: false
+                        onTriggered: { Config.options.advancedPaste.ocrLanguages = ocrLanguagesField.value; }
+                    }
+                }
                 ConfigSwitch {
                     buttonIcon: "colorize"
                     text: Translation.tr("Color picker opens Advanced Paste")

@@ -89,7 +89,39 @@ Singleton {
                 const toAdvancedPaste = (Config.options?.advancedPaste?.ocrOpensPopup ?? true)
                     ? ` && sleep 0.1 && qs -c end4-pC ipc call advancedPaste open`
                     : "";
-                return ["bash", "-c", `${cropInPlace} && tesseract '${StringUtils.shellSingleQuoteEscape(screenshotPath)}' stdout -l $(tesseract --list-langs | awk 'NR>1{print $1}' | tr '\\n' '+' | sed 's/\\+$/\\n/') | wl-copy && ${cleanup}${toAdvancedPaste}`]
+                // "auto" uses every installed recognition language. osd
+                // (orientation/script detector) and equ (equations) are
+                // listed by --list-langs but are not languages: passing them
+                // to -l corrupts recognition. An explicit list such as
+                // "rus+eng" is intersected with what is installed, so one
+                // missing language pack cannot abort the whole run.
+                const configuredLanguages = (Config.options?.advancedPaste?.ocrLanguages ?? "auto").trim() || "auto";
+                const ocrScript = `${cropInPlace}
+ocrLangs='${StringUtils.shellSingleQuoteEscape(configuredLanguages)}'
+installed=$(tesseract --list-langs 2>/dev/null | awk 'NR>1' | grep -vxE 'osd|equ')
+if [ -z "$ocrLangs" ] || [ "$ocrLangs" = auto ]; then
+    ocrLangs=$(printf '%s\\n' "$installed" | paste -sd+ -)
+else
+    kept=
+    for lang in $(printf '%s' "$ocrLangs" | tr '+' ' '); do
+        if printf '%s\\n' "$installed" | grep -qx "$lang"; then
+            if [ -n "$kept" ]; then kept="$kept+$lang"; else kept="$lang"; fi
+        fi
+    done
+    ocrLangs=$kept
+fi
+if [ -z "$ocrLangs" ]; then
+    notify-send -a "Screen Snip" "OCR unavailable" "Install tesseract language data (e.g. tesseract-data-eng)"
+else
+    ocrText=$(tesseract '${StringUtils.shellSingleQuoteEscape(screenshotPath)}' stdout -l "$ocrLangs")
+    if [ -n "$ocrText" ]; then
+        printf '%s' "$ocrText" | wl-copy${toAdvancedPaste}
+    else
+        notify-send -a "Screen Snip" "No text recognized" "Try a larger or sharper selection"
+    fi
+fi
+rm -f '${StringUtils.shellSingleQuoteEscape(screenshotPath)}'`
+                return ["bash", "-c", ocrScript];
                 break;
             }
             case ScreenshotAction.Action.QrCode:

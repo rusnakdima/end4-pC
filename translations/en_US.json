@@ -1873,6 +1873,8 @@
     "Shortcut": "Shortcut",
     "paste clipboard text in another format": "paste clipboard text in another format",
     "OCR opens Advanced Paste": "OCR opens Advanced Paste",
+    "OCR languages": "OCR languages",
+    "auto, or a tesseract list like rus+eng": "auto, or a tesseract list like rus+eng",
     "Color picker opens Advanced Paste": "Color picker opens Advanced Paste",
     "HEX": "HEX",
     "RGB": "RGB",

@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SELECTOR = ROOT / "modules/ii/regionSelector/RegionSelector.qml"
 SELECTION = ROOT / "modules/ii/regionSelector/RegionSelection.qml"
+ACTION = ROOT / "modules/common/utils/ScreenshotAction.qml"
 
 
 class RegionSelectorMultiMonitorTest(unittest.TestCase):
@@ -24,6 +25,26 @@ class RegionSelectorMultiMonitorTest(unittest.TestCase):
         text = SELECTION.read_text()
         self.assertNotIn("activeScreenName", text)
         self.assertNotIn("onActiveScreen", text)
+
+
+class OcrLanguageHandlingTest(unittest.TestCase):
+    """Snip OCR must feed tesseract real recognition languages only."""
+
+    def setUp(self):
+        self.text = ACTION.read_text()
+
+    def test_orientation_and_equation_models_are_not_languages(self):
+        # osd is the orientation/script detector and equ the equation model;
+        # --list-langs lists them but -l osd alone turns English into garbage.
+        self.assertIn("grep -vxE 'osd|equ'", self.text)
+        self.assertNotIn("tesseract --list-langs | awk 'NR>1{print $1}'", self.text)
+
+    def test_configured_languages_are_intersected_with_installed(self):
+        self.assertIn("advancedPaste?.ocrLanguages", self.text)
+        self.assertIn('grep -qx "$lang"', self.text)
+
+    def test_missing_language_data_is_reported_not_silently_dropped(self):
+        self.assertIn("OCR unavailable", self.text)
 
 
 if __name__ == "__main__":
