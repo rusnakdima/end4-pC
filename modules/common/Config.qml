@@ -22,7 +22,12 @@ Singleton {
     property var systemTree: ({})
     property var userTree: ({})
     property bool applyingLayers: false
-    property bool suppressUserReload: false
+    // Text this shell itself just wrote to the user file. A reload that
+    // returns exactly this text is our own write and needs no re-apply; a
+    // reload with anything else is an external edit and must be applied.
+    property string pendingUserWrite: ""
+    property string userFileStamp: ""
+    property bool userFileStampKnown: false
     property bool migrating: false
     property bool needMigration: false
     property bool layersInitialised: false
@@ -103,7 +108,7 @@ Singleton {
         const unchanged = nextText === JSON.stringify(root.userTree);
         root.userTree = complete;
         if (!unchanged) {
-            root.suppressUserReload = true;
+            root.pendingUserWrite = nextText;
             userView.setText(nextText);
         }
         // The suppressed watcher load must not be the only path back to the
@@ -226,12 +231,20 @@ Singleton {
         watchChanges: true
         blockWrites: root.blockWrites
         onLoaded: {
+            const firstLoad = !root.userReady;
             root.userReady = true;
-            if (root.suppressUserReload) {
-                root.suppressUserReload = false;
-                return;
+            const loadedText = text() ?? "";
+            // A reload that returns exactly what this shell just wrote is its
+            // own write: the tree is already in memory, re-applying it would
+            // only race the pending apply. Any other text is an external edit
+            // (hand edit, preset, PIN setup, wallpaper script) and is applied.
+            if (root.pendingUserWrite !== "") {
+                const pending = root.pendingUserWrite;
+                root.pendingUserWrite = "";
+                if (loadedText === pending) return;
             }
-            try { root.userTree = JSON.parse(text() ?? "{}"); }
+            let tree = {};
+            try { tree = JSON.parse(loadedText); }
             catch (e) {
                 // Never silently discard the user's file: keep a raw copy so
                 // the values can be recovered, then fall back to no overrides.
@@ -243,14 +256,20 @@ Singleton {
                     "bash", "-c", 'mkdir -p "$0" && cp "$1" "$2"',
                     backupDir, sourcePath, corruptBackup
                 ]);
-                root.userTree = {};
+                tree = {};
             }
+            // The identity poll below reloads after every external replace,
+            // and the file often still holds exactly what is already applied.
+            // Re-applying it would only open a window in which a settings
+            // write (blocked while applying) is silently dropped.
+            if (!firstLoad && JSON.stringify(tree) === JSON.stringify(root.userTree)) return;
+            root.userTree = tree;
             root.applyLayers();
         }
         onLoadFailed: error => {
             root.userReady = true;
-            // A suppressed write that fails to load must not leave reloads off.
-            root.suppressUserReload = false;
+            // A failed reload must not leave a pending write behind.
+            root.pendingUserWrite = "";
             if (error == FileViewError.FileNotFound) {
                 root.needMigration = true;
                 root.migrateLegacy();
@@ -261,6 +280,38 @@ Singleton {
         }
     }
 
+    // FileView's change watcher follows the file's inode. A writer that
+    // replaces the file instead of editing it in place (jq > tmp && mv -
+    // config_json_update in scripts/lib/config.sh, the wallpaper scripts,
+    // presets, the PIN helpers) leaves the watcher on a dead inode, and every
+    // later edit of the user config stays invisible until the shell restarts.
+    // Worse, the next settings write then persists the stale in-memory tree
+    // over those edits, which is the "my user config keeps resetting" loop.
+    // Poll the file identity and reload through the path when it changes.
+    Process {
+        id: userFileStampProc
+        command: ["stat", "-c", "%i:%Y:%s", Directories.userOverridePath]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const stamp = text.trim();
+                if (stamp === "" || stamp === root.userFileStamp) return;
+                const known = root.userFileStampKnown;
+                root.userFileStamp = stamp;
+                root.userFileStampKnown = true;
+                if (known) userView.reload();
+            }
+        }
+    }
+
+    Timer {
+        interval: 3000
+        repeat: true
+        running: true
+        onTriggered: userFileStampProc.running = true
+    }
+
+    Component.onCompleted: userFileStampProc.running = true
+
     FileView {
         id: legacyView
         path: Directories.legacyConfigPath
@@ -270,8 +321,9 @@ Singleton {
             let legacy = {};
             try { legacy = JSON.parse(text() ?? "{}"); } catch (e) { legacy = {}; }
             root.userTree = Layers.diffFromSystem(root.systemTree, legacy, root.runtimeMarkerDefaults());
-            root.suppressUserReload = true;
-            userView.setText(JSON.stringify(root.userTree));
+            const nextText = JSON.stringify(root.userTree);
+            root.pendingUserWrite = nextText;
+            userView.setText(nextText);
             root.applyLayers();
         }
         onLoadFailed: {

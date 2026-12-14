@@ -23,6 +23,19 @@ TestCase {
     property bool readerLoaded: false
     property string readerText: ""
 
+    // Replaces the user file the way external writers do it (jq > tmp && mv):
+    // the inode changes, so FileView's own watcher follows a dead inode.
+    Process {
+        id: atomicReplaceProc
+        property string payload: ""
+        property string target: ""
+        property bool done: false
+        command: ["bash", "-c",
+            'tmp="$2.atomic-test"; printf %s "$1" > "$tmp" && mv "$tmp" "$2"',
+            "_", atomicReplaceProc.payload, atomicReplaceProc.target]
+        onExited: atomicReplaceProc.done = true
+    }
+
     Component {
         id: readerComponent
         FileView {
@@ -284,6 +297,34 @@ TestCase {
                     "the system default overrode the user value");
         } finally {
             Config.options.search.prefix.clipboard = original;
+            Config.writeUserOverrides();
+            wait(400);
+        }
+    }
+
+    // A writer that replaces the file (wallpaper scripts, presets, PIN setup,
+    // a hand edit saved atomically) leaves FileView's watcher on a dead inode.
+    // The config must still reload it, or the next settings write persists the
+    // stale in-memory tree over the user's choices.
+    function test_an_atomically_replaced_user_file_is_reloaded() {
+        verify(waitForConfig());
+        const original = Config.options.appearance.palette.type;
+        const marker = original === "scheme-fidelity" ? "scheme-content" : "scheme-fidelity";
+        try {
+            let tree = {};
+            try { tree = JSON.parse(readFile(Directories.userOverridePath)); } catch (e) {}
+            tree.appearance = tree.appearance ?? {};
+            tree.appearance.palette = tree.appearance.palette ?? {};
+            tree.appearance.palette.type = marker;
+            atomicReplaceProc.payload = JSON.stringify(tree);
+            atomicReplaceProc.target = Directories.userOverridePath;
+            atomicReplaceProc.done = false;
+            atomicReplaceProc.running = true;
+            tryCompare(atomicReplaceProc, "done", true, 5000);
+            // The inode poll runs every 3 s; allow a couple of rounds.
+            tryCompare(Config.options.appearance.palette, "type", marker, 12000);
+        } finally {
+            Config.options.appearance.palette.type = original;
             Config.writeUserOverrides();
             wait(400);
         }
