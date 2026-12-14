@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.modules.common
 import qs.modules.common.functions
 import qs.services
@@ -204,6 +205,24 @@ Singleton {
     // a rule can target a single window (a browser PiP) by its title alone.
     function wantsAlwaysOnTop(winOrClass, rules, titleArg) {
         return root.rulePins(root.matchRule(winOrClass, rules, titleArg));
+    }
+
+    // The opacity keybind toggles the active window between the global
+    // decoration opacity and fully opaque, independently of the app rules.
+    // This decides one press: a window that is not in the list of windows
+    // the keybind made opaque is turned opaque and remembered, one that is
+    // gets the global opacity back. Pure, so tst_window_mode.qml asserts it.
+    // An empty address is a no-op (nothing hovered, e.g. the desktop).
+    function opacityTogglePlan(address, owned) {
+        const list = Array.from(owned ?? []);
+        if (!address) return { "address": "", "opaque": false, "owned": list };
+        const index = list.indexOf(address);
+        if (index === -1) {
+            list.push(address);
+            return { "address": address, "opaque": true, "owned": list };
+        }
+        list.splice(index, 1);
+        return { "address": address, "opaque": false, "owned": list };
     }
 
     // The bounding box of every enabled screen, in the layout coordinates
@@ -667,8 +686,16 @@ Singleton {
             }
         }
         const opaqueOwned = new Set(root.ownedOpacity().filter(address => alive.has(address)));
+        // An address whose window closed while the shell was down would keep
+        // the toggle believing it is still opaque; drop it like the rule-owned
+        // lists above drop theirs.
+        const manualOpaque = new Set(root.manualOpacity().filter(address => alive.has(address)));
+        if (manualOpaque.size !== root.manualOpacity().length) root.setManualOpacity(Array.from(manualOpaque));
         for (const address of Array.from(opaqueOwned)) {
             if (opaqueWanted.has(address)) continue;
+            // The opacity keybind owns this window's override: a rule that
+            // went away must not undo a manual toggle.
+            if (manualOpaque.has(address)) continue;
             root.setOpacity(address, false);
             opaqueOwned.delete(address);
         }
@@ -745,6 +772,29 @@ Singleton {
         Hyprland.dispatch(`hl.dsp.window.set_prop({ window = "address:${address}", prop = "${prop}", value = "${value}" })`);
     }
 
+    // The address of the window under the pointer, in the "0x..." form the
+    // dispatchers and the hyprctl client list use. Hyprland follows the
+    // mouse by default (input.follow_mouse), so the hovered window is the
+    // active one; the toplevel is the same window the compositor reports.
+    function activeWindowAddress() {
+        const address = ToplevelManager.activeToplevel?.HyprlandToplevel?.address;
+        if (!address) return "";
+        const text = String(address);
+        return (text.startsWith("0x") ? text : `0x${text}`).toLowerCase();
+    }
+
+    // One keybind press: toggle the active window between the global
+    // opacity and fully opaque. setOpacity writes both the value and its
+    // override flag, so turning it off hands the window back to
+    // decoration:active/inactive opacity.
+    function toggleActiveOpacity() {
+        if (!root.supported || !Config.ready) return;
+        const plan = root.opacityTogglePlan(root.activeWindowAddress(), root.manualOpacity());
+        if (!plan.address) return;
+        root.setOpacity(plan.address, plan.opaque);
+        root.setManualOpacity(plan.owned);
+    }
+
     // A rule only runs at window creation, so this is what pins a PiP that
     // was already open when the rule was added or that survived a reload.
     // The action is explicit rather than a toggle, so a repeated reconcile
@@ -809,6 +859,25 @@ Singleton {
         const owned = root.ownedOpacity();
         if (!owned.includes(address)) return;
         root.setOwnedOpacity(owned.filter(entry => entry !== address));
+    }
+
+    // The windows the opacity keybind made fully opaque. Kept apart from
+    // ownedOpacity (app rules) so the reconcile of the rules never clears a
+    // manual toggle, and persisted so a shell that restarts still knows
+    // which windows carry the override and can hand them back.
+    function manualOpacity() {
+        return Array.from(Persistent.states.windowMode.manualOpacity ?? []);
+    }
+
+    function setManualOpacity(list) {
+        Persistent.states.windowMode.manualOpacity = list;
+    }
+
+    function forgetManualOpacity(address) {
+        if (!address) return;
+        const owned = root.manualOpacity();
+        if (!owned.includes(address)) return;
+        root.setManualOpacity(owned.filter(entry => entry !== address));
     }
 
     // The windows this service pinned for an "Always On Top" rule. Kept in
@@ -910,6 +979,7 @@ Singleton {
                 root.forgetSpan(address);
                 root.forgetOpacity(address);
                 root.forgetPinned(address);
+                root.forgetManualOpacity(address);
             }
         }
     }
@@ -955,6 +1025,12 @@ Singleton {
             root.setMode(mode);
         }
 
+        // Toggle the active (hovered) window between the global opacity and
+        // fully opaque. The keybind calls the same function.
+        function toggleActiveOpacity(): void {
+            root.toggleActiveOpacity();
+        }
+
         // Read-only state for scripts and for diagnosing a layout. The
         // settings page does not need it; a shell restart is the usual
         // moment to ask what the service believes.
@@ -971,6 +1047,7 @@ Singleton {
                 "ownedSpans": root.ownedSpans(),
                 "ownedOpacity": root.ownedOpacity(),
                 "ownedPinned": root.ownedPinned(),
+                "manualOpacity": root.manualOpacity(),
                 "rulesKnown": root.rulesKnown,
                 "pendingWrite": root.pendingWrite
             });
@@ -983,6 +1060,13 @@ Singleton {
             root.apply();
             root.scheduleReconcile();
         }
+    }
+
+    // The keybind entry in the catalog dispatches quickshell:windowOpacityToggle.
+    CompositorGlobalShortcut {
+        name: "windowOpacityToggle"
+        description: "Toggle the active window between the global opacity and fully opaque"
+        onPressed: root.toggleActiveOpacity()
     }
 
     // The mode and the rules can also change without this service being

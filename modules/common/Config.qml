@@ -477,7 +477,7 @@ Singleton {
                     property string expressive: "Space Grotesk"
                 }
                 property JsonObject transparency: JsonObject {
-                    property bool enable: false
+                    property bool enable: true
                     property bool automatic: true
                     property real backgroundTransparency: 0.11
                     property real contentTransparency: 0.57
@@ -570,6 +570,10 @@ Singleton {
                         property bool enabled: true
                         property int size: 1
                         property int passes: 3
+                        // Keep the compositor blur on the shell's own windows
+                        // and off for every other toplevel. Applied by
+                        // services/NativeBlur.qml, not by a Hyprland option.
+                        property bool nativeOnly: false
                     }
                 }
                 property JsonObject general: JsonObject {

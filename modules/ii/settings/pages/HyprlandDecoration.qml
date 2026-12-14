@@ -51,6 +51,21 @@ ContentPage {
                     }
                 }
 
+                // The compositor can only remove blur per window, not add it,
+                // so "native only" is kept by the shell: services/NativeBlur.qml
+                // switches every other window's blur off and leaves the
+                // quickshell ones alone.
+                ConfigSwitch {
+                    buttonIcon: "filter_alt"
+                    text: Translation.tr("Blur native windows only")
+                    enabled: Config.options.hyprland.decoration.blur.enabled
+                    checked: Config.options.hyprland.decoration.blur.nativeOnly
+                    onCheckedChanged: {
+                        if (checked === Config.options.hyprland.decoration.blur.nativeOnly) return
+                        Config.options.hyprland.decoration.blur.nativeOnly = checked
+                    }
+                }
+
                 ConfigRow {
                     uniform: true
                     ConfigSpinBox {

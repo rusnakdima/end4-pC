@@ -623,4 +623,36 @@ TestCase {
         verify(source.indexOf("pin") === -1);
         verify(source.indexOf("initial_title") === -1);
     }
+
+    // ------------------------------------------------------------------
+    // opacity keybind: global opacity <-> fully opaque
+    // ------------------------------------------------------------------
+
+    function test_opacity_toggle_makes_a_window_opaque_and_remembers_it() {
+        const plan = WindowMode.opacityTogglePlan("0xabc", []);
+        compare(plan.address, "0xabc");
+        compare(plan.opaque, true);
+        compare(plan.owned.join(","), "0xabc");
+    }
+
+    function test_a_second_opacity_press_hands_the_window_back_to_the_global_opacity() {
+        const plan = WindowMode.opacityTogglePlan("0xabc", ["0xabc", "0xdef"]);
+        compare(plan.address, "0xabc");
+        compare(plan.opaque, false);
+        compare(plan.owned.join(","), "0xdef");
+    }
+
+    function test_the_opacity_toggle_ignores_an_empty_address() {
+        // Nothing hovered (the desktop): no dispatch, and the list survives.
+        const plan = WindowMode.opacityTogglePlan("", ["0xabc"]);
+        compare(plan.address, "");
+        compare(plan.opaque, false);
+        compare(plan.owned.join(","), "0xabc");
+    }
+
+    function test_the_opacity_toggle_does_not_mutate_the_caller_list() {
+        const owned = ["0xabc"];
+        WindowMode.opacityTogglePlan("0xdef", owned);
+        compare(owned.join(","), "0xabc");
+    }
 }

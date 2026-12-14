@@ -61,9 +61,14 @@ Scope {
     readonly property bool darkMode: Appearance.m3colors.darkmode
     readonly property color scrimColor: ColorUtils.applyAlpha(
         Appearance.m3colors.m3scrim, root.darkMode ? 0.45 : 0.32)
-    // Opaque surfaces: the deck floats over a busy wallpaper, so UI chrome
-    // must not let it bleed through.
-    readonly property color pillColor: Appearance.m3colors.m3surfaceContainerHigh
+    // The chrome is solid while the theme's transparency is off: the deck
+    // floats over a busy wallpaper, so UI chrome must not let it bleed
+    // through. With transparency on it turns translucent instead, so the
+    // compositor blur behind the deck shows through.
+    readonly property bool translucent: Config.options?.appearance?.transparency?.enable ?? false
+    readonly property color pillColor: root.translucent
+        ? ColorUtils.applyAlpha(Appearance.m3colors.m3surfaceContainerHigh, 0.72)
+        : Appearance.m3colors.m3surfaceContainerHigh
     readonly property color pillBorderColor: Appearance.colors.colOutlineVariant
     // The scrim is dark in both themes, so the hint text is always onScrim.
     readonly property color hintColor: ColorUtils.applyAlpha("#ffffff", 0.78)
@@ -637,6 +642,17 @@ Scope {
         // instead of reaching the window underneath.
         mask: Region {
             item: GlobalStates.windowSwitcherOpen ? backdrop : null
+        }
+
+        // Frosted backdrop for the deck: the shell samples and blurs the
+        // wallpaper under this surface itself, so the effect also works on
+        // compositors that do not blur layers. It only runs while the deck is
+        // visible - a fullscreen live shader must not keep rendering for
+        // nothing - and only inside the shell's own window, never app windows.
+        WindowGlass {
+            anchors.fill: parent
+            fullscreenSurface: true
+            glassEnabled: GlobalStates.windowSwitcherOpen || root.closing
         }
 
         Rectangle {

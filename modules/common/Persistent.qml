@@ -173,6 +173,18 @@ Singleton {
                 property list<string> ownedOpacity: []
                 // Windows WindowMode pinned for an "Always On Top" rule.
                 property list<string> ownedPinned: []
+                // Windows the opacity keybind made fully opaque, so a press
+                // hands them back to the global opacity instead of forcing
+                // 1.0 again. Kept apart from ownedOpacity (app rules).
+                property list<string> manualOpacity: []
+            }
+
+            // Addresses of the windows services/NativeBlur.qml switched the
+            // compositor blur off for ("blur native windows only"). Kept in
+            // the session state so a shell that restarts can hand the blur
+            // back when the option is switched off again.
+            property JsonObject nativeBlur: JsonObject {
+                property list<string> owned: []
             }
 
             // Windows hidden by the shell's minimize button, together with

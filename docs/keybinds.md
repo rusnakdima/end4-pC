@@ -65,7 +65,7 @@ shows the readable key (`1`, `R`, `-`, `=`).
 
 | Path | Role | Written by |
 |---|---|---|
-| `defaults/hyprland/keybinds.json` | Frozen default catalog (214 binds); the single source of truth | Project (committed) |
+| `defaults/hyprland/keybinds.json` | Frozen default catalog (218 binds); the single source of truth | Project (committed) |
 | `~/.config/hypr/custom/keybind-overlay.json` | User overrides, adds and disabled ids — the only write path | Settings only (via `ManagedKeybinds`) |
 | `scripts/hyprland/generate_keybinds.py` | Merges catalog + overlay, renders all three outputs | — |
 | `~/.config/hypr/hyprland/keybinds.lua` | Generated main binds | Generator |

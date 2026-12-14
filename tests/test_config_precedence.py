@@ -46,14 +46,19 @@ class ConfigPrecedenceTests(unittest.TestCase):
                       "a corrupt user JSON must be copied to a corrupt backup")
         self.assertIn("Quickshell.execDetached", body)
         self.assertIn("cp", body)
-        self.assertLess(body.index("execDetached"), body.index("root.userTree = {}"),
+        # The fallback is the assignment inside the catch; the earlier
+        # `let tree = {}` is only the initializer.
+        self.assertLess(body.index("execDetached"), body.rindex("tree = {}"),
                         "the raw file must be backed up before falling back to {}")
 
-    def test_user_reload_suppression_cleared_on_failure(self):
+    def test_a_failed_user_reload_does_not_freeze_later_reloads(self):
+        # The shell's own write is recognised by its exact text. A failed
+        # reload must not leave that pending text behind, or the next user
+        # load would be mistaken for the shell's write and skipped.
         user_view = self._user_view_block(self.config)
         failed = re.search(r"onLoadFailed: error => \{(.*?)\n        \}", user_view, re.S)
         self.assertIsNotNone(failed, "userView.onLoadFailed block not found")
-        self.assertIn("root.suppressUserReload = false", failed.group(1),
+        self.assertIn('root.pendingUserWrite = ""', failed.group(1),
                       "a failed suppressed write must not freeze user reloads")
 
     def test_user_write_requires_a_completed_layer_apply(self):

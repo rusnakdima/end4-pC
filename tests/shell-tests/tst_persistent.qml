@@ -75,6 +75,12 @@ TestCase {
         compare(typeof Persistent.states.windowMode.ownedSpans, "object");
         compare(typeof Persistent.states.windowMode.ownedOpacity, "object");
         compare(typeof Persistent.states.windowMode.ownedPinned, "object");
+        // The opacity keybind writes its own list back; declared for the same
+        // reason as the rule-owned lists above.
+        compare(typeof Persistent.states.windowMode.manualOpacity, "object");
+        // NativeBlur keeps the windows it switched the compositor blur off
+        // for, so a restart can hand the blur back.
+        compare(typeof Persistent.states.nativeBlur.owned, "object");
     }
 
     function test_a_value_round_trips_through_the_store() {

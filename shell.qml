@@ -118,6 +118,9 @@ ShellRoot {
             Cliphist.refresh()
             Football.load()
             Updates.load()
+            // Re-assert (or hand back) the native-only blur on the windows
+            // that are already open when the shell comes back.
+            NativeBlur.scheduleApply()
             lateInitTimer.start()
         }
     }

@@ -4496,6 +4496,25 @@
       "code": "hl.bind(\"CTRL + ALT + code:49\", hl.dsp.global(\"quickshell:overviewWindowsLock\"), { description = \"Window: Pin Overview Windows\" })"
     },
     {
+      "id": "window-79",
+      "source": "main",
+      "line": 0,
+      "category": "Window",
+      "group": "Positioning mode",
+      "combo": "SUPER + ALT + O",
+      "description": "Window: Toggle active window opacity",
+      "label": "Window: Toggle active window opacity",
+      "options": {},
+      "dispatch": {
+        "kind": "global",
+        "arg": {
+          "kind": "string",
+          "value": "quickshell:windowOpacityToggle"
+        }
+      },
+      "code": "hl.bind(\"SUPER + ALT + code:32\", hl.dsp.global(\"quickshell:windowOpacityToggle\"), { description = \"Window: Toggle active window opacity\" })"
+    },
+    {
       "id": "utilities-17",
       "source": "main",
       "line": 91,
@@ -4552,7 +4571,7 @@
           "value": "quickshell:mouseClickRipple:left"
         }
       },
-      "code": ""
+      "code": "hl.bind(\"mouse:272\", hl.dsp.global(\"quickshell:mouseClickRipple:left\"), { non_consuming = true, description = \"Mouse click ripple: primary\" })"
     },
     {
       "id": "mouse-click-highlight-right",
@@ -4573,7 +4592,7 @@
           "value": "quickshell:mouseClickRipple:right"
         }
       },
-      "code": ""
+      "code": "hl.bind(\"mouse:273\", hl.dsp.global(\"quickshell:mouseClickRipple:right\"), { non_consuming = true, description = \"Mouse click ripple: secondary\" })"
     },
     {
       "id": "mouse-click-highlight-toggle",
@@ -4592,7 +4611,7 @@
           "value": "quickshell:mouseClickRipple:toggle"
         }
       },
-      "code": ""
+      "code": "hl.bind(\"SUPER + SHIFT + code:43\", hl.dsp.global(\"quickshell:mouseClickRipple:toggle\"), { description = \"Mouse click ripple: toggle\" })"
     }
   ]
 }
