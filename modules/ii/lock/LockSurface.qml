@@ -34,6 +34,8 @@ MouseArea {
     }
 
     property var    artUrl:      activePlayer?.trackArtUrl ?? ""
+    // Source list opened by clicking the media pill in the left toolbar.
+    property bool mediaPopupOpen: false
     readonly property color toolbarColor: Config.options.appearance.uiBackground === "oled" ? "#000000" : Appearance.m3colors.m3surfaceContainer
 
     // Force focus on entry
@@ -65,13 +67,17 @@ MouseArea {
     Connections {
         target: GlobalStates
         function onScreenLockedChanged() {
-            if (!GlobalStates.screenLocked) userList.closePopup();
+            if (!GlobalStates.screenLocked) {
+                userList.closePopup();
+                root.mediaPopupOpen = false;
+            }
         }
     }
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton
     onPressed: mouse => {
         userList.closePopup();
+        root.mediaPopupOpen = false;
         forceFieldFocus();
     }
     onPositionChanged: mouse => {
@@ -105,6 +111,10 @@ MouseArea {
         root.context.resetClearTimer();
         if (event.key === Qt.Key_Control) {
             root.ctrlHeld = true;
+        }
+        if (event.key === Qt.Key_Escape && root.mediaPopupOpen) {
+            root.mediaPopupOpen = false;
+            return;
         }
         if (event.key === Qt.Key_Escape && userList.popupOpen) {
             userList.closePopup();
@@ -425,21 +435,32 @@ MouseArea {
             Layout.alignment: Qt.AlignVCenter
             active: MprisController.activePlayer !== null
             visible: active && Config.options.lock.showMedia
-            
+            onActiveChanged: {
+                if (!active) root.mediaPopupOpen = false;
+            }
+
             sourceComponent: Item {
                 implicitWidth: mediaRow.implicitWidth
                 implicitHeight: mediaRow.implicitHeight
                 
                 readonly property MprisPlayer activePlayer: MprisController.activePlayer
                 readonly property string cleanedTitle: StringUtils.cleanMusicTitle(activePlayer?.trackTitle) || ""
-                
+                readonly property bool playing: activePlayer?.playbackState === MprisPlaybackState.Playing
+
                 Timer {
-                    running: activePlayer?.playbackState == MprisPlaybackState.Playing
+                    running: playing
                     interval: Config.options.resources.updateInterval
                     repeat: true
                     onTriggered: activePlayer.positionChanged()
                 }
-                
+
+                // Clicking the pill (outside its buttons) opens the source list.
+                MouseArea {
+                    anchors.fill: mediaRow
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.mediaPopupOpen = !root.mediaPopupOpen
+                }
+
                 RowLayout {
                     id: mediaRow
                     spacing: 8
@@ -539,9 +560,89 @@ MouseArea {
                             MaterialSymbol {
                                 anchors.centerIn: parent
                                 fill: 1
-                                text: "music_note"
+                                // Reflect the real playback state: equalizer bars
+                                // while audio is actually playing, a plain note
+                                // when the player is paused.
+                                text: activePlayer?.playbackState === MprisPlaybackState.Playing ? "graphic_eq" : "music_note"
                                 iconSize: Appearance.font.pixelSize.normal
                                 color: Appearance.colors.colOnSurfaceVariant
+                                animateChange: true
+                            }
+                        }
+                    }
+
+                    IconToolbarButton {
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.fillHeight: false
+                        implicitWidth: 30
+                        implicitHeight: 30
+                        text: "skip_previous"
+                        enabled: activePlayer?.canGoPrevious ?? false
+                        onClicked: activePlayer?.previous()
+                    }
+
+                    IconToolbarButton {
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.fillHeight: false
+                        implicitWidth: 30
+                        implicitHeight: 30
+                        text: activePlayer?.playbackState === MprisPlaybackState.Playing ? "pause" : "play_arrow"
+                        enabled: activePlayer?.canTogglePlaying ?? false
+                        onClicked: activePlayer?.togglePlaying()
+                    }
+
+                    IconToolbarButton {
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.fillHeight: false
+                        implicitWidth: 30
+                        implicitHeight: 30
+                        text: "skip_next"
+                        enabled: activePlayer?.canGoNext ?? false
+                        onClicked: activePlayer?.next()
+                    }
+                }
+
+                // Source list: the same Player cards the theme's media popup
+                // uses, rendered inside the lock surface because layer-shell
+                // popups cannot appear above a locked session.
+                Item {
+                    id: mediaPopup
+                    visible: root.mediaPopupOpen
+                    z: 4
+                    width: Math.min(Appearance.sizes.mediaControlsWidth, root.width - 24)
+                    height: Math.min(mediaFlickable.contentHeight, root.height * 0.5)
+                    anchors {
+                        bottom: parent.top
+                        bottomMargin: 6
+                        left: parent.left
+                    }
+
+                    Flickable {
+                        id: mediaFlickable
+                        anchors.fill: parent
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        contentWidth: width
+                        contentHeight: mediaCards.implicitHeight
+                        flickableDirection: Flickable.VerticalFlick
+
+                        Column {
+                            id: mediaCards
+                            width: mediaFlickable.width
+                            spacing: -Appearance.sizes.elevationMargin
+
+                            Repeater {
+                                model: ScriptModel {
+                                    values: MprisController.players
+                                }
+                                delegate: Player {
+                                    required property MprisPlayer modelData
+                                    width: mediaCards.width
+                                    height: Appearance.sizes.mediaControlsHeight
+                                    radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
+                                    growFrom: "top"
+                                    player: modelData
+                                }
                             }
                         }
                     }
