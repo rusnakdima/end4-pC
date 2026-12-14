@@ -61,10 +61,10 @@ Scope {
     readonly property bool darkMode: Appearance.m3colors.darkmode
     readonly property color scrimColor: ColorUtils.applyAlpha(
         Appearance.m3colors.m3scrim, root.darkMode ? 0.45 : 0.32)
-    readonly property color pillColor: ColorUtils.applyAlpha(
-        Appearance.m3colors.m3surfaceContainerHigh, root.darkMode ? 0.80 : 0.92)
-    readonly property color pillBorderColor: ColorUtils.applyAlpha(
-        Appearance.colors.colOutlineVariant, root.darkMode ? 0.50 : 0.55)
+    // Opaque surfaces: the deck floats over a busy wallpaper, so UI chrome
+    // must not let it bleed through.
+    readonly property color pillColor: Appearance.m3colors.m3surfaceContainerHigh
+    readonly property color pillBorderColor: Appearance.colors.colOutlineVariant
     // The scrim is dark in both themes, so the hint text is always onScrim.
     readonly property color hintColor: ColorUtils.applyAlpha("#ffffff", 0.78)
     readonly property int cardWidth: Math.max(220, Math.round(Math.min(
