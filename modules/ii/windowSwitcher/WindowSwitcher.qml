@@ -5,6 +5,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.functions
 import qs.modules.common.widgets
+import "../../common/functions/WindowSearch.js" as WindowSearch
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -96,6 +97,20 @@ Scope {
     // is clicked or the overview is cancelled.
     property bool locked: false
 
+    // Free-text filter over the deck. Editable only while pinned: the
+    // unpinned deck needs Alt for cycling, so letter keys stay shortcuts there.
+    property string searchQuery: ""
+    readonly property var displayEntries: WindowSearch.filterEntries(root.entries, root.searchQuery)
+
+    onLockedChanged: {
+        if (root.locked) {
+            searchField.forceActiveFocus();
+        } else {
+            searchField.text = "";
+            stage.forceActiveFocus();
+        }
+    }
+
     // Overview Windows reuses this exact deck, narrowed to windows whose class
     // matches the focused window's class. It shares the keyboard grab, the
     // view/grid modes and the commit-on-Alt-release path; only the entry list
@@ -118,12 +133,12 @@ Scope {
     readonly property int configuredGridColumns: Config.options?.windowSwitcher?.gridColumns ?? 0
     readonly property int baseGridColumns: root.configuredGridColumns > 0
         ? root.configuredGridColumns
-        : Math.max(2, Math.ceil(Math.sqrt(root.entries.length || 1)))
+        : Math.max(2, Math.ceil(Math.sqrt(root.displayEntries.length || 1)))
     // Zooming in shrinks the number of tiles per row, making each preview
     // bigger; zooming out fits more per row. Rows then scroll when needed.
-    readonly property int gridColumns: Math.max(1, Math.min(root.entries.length || 1,
+    readonly property int gridColumns: Math.max(1, Math.min(root.displayEntries.length || 1,
         Math.round(root.baseGridColumns / root.gridZoom)))
-    readonly property int gridRows: Math.max(1, Math.ceil(root.entries.length / root.gridColumns))
+    readonly property int gridRows: Math.max(1, Math.ceil(root.displayEntries.length / root.gridColumns))
     readonly property real gridSpacing: 14
     readonly property real gridCardWidth: {
         const availW = Math.max(320, root.screenWidth - 96);
@@ -164,8 +179,8 @@ Scope {
         }
     }
 
-    readonly property var selectedEntry: root.entries.length > 0
-        ? root.entries[Math.max(0, Math.min(root.selectedIndex, root.entries.length - 1))]
+    readonly property var selectedEntry: root.displayEntries.length > 0
+        ? root.displayEntries[Math.max(0, Math.min(root.selectedIndex, root.displayEntries.length - 1))]
         : null
 
     // In strict workspace mode the header names the focused workspace. When
@@ -411,7 +426,7 @@ Scope {
     function step(delta) {
         if (!GlobalStates.windowSwitcherOpen)
             return;
-        const count = root.entries.length;
+        const count = root.displayEntries.length;
         if (count < 2)
             return;
         root.selectedIndex = (root.selectedIndex + delta + count) % count;
@@ -423,13 +438,22 @@ Scope {
     function stepRows(delta) {
         if (!GlobalStates.windowSwitcherOpen)
             return;
-        const count = root.entries.length;
+        const count = root.displayEntries.length;
         if (count < 2)
             return;
         const next = root.selectedIndex + delta * root.gridColumns;
         root.selectedIndex = (next >= 0 && next < count)
             ? next
             : (root.selectedIndex + delta + count) % count;
+        if (!root.locked)
+            safetyTimer.restart();
+    }
+
+    function setSearchQuery(text) {
+        root.searchQuery = text;
+        // The previous highlight may point past the narrowed list; the first
+        // match is the useful landing spot. selectedEntry stays null when empty.
+        root.selectedIndex = 0;
         if (!root.locked)
             safetyTimer.restart();
     }
@@ -480,7 +504,7 @@ Scope {
     }
 
     function select(index) {
-        if (index < 0 || index >= root.entries.length || index === root.selectedIndex)
+        if (index < 0 || index >= root.displayEntries.length || index === root.selectedIndex)
             return;
         root.selectedIndex = index;
         safetyTimer.restart();
@@ -521,6 +545,7 @@ Scope {
 
     function close() {
         root.locked = false;
+        root.searchQuery = "";
         root.overviewWindowsMode = false;
         root.overviewWindowsClass = "";
         GlobalStates.windowSwitcherOpen = false;
@@ -546,11 +571,13 @@ Scope {
             return;
         }
         root.entries = next;
-        // Keep the highlight on the same window when the list shifts around it.
-        const selectedIndex = next.findIndex(entry => entry.address === selectedAddress);
-        root.selectedIndex = selectedIndex >= 0
-            ? selectedIndex
-            : Math.min(root.selectedIndex, next.length - 1);
+        // The highlight lives in filtered space: look the window up in what is
+        // actually on screen and clamp when the query filtered it out.
+        const visible = root.displayEntries;
+        const visibleIndex = visible.findIndex(entry => entry.address === selectedAddress);
+        root.selectedIndex = visibleIndex >= 0
+            ? visibleIndex
+            : Math.min(root.selectedIndex, Math.max(0, visible.length - 1));
     }
 
     // A missed compositor release must never leave a full-screen input layer
@@ -655,24 +682,24 @@ Scope {
                     if (root.viewMode === "grid") root.stepRows(1);
                     else root.step(1);
                     event.accepted = true;
-                } else if (event.nativeScanCode === 42 || event.key === Qt.Key_G) {
+                } else if (!searchField.activeFocus && (event.nativeScanCode === 42 || event.key === Qt.Key_G)) {
                     // Qt/Wayland reports XKB keycodes (evdev + 8). Physical G
                     // is evdev 34 / XKB 42; Qt.Key_G also matches it in the US
                     // layout. Date-based debounce in toggleView() prevents a
                     // double toggle if both paths fire.
                     root.toggleView();
                     event.accepted = true;
-                } else if (event.nativeScanCode === 58 || event.key === Qt.Key_M) {
+                } else if (!searchField.activeFocus && (event.nativeScanCode === 58 || event.key === Qt.Key_M)) {
                     // Workspace-scope toggle: physical M is evdev 50 / XKB 58.
                     // Do NOT treat XKB 50 as M here — that is LEFT SHIFT
                     // (evdev 42) and would toggle scope on every Shift press.
                     // Alt+M remains the intended scope key.
                     root.toggleWorkspaceScope();
                     event.accepted = true;
-                } else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
+                } else if (!searchField.activeFocus && (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal)) {
                     root.zoomGrid(0.12);
                     event.accepted = true;
-                } else if (event.key === Qt.Key_Minus) {
+                } else if (!searchField.activeFocus && event.key === Qt.Key_Minus) {
                     root.zoomGrid(-0.12);
                     event.accepted = true;
                 } else if (event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp) {
@@ -714,7 +741,7 @@ Scope {
             Timer {
                 id: focusRetry
                 interval: 40
-                onTriggered: stage.forceActiveFocus()
+                onTriggered: root.locked ? searchField.forceActiveFocus() : stage.forceActiveFocus()
             }
 
             Behavior on opacity {
@@ -887,6 +914,56 @@ Scope {
                     }
                 }
 
+                // Search field while pinned: filters the cards below by app
+                // name. Covers both pin paths, Ctrl+Alt+Tab and Ctrl+Alt+`
+                // (Overview Windows), where the query narrows within the
+                // class filter.
+                Item {
+                    id: searchRow
+                    width: parent.width
+                    height: searchField.implicitHeight + 12
+                    visible: root.locked
+
+                    ToolbarTextField {
+                        id: searchField
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.min(parent.width - 96, 520)
+                        placeholderText: Translation.tr("Search windows")
+                        onTextChanged: root.setSearchQuery(text)
+
+                        // The field owns the keyboard while pinned, so the
+                        // deck's navigation keys are forwarded explicitly.
+                        Keys.onPressed: event => {
+                            if (event.key === Qt.Key_Up) {
+                                root.viewMode === "grid" ? root.stepRows(-1) : root.step(-1);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Down) {
+                                root.viewMode === "grid" ? root.stepRows(1) : root.step(1);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Left) {
+                                root.step(-1);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Right) {
+                                root.step(1);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                                // Cycling stays the compositor's job; accepting
+                                // Tab keeps it from moving focus out of the field.
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                root.commit();
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Escape) {
+                                if (root.searchQuery !== "")
+                                    searchField.text = "";
+                                else
+                                    root.cancel();
+                                event.accepted = true;
+                            }
+                        }
+                    }
+                }
+
                 // The fan. The selected card sits in the middle; up to two
                 // cards on each side peek out behind it with a lower scale and
                 // opacity (one per side on a narrow monitor).
@@ -897,7 +974,7 @@ Scope {
                     height: root.cardHeight + 36
 
                     Repeater {
-                        model: root.entries
+                        model: root.displayEntries
 
                         delegate: WindowSwitcherCard {
                             id: card
@@ -975,7 +1052,7 @@ Scope {
                             spacing: root.gridSpacing
 
                             Repeater {
-                                model: root.entries
+                                model: root.displayEntries
 
                                 delegate: WindowSwitcherCard {
                                     required property var modelData
@@ -1037,7 +1114,7 @@ Scope {
                                 }
                                 MaterialSymbol {
                                     anchors.centerIn: parent
-                                    text: "web_asset"
+                                    text: root.searchQuery !== "" && !root.selectedEntry ? "search_off" : "web_asset"
                                     iconSize: 18
                                     color: Appearance.colors.colOnSurfaceVariant
                                     visible: captionIcon.status !== Image.Ready
@@ -1050,7 +1127,8 @@ Scope {
 
                                 StyledText {
                                     width: Math.min(implicitWidth, 620)
-                                    text: root.selectedEntry?.windowData?.title ?? ""
+                                    text: root.selectedEntry?.windowData?.title
+                                        ?? (root.searchQuery !== "" ? Translation.tr("No matching windows") : "")
                                     elide: Text.ElideRight
                                     font.pixelSize: Appearance.font.pixelSize.normal
                                     font.weight: Font.Medium
@@ -1151,6 +1229,15 @@ Scope {
                             StyledText {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: Translation.tr("pin")
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                                color: Appearance.colors.colOnSurfaceVariant
+                            }
+                            Item { visible: root.locked; anchors.verticalCenter: parent.verticalCenter; width: 10; height: 1 }
+                            KeyCap { visible: root.locked; label: "Type" }
+                            StyledText {
+                                visible: root.locked
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Translation.tr("search")
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                                 color: Appearance.colors.colOnSurfaceVariant
                             }
