@@ -90,5 +90,119 @@ class TapTrackerTest(unittest.TestCase):
         self.assertEqual(self.mod.move_units_for_mm(6.0, 0), 72.0)
 
 
+class DeviceSessionTest(unittest.TestCase):
+    """Feed synthetic MT frames through _DeviceSession into a tracker."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = load_module()
+
+    def _session(self, taps):
+        tracker = self.mod.TapTracker()
+        return self.mod._DeviceSession(None, tracker, taps.append)
+
+    def _frame(self, session, events, t_ms):
+        from evdev import ecodes
+
+        class Ev:
+            def __init__(self, type_, code, value):
+                self.type, self.code, self.value = type_, code, value
+
+            def timestamp(self):
+                return t_ms / 1000.0
+
+        for code, value in events:
+            session.handle(Ev(ecodes.EV_ABS, code, value))
+        syn = Ev(ecodes.EV_SYN, ecodes.SYN_REPORT, 0)
+        session.handle(syn)
+        session.flush(syn.timestamp() * 1000.0)
+
+    def test_three_finger_tap_frame_classifies(self):
+        from evdev import ecodes
+
+        taps = []
+        session = self._session(taps)
+        for slot in range(3):
+            self._frame(session, [
+                (ecodes.ABS_MT_SLOT, slot),
+                (ecodes.ABS_MT_TRACKING_ID, 100 + slot),
+                (ecodes.ABS_MT_POSITION_X, 500 + slot * 100),
+                (ecodes.ABS_MT_POSITION_Y, 400),
+            ], slot * 10.0)
+        for slot in range(3):
+            self._frame(session, [
+                (ecodes.ABS_MT_SLOT, slot),
+                (ecodes.ABS_MT_TRACKING_ID, -1),
+            ], 120.0)
+        self.assertEqual(taps, [3])
+
+    def test_swipe_frames_do_not_classify(self):
+        from evdev import ecodes
+
+        taps = []
+        session = self._session(taps)
+        for slot in range(3):
+            self._frame(session, [
+                (ecodes.ABS_MT_SLOT, slot),
+                (ecodes.ABS_MT_TRACKING_ID, 200 + slot),
+                (ecodes.ABS_MT_POSITION_X, 500 + slot * 100),
+                (ecodes.ABS_MT_POSITION_Y, 400),
+            ], slot * 10.0)
+        for slot in range(3):
+            self._frame(session, [
+                (ecodes.ABS_MT_SLOT, slot),
+                (ecodes.ABS_MT_POSITION_X, 800 + slot * 100),
+                (ecodes.ABS_MT_POSITION_Y, 400),
+            ], 60.0)
+        for slot in range(3):
+            self._frame(session, [
+                (ecodes.ABS_MT_SLOT, slot),
+                (ecodes.ABS_MT_TRACKING_ID, -1),
+            ], 120.0)
+        self.assertEqual(taps, [])
+
+
+class TapRippleDaemonWiringTest(unittest.TestCase):
+    def script(self):
+        return SCRIPT.read_text(encoding="utf-8")
+
+    def test_dispatch_uses_existing_finger_shortcuts(self):
+        text = self.script()
+        self.assertIn('"hyprctl"', text)
+        self.assertIn('"dispatch"', text)
+        self.assertIn("hl.dsp.global(", text)
+        self.assertIn("quickshell:mouseClickRipple:finger", text)
+
+    def test_dispatch_ripple_builds_lua_dispatch(self):
+        mod = load_module()
+        calls = []
+
+        class FakeResult:
+            returncode = 0
+
+        def fake_run(argv, **kwargs):
+            calls.append(argv)
+            return FakeResult()
+
+        original = mod.subprocess.run
+        mod.subprocess.run = fake_run
+        try:
+            self.assertTrue(mod.dispatch_ripple(4))
+        finally:
+            mod.subprocess.run = original
+        self.assertEqual(calls, [[
+            "hyprctl", "dispatch",
+            'hl.dsp.global("quickshell:mouseClickRipple:finger4")',
+        ]])
+
+    def test_daemon_never_grabs_the_device(self):
+        self.assertNotIn("grab()", self.script())
+
+    def test_device_is_matched_by_capability_not_event_path(self):
+        text = self.script()
+        self.assertIn("ABS_MT_TRACKING_ID", text)
+        self.assertIn('"touchpad"', text)
+
+
 if __name__ == "__main__":
     unittest.main()
