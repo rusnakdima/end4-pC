@@ -933,6 +933,12 @@ Scope {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: Math.min(parent.width - 96, 520)
                         placeholderText: Translation.tr("Search windows")
+                        // The deck sits on a dark scrim, so the default
+                        // colLayer1 surface vanishes into it; match the pill
+                        // styling the header already uses.
+                        color: Appearance.colors.colOnSurface
+                        placeholderTextColor: Appearance.colors.colOnSurfaceVariant
+                        colBackground: root.pillColor
                         onTextChanged: root.setSearchQuery(text)
 
                         // The field owns the keyboard while pinned, so the
