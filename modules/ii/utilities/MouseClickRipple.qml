@@ -57,6 +57,17 @@ Scope {
                         }
                     }
 
+                    // Touchpad taps grow a bigger ring than mouse clicks, so
+                    // the input type is readable from the ring alone.
+                    readonly property real targetScale: {
+                        switch (MouseClickHighlight.button) {
+                        case "finger3": return 1.15;
+                        case "finger4": return 1.3;
+                        case "finger5": return 1.45;
+                        default: return 1.0;
+                        }
+                    }
+
                     x: localX - 60
                     y: localY - 60
                     width: 120
@@ -81,7 +92,7 @@ Scope {
                         target: ring
                         property: "scale"
                         from: 0.2
-                        to: 1
+                        to: ripple.targetScale
                         duration: 480
                     }
 

@@ -1247,8 +1247,8 @@ Singleton {
                 property bool mouseClickRipple: false
                 property string mouseClickRipplePrimaryColor: "#A6BFFF00"
                 property string mouseClickRippleSecondaryColor: "#A600BFFF"
-                property string mouseClickRippleFinger3Color: "#A6BFFF00"
-                property string mouseClickRippleFinger4Color: "#A600BFFF"
+                property string mouseClickRippleFinger3Color: "#A6FFD600"
+                property string mouseClickRippleFinger4Color: "#A6FF6BD5"
                 property string mouseClickRippleFinger5Color: "#A6B388FF"
                 property real clickthroughOpacity: 0.8
                 property JsonObject floatingImage: JsonObject {

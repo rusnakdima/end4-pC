@@ -132,6 +132,50 @@ class MouseClickGestureTest(unittest.TestCase):
             self.assertIn("property string mouseClickRippleFinger%dColor" % n, config)
             self.assertIn("mouseClickRippleFinger%dColor" % n, overlay)
 
+    def test_finger_colors_are_distinct_from_click_colors(self):
+        # 1/2-finger clicks and 3/4-finger taps must not share a color, or a
+        # recording cannot tell them apart. Every count gets its own hue
+        # (values pinned here; Config.qml and system-config.json must match).
+        import json
+        import re
+
+        def colors_from_qml():
+            text = source("modules/common/Config.qml")
+            found = {}
+            for name in ("Primary", "Secondary", "Finger3", "Finger4", "Finger5"):
+                m = re.search(r'mouseClickRipple%sColor: "(#[0-9A-Fa-f]{8})"' % name, text)
+                self.assertIsNotNone(m, name)
+                found[name] = m.group(1)
+            return found
+
+        def colors_from_json():
+            overlay = json.loads(source("defaults/system-config.json"))["overlay"]
+            return {
+                "Primary": overlay["mouseClickRipplePrimaryColor"],
+                "Secondary": overlay["mouseClickRippleSecondaryColor"],
+                "Finger3": overlay["mouseClickRippleFinger3Color"],
+                "Finger4": overlay["mouseClickRippleFinger4Color"],
+                "Finger5": overlay["mouseClickRippleFinger5Color"],
+            }
+
+        expected = {
+            "Primary": "#A6BFFF00",
+            "Secondary": "#A600BFFF",
+            "Finger3": "#A6FFD600",
+            "Finger4": "#A6FF6BD5",
+            "Finger5": "#A6B388FF",
+        }
+        self.assertEqual(colors_from_qml(), expected)
+        self.assertEqual(colors_from_json(), expected)
+        self.assertEqual(len(set(expected.values())), 5)
+
+    def test_overlay_ring_grows_larger_with_finger_count(self):
+        text = source("modules/ii/utilities/MouseClickRipple.qml")
+        self.assertIn('case "finger3": return 1.15', text)
+        self.assertIn('case "finger4": return 1.3', text)
+        self.assertIn('case "finger5": return 1.45', text)
+        self.assertIn("to: ripple.targetScale", text)
+
     def test_gesture_patch_is_wired_into_deploy(self):
         deploy = source("scripts/hypr-session-restore/deploy.sh")
         patch = source("scripts/hyprland/patch-click-gestures.py")
