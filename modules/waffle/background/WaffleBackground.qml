@@ -35,7 +35,10 @@ Variants {
             left: true
             right: true
         }
-        color: "transparent"
+        // Opaque while a VNC client is connected: covers the external
+        // mpvpaper (Background layer, below this Bottom window), whose
+        // paused last frame would otherwise keep showing over VNC.
+        color: panelRoot.vncSuppressed ? Appearance.colors.colLayer0 : "transparent"
 
         // Same live-wallpaper handoff as the ii background: mpvpaper draws the
         // video below this layer, so the still has to step aside while it is
@@ -55,13 +58,19 @@ Variants {
             wallpaperIsVideo && !previewVideoWithoutPlayer
                 && (previewingVideo || LiveWallpaper.available)
 
+        // Same VNC suppression as the ii background: hide every desktop
+        // wallpaper surface (still, external player via the cover colour
+        // above, in-shell video below) while a VNC client is connected.
+        readonly property bool vncSuppressed: (Config.options.background.vnc?.disableWallpaper ?? true)
+            && (Vnc.clientConnected ?? false)
+
         StyledImage {
             anchors.fill: parent
-            visible: !panelRoot.showLiveVideo
+            visible: !panelRoot.showLiveVideo && !panelRoot.vncSuppressed
             // Drop the still entirely while the player is visible: keeping it
             // loaded would cost a second full-size wallpaper in memory for no
             // visible benefit.
-            source: panelRoot.showLiveVideo
+            source: (panelRoot.showLiveVideo || panelRoot.vncSuppressed)
                 ? ""
                 : (Wallpapers.videoStillFor(panelRoot.effectiveWallpaperPath)
                     || Wallpapers.displayPathFor(panelRoot.effectiveWallpaperPath))
@@ -77,6 +86,7 @@ Variants {
             visible: Config.options.background.inShellVideo
                 && panelRoot.wallpaperIsVideo
                 && panelRoot.showLiveVideo
+                && !panelRoot.vncSuppressed
             source: Config.options.background.inShellVideo
                 ? panelRoot.effectiveWallpaperPath
                 : ""

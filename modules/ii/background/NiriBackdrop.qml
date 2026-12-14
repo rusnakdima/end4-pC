@@ -24,13 +24,18 @@ Variants {
 
             property string wallpaperPath: Wallpapers.displayPathFor(Config.options.background.wallpaperPath)
 
+            // Same VNC suppression as the Hyprland background: no
+            // wallpaper imagery (or its blur) while a client is connected.
+            readonly property bool vncSuppressed: (Config.options.background.vnc?.disableWallpaper ?? true)
+                && (Vnc.clientConnected ?? false)
+
             WlrLayershell.layer: WlrLayer.Background
             WlrLayershell.namespace: "quickshell:wallpaper"
             WlrLayershell.exclusiveZone: -1
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
             exclusionMode: ExclusionMode.Ignore
-            color: "transparent"
+            color: backdrop.vncSuppressed ? Appearance.colors.colLayer0 : "transparent"
 
             anchors {
                 top: true
@@ -42,7 +47,7 @@ Variants {
             Image {
                 id: sourceImage
                 anchors.fill: parent
-                source: backdrop.wallpaperPath
+                source: backdrop.vncSuppressed ? "" : backdrop.wallpaperPath
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 cache: true
@@ -52,6 +57,7 @@ Variants {
 
             FastBlur {
                 anchors.fill: parent
+                visible: !backdrop.vncSuppressed
                 source: sourceImage
                 radius: 48 // fixme variable
                 transparentBorder: false

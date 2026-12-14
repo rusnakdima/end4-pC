@@ -173,8 +173,14 @@ Variants {
             right: true
         }
         color: {
-            if (!bgRoot.wallpaperSuppressed || bgRoot.wallpaperIsVideo)
+            if (!bgRoot.wallpaperSuppressed)
                 return "transparent";
+            // Opaque cover even for video: an external mpvpaper draws on
+            // the Background layer below this Bottom window, and the
+            // VNC pause only freezes its last frame - it would keep
+            // showing through a transparent window. In-shell video and
+            // stills are already cleared above; this cover hides the
+            // external player too.
             return CF.ColorUtils.mix(Appearance.colors.colLayer0, Appearance.colors.colPrimary, 0.75);
         }
         Behavior on color {
@@ -521,6 +527,9 @@ Variants {
             Loader {
                 id: collageLoader
                 anchors.fill: parent
+                // Hidden (not unloaded) while suppressed, like every
+                // other wallpaper surface above.
+                visible: !bgRoot.wallpaperSuppressed
                 active: Collage.enabled
                 sourceComponent: MultipleWalls {
                     screen: bgRoot.screen
@@ -595,7 +604,7 @@ Variants {
             /* Multiple wallpapers editor */
             Loader {
                 anchors.fill: parent
-                active: Collage.enabled && !Config.options.background.widgetsLocked && !GlobalStates.screenLocked && !!collageLoader.item
+                active: Collage.enabled && !bgRoot.wallpaperSuppressed && !Config.options.background.widgetsLocked && !GlobalStates.screenLocked && !!collageLoader.item
                 sourceComponent: MultipleWallsEditor {
                     collage: collageLoader.item
                 }
