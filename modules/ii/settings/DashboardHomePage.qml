@@ -1,13 +1,13 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Qt.labs.folderlistmodel
 import Qt5Compat.GraphicalEffects
 import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
+import qs.modules.common.models
 import Quickshell
 
 Item {
@@ -60,11 +60,17 @@ Item {
 
     readonly property string avatarFolder: expandPath(Config.options.profile.avatarPath)
 
-    FolderListModel {
+    AvatarFolderModel {
         id: avatarFolderModel
-        folder: root.avatarFolder !== "" ? Qt.resolvedUrl(root.avatarFolder) : ""
-        showDirs: false
-        nameFilters: ["*.png", "*.svg", "*.jpg", "*.jpeg", "*.webp", "*.PNG", "*.JPG", "*.JPEG", "*.WEBP"]
+        folder: root.avatarFolder
+        hiddenAvatars: Config.options.profile.hiddenAvatars
+    }
+
+    // Removal only records the avatar; the file stays on disk.
+    function removeAvatar(path) {
+        Config.options.profile.hiddenAvatars = avatarFolderModel.withoutAvatar(path);
+        if (Config.options.profile.avatarPicture === path)
+            Config.options.profile.avatarPicture = "";
     }
 
     function shiftMonth(delta) {
@@ -551,18 +557,19 @@ Item {
                                             spacing: 8
 
                                             Repeater {
-                                                model: avatarFolderModel
+                                                model: avatarFolderModel.avatars
 
                                                 delegate: Item {
                                                     id: avatarCell
-                                                    required property string fileName
-                                                    required property url filePath
+                                                    required property var modelData
 
-                                                    readonly property string cleanPath: FileUtils.trimFileProtocol(filePath.toString())
+                                                    readonly property string cleanPath: String(modelData.filePath)
                                                     readonly property bool selected: cleanPath === Config.options.profile.avatarPicture
 
                                                     width: 58
                                                     height: 58
+
+                                                    HoverHandler { id: avatarCellHover }
 
                                                     Rectangle {
                                                         anchors.fill: parent
@@ -581,7 +588,7 @@ Item {
                                                         anchors.centerIn: parent
                                                         width: 48
                                                         height: 48
-                                                        source: avatarCell.filePath
+                                                        source: avatarCell.cleanPath
                                                         fillMode: Image.PreserveAspectCrop
                                                         asynchronous: true
                                                         cache: true
@@ -604,6 +611,55 @@ Item {
                                                             Qt.callLater(() => { Config.options.profile.avatarPicture = path; });
                                                         }
                                                     }
+
+                                                    // Removal is recorded, not destructive: the
+                                                    // image file stays on disk.
+                                                    Rectangle {
+                                                        visible: avatarCellHover.hovered
+                                                        anchors.right: parent.right
+                                                        anchors.top: parent.top
+                                                        width: 18
+                                                        height: width
+                                                        radius: width / 2
+                                                        color: Appearance.colors.colErrorContainer
+                                                        z: 2
+
+                                                        MaterialSymbol {
+                                                            anchors.centerIn: parent
+                                                            text: "close"
+                                                            iconSize: Appearance.font.pixelSize.smaller
+                                                            color: Appearance.colors.colOnErrorContainer
+                                                        }
+
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: root.removeAvatar(avatarCell.cleanPath)
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            // Add a new avatar straight from the list.
+                                            Rectangle {
+                                                width: 58
+                                                height: 58
+                                                radius: width / 2
+                                                color: "transparent"
+                                                border.width: 1
+                                                border.color: Appearance.colors.colOutlineVariant
+
+                                                MaterialSymbol {
+                                                    anchors.centerIn: parent
+                                                    text: "add"
+                                                    iconSize: Appearance.font.pixelSize.larger
+                                                    color: Appearance.colors.colOnSecondaryContainer
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: avatarDropArea.pickFile()
                                                 }
                                             }
                                         }

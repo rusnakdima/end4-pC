@@ -129,6 +129,7 @@
   "profile": {
     "avatarPath": "",
     "avatarPicture": "",
+    "hiddenAvatars": [],
     "descriptionText": "::distro::",
     "displayName": "",
     "onlinePresets": false,

@@ -5,6 +5,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
+import qs.modules.common.models
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -35,6 +36,13 @@ PopupWindow {
         return Config.options.bar.bottom ? "right" : "left"
     }
     readonly property real bounceRoom: 24
+
+    // Removal only records the avatar; the file stays on disk.
+    function removeAvatar(path) {
+        Config.options.profile.hiddenAvatars = avatarModel.withoutAvatar(path);
+        if (Config.options.profile.avatarPicture === path)
+            Config.options.profile.avatarPicture = "";
+    }
 
     color: "transparent"
     implicitWidth: root.cardWidth + Appearance.sizes.elevationMargin * 2 + (barVertical ? bounceRoom : 0)
@@ -151,11 +159,10 @@ PopupWindow {
         }
     }
 
-    FolderListModel {
+    AvatarFolderModel {
         id: avatarModel
-        folder: root.hasFolder ? Qt.resolvedUrl(Config.options.profile.avatarPath) : ""
-        showDirs: false
-        nameFilters: ["*.png", "*.svg", "*.jpg", "*.jpeg", "*.webp"]
+        folder: Config.options.profile.avatarPath
+        hiddenAvatars: Config.options.profile.hiddenAvatars
     }
 
     Item {
@@ -319,6 +326,25 @@ PopupWindow {
                     }
 
                     RippleButton {
+                        visible: (Config.options.profile.hiddenAvatars ?? []).length > 0
+                        implicitWidth: 30
+                        implicitHeight: 30
+                        buttonRadius: Appearance.rounding.full
+                        onClicked: Config.options.profile.hiddenAvatars = []
+                        contentItem: Item {
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "restore"
+                                iconSize: Appearance.font.pixelSize.normal
+                                color: Appearance.colors.colOnLayer0
+                            }
+                        }
+                        StyledToolTip {
+                            text: Translation.tr("Restore removed avatars")
+                        }
+                    }
+
+                    RippleButton {
                         implicitWidth: 30
                         implicitHeight: 30
                         buttonRadius: Appearance.rounding.full
@@ -386,15 +412,15 @@ PopupWindow {
                         boundsBehavior: Flickable.StopAtBounds
                         cellWidth: root.cell
                         cellHeight: root.cell
-                        model: avatarModel
+                        model: avatarModel.avatars
                         reuseItems: true
 
                         ScrollBar.vertical: StyledScrollBar {}
 
                         delegate: Item {
                             id: tile
-                            required property string filePath
-                            readonly property string path: FileUtils.trimFileProtocol(filePath.toString())
+                            required property var modelData
+                            readonly property string path: String(modelData.filePath)
                             readonly property bool selected: tile.path === Config.options.profile.avatarPicture
                             width: root.cell
                             height: root.cell
@@ -414,7 +440,7 @@ PopupWindow {
 
                                 Image {
                                     anchors.fill: parent
-                                    source: tile.filePath
+                                    source: tile.path
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
                                     cache: true
@@ -463,6 +489,34 @@ PopupWindow {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: Config.options.profile.avatarPicture = tile.path
+                            }
+
+                            // Removal is recorded, not destructive: the image
+                            // file stays on disk and can be restored.
+                            Rectangle {
+                                visible: tileArea.containsMouse
+                                anchors.right: avatarClip.right
+                                anchors.top: avatarClip.top
+                                anchors.rightMargin: -2
+                                anchors.topMargin: -2
+                                width: 20
+                                height: width
+                                radius: width / 2
+                                color: Appearance.colors.colErrorContainer
+                                z: 3
+
+                                MaterialSymbol {
+                                    anchors.centerIn: parent
+                                    text: "close"
+                                    iconSize: Appearance.font.pixelSize.small
+                                    color: Appearance.colors.colOnErrorContainer
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.removeAvatar(tile.path)
+                                }
                             }
                         }
                     }

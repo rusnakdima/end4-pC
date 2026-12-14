@@ -543,6 +543,9 @@ Singleton {
             property JsonObject profile: JsonObject {
                 property string avatarPath: ""
                 property string avatarPicture: ""
+                // Avatars removed from the pickers. Recorded, not deleted:
+                // the files stay on disk and can be restored from the UI.
+                property list<string> hiddenAvatars: []
                 property string descriptionText: "::distro::"
                 property string displayName: ""
                 property bool onlinePresets: false

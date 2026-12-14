@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
-import Qt.labs.folderlistmodel
 import qs
 import qs.services
 import qs.modules.common
@@ -93,11 +92,17 @@ ContentPage {
         if (Config.options.profile.onlinePresets) page.refreshOnlinePresets()
     }
 
-    FolderListModel {
+    AvatarFolderModel {
         id: avatarFolderModel
-        folder: Config.options.profile.avatarPath !== "" ? Qt.resolvedUrl(Config.options.profile.avatarPath) : ""
-        showDirs: false
-        nameFilters: ["*.png", "*.svg", "*.jpg", "*.jpeg", "*.webp"]
+        folder: Config.options.profile.avatarPath
+        hiddenAvatars: Config.options.profile.hiddenAvatars
+    }
+
+    // Removal only records the avatar; the file stays on disk.
+    function removeAvatar(path) {
+        Config.options.profile.hiddenAvatars = avatarFolderModel.withoutAvatar(path);
+        if (Config.options.profile.avatarPicture === path)
+            Config.options.profile.avatarPicture = "";
     }
 
     Process {
@@ -369,21 +374,24 @@ ContentPage {
                         spacing: 8
 
                         Repeater {
-                            model: avatarFolderModel
+                            model: avatarFolderModel.avatars
                             delegate: Rectangle {
-                                required property string fileName
-                                required property string filePath
+                                id: avatarTile
+                                required property var modelData
+                                readonly property string filePath: String(modelData.filePath)
+                                property bool isSelected: filePath === Config.options.profile.avatarPicture
+
                                 width: 64
                                 height: 64
                                 radius: width / 2
                                 color: Appearance.colors.colLayer2
 
-                                property bool isSelected: FileUtils.trimFileProtocol(filePath.toString()) === Config.options.profile.avatarPicture
+                                HoverHandler { id: avatarHover }
 
                                 Image {
                                     id: avatarImage
                                     anchors.fill: parent
-                                    source: filePath
+                                    source: avatarTile.filePath
                                     fillMode: Image.PreserveAspectCrop
                                     sourceSize.width: avatarImage.width * 2
                                     sourceSize.height: avatarImage.height * 2
@@ -417,8 +425,57 @@ ContentPage {
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: Config.options.profile.avatarPicture = FileUtils.trimFileProtocol(filePath.toString())
+                                    onClicked: Config.options.profile.avatarPicture = avatarTile.filePath
                                 }
+
+                                // Removal is recorded, not destructive: the image
+                                // file stays on disk and can be restored below.
+                                Rectangle {
+                                    visible: avatarHover.hovered
+                                    z: 2
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    width: 20
+                                    height: width
+                                    radius: width / 2
+                                    color: Appearance.colors.colErrorContainer
+
+                                    MaterialSymbol {
+                                        anchors.centerIn: parent
+                                        text: "close"
+                                        iconSize: Appearance.font.pixelSize.small
+                                        color: Appearance.colors.colOnErrorContainer
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: page.removeAvatar(avatarTile.filePath)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Add a new avatar straight from the list.
+                        Rectangle {
+                            width: 64
+                            height: 64
+                            radius: width / 2
+                            color: Appearance.colors.colLayer2
+                            border.width: 1
+                            border.color: Appearance.colors.colOutlineVariant
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "add"
+                                iconSize: Appearance.font.pixelSize.larger
+                                color: Appearance.colors.colOnLayer1
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: avatarDropArea.pickFile()
                             }
                         }
                     }
@@ -441,6 +498,29 @@ ContentPage {
                             text: Translation.tr("Pick a folder above to see avatars here")
                             font.pixelSize: Appearance.font.pixelSize.smaller
                             color: Appearance.colors.colSubtext
+                        }
+                    }
+                }
+
+                RippleButton {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    Layout.rightMargin: 8
+                    implicitHeight: 42
+                    visible: (Config.options.profile.hiddenAvatars ?? []).length > 0
+                    buttonRadius: Appearance.rounding.small
+                    onClicked: Config.options.profile.hiddenAvatars = []
+                    contentItem: RowLayout {
+                        spacing: 10
+                        MaterialSymbol {
+                            text: "restore"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Appearance.colors.colOnLayer1
+                        }
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: Translation.tr("Restore removed avatars")
+                            color: Appearance.colors.colOnLayer1
                         }
                     }
                 }
