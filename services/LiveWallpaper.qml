@@ -38,6 +38,14 @@ Singleton {
     property bool manualPaused: false
     property bool powerPaused: false
     property bool vncPaused: false
+    // While a VNC client is connected the external player is stopped
+    // outright (not just paused): a paused mpvpaper keeps showing its
+    // last frame, and some VNC views kept displaying it. The flags
+    // remember how to bring it back on disconnect, including whether
+    // it was already manually paused before the stop.
+    property bool vncStoppedPlayer: false
+    property bool vncStoppedWhileManualPaused: false
+    property bool restorePauseAfterVnc: false
     // Held while a full-screen overlay (the launcher/overview) is open. The
     // overlay's transparent top layer would otherwise repaint at video rate
     // and make the launcher hitch.
@@ -99,7 +107,33 @@ sk.close()`
     function stopExternalPlayer() {
         root.mpvAvailable = false;
         root.manualPaused = false;
+        root.vncStoppedPlayer = false;
+        root.vncStoppedWhileManualPaused = false;
+        root.restorePauseAfterVnc = false;
         Quickshell.execDetached([Directories.videoWallpaperScriptPath, "--stop"]);
+    }
+
+    function stopPlayerForVnc() {
+        if (root.inShell || root.previewing || root.queryInFlight) return;
+        if (root.vncStoppedPlayer) return;
+        root.vncStoppedPlayer = true;
+        root.vncStoppedWhileManualPaused = root.manualPaused;
+        root.mpvAvailable = false;
+        Quickshell.execDetached([Directories.videoWallpaperScriptPath, "--stop"]);
+    }
+
+    function restorePlayerAfterVnc() {
+        if (!root.vncStoppedPlayer) return;
+        root.vncStoppedPlayer = false;
+        root.restorePauseAfterVnc = root.vncStoppedWhileManualPaused;
+        root.vncStoppedWhileManualPaused = false;
+        if (root.restorePauseAfterVnc) root.manualPaused = true;
+        if (root.inShell || root.previewing || root.queryInFlight) return;
+        if (!root.configuredIsVideo()) return;
+        Quickshell.execDetached([Directories.videoWallpaperScriptPath,
+            String(Config.options.background.wallpaperPath)]);
+        root.refresh();
+        recoveryTimer.restart();
     }
 
     onInShellChanged: {
@@ -189,6 +223,8 @@ sk.close()`
 
     function setPaused(value) {
         root.manualPaused = value;
+        // A manual toggle wins over a pending post-VNC pause restore.
+        root.restorePauseAfterVnc = false;
     }
 
     // Every reason reaches the external player through the effective state,
@@ -489,7 +525,17 @@ sk.close()`
                     root.mpvAvailable = reply.error === "success";
                     if (root.mpvAvailable) {
                         const mpvPaused = reply.data === true;
-                        if (root.vncPaused || root.powerPaused || root.uiPaused) {
+                        if (root.restorePauseAfterVnc) {
+                            // Player restarted after a VNC stop: put the
+                            // pause the user had before VNC back, instead
+                            // of adopting the fresh player's "playing".
+                            root.manualPaused = true;
+                            if (mpvPaused) {
+                                root.restorePauseAfterVnc = false;
+                            } else {
+                                root.syncPlayer();
+                            }
+                        } else if (root.vncPaused || root.powerPaused || root.uiPaused) {
                             // A policy owns the state. A freshly restarted
                             // player reports "playing", so re-assert the pause
                             // without turning it into a manual one.
@@ -534,6 +580,9 @@ sk.close()`
     // supervisor itself is the long-term keeper.
     function ensureExternalPlayer(): void {
         if (root.inShell || root.previewing || root.queryInFlight) return;
+        // A player stopped for a connected VNC client stays stopped
+        // until the client disconnects (restorePlayerAfterVnc).
+        if (root.vncStoppedPlayer || root.vncSuppressesWallpaper) return;
         if (!root.configuredIsVideo()) return;
         if (root.mpvAvailable) return;
         Quickshell.execDetached([Directories.videoWallpaperScriptPath,
@@ -570,10 +619,19 @@ sk.close()`
 
     onShouldPauseForPowerChanged: root.powerPaused = root.shouldPauseForPower
 
-    // VNC suppression pauses the video for as long as a client is connected.
-    onVncSuppressesWallpaperChanged: root.vncPaused = root.vncSuppressesWallpaper
+    // VNC suppression hides the video for as long as a client is
+    // connected: pause it and stop the external player outright, then
+    // bring the configured wallpaper back on disconnect.
+    onVncSuppressesWallpaperChanged: {
+        root.vncPaused = root.vncSuppressesWallpaper;
+        if (root.vncSuppressesWallpaper)
+            root.stopPlayerForVnc();
+        else
+            root.restorePlayerAfterVnc();
+    }
     Component.onCompleted: {
         root.vncPaused = root.vncSuppressesWallpaper;
+        if (root.vncSuppressesWallpaper) root.stopPlayerForVnc();
         if (Config.ready) ensureStartTimer.restart();
     }
 
