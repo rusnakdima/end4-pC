@@ -1200,6 +1200,20 @@ if [[ $keybinds_only -eq 0 ]]; then
         fi
     fi
 
+    # Touchpad tap ripple observer: the observer script ships inside the
+    # synced Quickshell config; only its unit is deployed here, enabled via
+    # default.target.wants exactly like the lock guard above.
+    if [[ $dry_run -eq 0 ]]; then
+        tap_unit="$config_home/systemd/user/end4pc-touchpad-tap-ripple.service"
+        tap_want="$config_home/systemd/user/default.target.wants/end4pc-touchpad-tap-ripple.service"
+        install -Dm644 "$src/systemd/user/end4pc-touchpad-tap-ripple.service" "$tap_unit"
+        mkdir -p "$(dirname "$tap_want")"
+        ln -sfn ../end4pc-touchpad-tap-ripple.service "$tap_want"
+        if [[ $(id -u) -eq 0 ]]; then
+            chown "$TARGET_USER:" "$tap_unit" "$tap_want" 2>/dev/null || true
+        fi
+    fi
+
     if [[ $dry_run -eq 0 ]]; then
         systemctl --user daemon-reload 2>/dev/null || true
     fi

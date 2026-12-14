@@ -209,6 +209,7 @@ install_packages() {
         dnsmasq        # DHCP/DNS for ap0 (helper runs its own instance)
         iptables       # AIC_AP_FWD / AIC_AP_NAT chains
         python         # aic-hotspot status: client list (leases ∩ station dump)
+        python-evdev   # touchpad-tap-ripple.py: 3/4/5-finger tap observer
         ${EXTRA_PKGS[@]+"${EXTRA_PKGS[@]}"}
     )
 

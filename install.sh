@@ -385,6 +385,36 @@ install_lock_guard() {
 }
 
 # ---------------------------------------------------------------------------
+# Touchpad tap ripple observer
+# ---------------------------------------------------------------------------
+# Watches multitouch tap gestures (3/4/5 fingers) and fires the Mouse click
+# ripple shortcuts. The observer script itself ships inside the deployed
+# Quickshell config (scripts/touchpad-tap-ripple.py), so only the unit needs
+# installing here; enable it via default.target.wants like the lock guard.
+install_touchpad_tap_ripple() {
+    echo "[install] Deploying touchpad tap ripple observer..."
+    local unit_dir="$TARGET_HOME/.config/systemd/user"
+    local wants_dir="$unit_dir/default.target.wants"
+
+    install -Dm644 "$SOURCE_DIR/systemd/user/end4pc-touchpad-tap-ripple.service" \
+        "$unit_dir/end4pc-touchpad-tap-ripple.service"
+    mkdir -p "$wants_dir"
+    ln -sfn ../end4pc-touchpad-tap-ripple.service \
+        "$wants_dir/end4pc-touchpad-tap-ripple.service"
+
+    if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" ]]; then
+        chown "$TARGET_USER:" \
+            "$unit_dir/end4pc-touchpad-tap-ripple.service" \
+            "$wants_dir/end4pc-touchpad-tap-ripple.service" 2>/dev/null || true
+    fi
+
+    if [[ "${TARGET_USER:-}" == "$(id -un)" ]]; then
+        systemctl --user daemon-reload 2>/dev/null || true
+        systemctl --user enable --now end4pc-touchpad-tap-ripple.service 2>/dev/null || true
+    fi
+}
+
+# ---------------------------------------------------------------------------
 # Hyprland config
 # ---------------------------------------------------------------------------
 # The theme owns the Hyprland config: it ships the managed files under
@@ -1786,6 +1816,8 @@ main() {
     install_qs_config
     step "Installing lock guard"
     install_lock_guard
+    step "Installing touchpad tap ripple observer"
+    install_touchpad_tap_ripple
     step "Deploying Hyprland config"
     install_hyprland_config
     step "Deploying WirePlumber config"

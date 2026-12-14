@@ -203,6 +203,24 @@ class TapRippleDaemonWiringTest(unittest.TestCase):
         self.assertIn("ABS_MT_TRACKING_ID", text)
         self.assertIn('"touchpad"', text)
 
+    def test_user_unit_runs_the_observer_script(self):
+        unit = (REPO / "systemd/user/end4pc-touchpad-tap-ripple.service").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            "ExecStart=/usr/bin/python3 "
+            "%h/.config/quickshell/end4-pC/scripts/touchpad-tap-ripple.py", unit)
+        self.assertIn("Restart=always", unit)
+
+    def test_installer_deploys_and_enables_the_unit(self):
+        for name in ("install.sh", "sync.sh"):
+            text = (REPO / name).read_text(encoding="utf-8")
+            self.assertIn("end4pc-touchpad-tap-ripple.service", text, name)
+            self.assertIn("default.target.wants", text, name)
+
+    def test_python_evdev_is_a_declared_package(self):
+        self.assertIn("python-evdev", (REPO / "install-system.sh").read_text(
+            encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
