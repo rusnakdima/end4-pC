@@ -20,9 +20,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -80,6 +82,52 @@ def sudo(argv: list[str], timeout: int = 40) -> tuple[int, str]:
 
 def has(cmd: str) -> bool:
     return shutil.which(cmd) is not None
+
+
+def parse_json_value(text: str):
+    """Parse helper JSON, tolerating noise merged onto stdout/stderr.
+
+    The helpers behind this menu (end4pc-vnc, bluez-state.py, aic-hotspot)
+    speak JSON on stdout for their QML/ctl callers, but run() concatenates
+    stderr into the captured text, so a warning or a sudo prompt can sit
+    next to the payload. Extract the outermost JSON value instead of
+    failing (and then showing the first line of raw JSON) on such noise.
+    Returns None when there is no parseable JSON value.
+    """
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return None
+    try:
+        return json.loads(cleaned)
+    except ValueError:
+        pass
+    starts = [idx for idx in (cleaned.find("{"), cleaned.find("[")) if idx != -1]
+    if not starts:
+        return None
+    start = min(starts)
+    end = max(cleaned.rfind("}"), cleaned.rfind("]"))
+    if end <= start:
+        return None
+    try:
+        return json.loads(cleaned[start : end + 1])
+    except ValueError:
+        return None
+
+
+def yes_no(value) -> str:
+    """Render a boolean-ish config/state value as yes/no (never True/False/?? )."""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if value is None or value == "":
+        return "?"
+    return str(value)
+
+
+def first_line(text: str) -> str:
+    for line in (text or "").splitlines():
+        if line.strip():
+            return line.strip()
+    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -162,24 +210,380 @@ def choose(items: list[str], label: str = "Number") -> str | None:
 # ---------------------------------------------------------------------------
 # VNC
 # ---------------------------------------------------------------------------
+def _vnc_error(data) -> str:
+    """Error string from a VNC helper reply, if this is an error reply at all."""
+    if isinstance(data, dict) and data.get("error") and "config" not in data and "serviceActive" not in data:
+        return str(data["error"])
+    return ""
+
+
+def _vnc_capture_text(cfg: dict) -> str:
+    cap = cfg.get("capture") or {}
+    mode = cap.get("mode") or "?"
+    if mode == "single":
+        return f"single ({cap.get('output') or '?'})"
+    if mode == "headless":
+        headless = cap.get("headless") or {}
+        size = f"{headless.get('width', '?')}x{headless.get('height', '?')}"
+        mirror = headless.get("mirror") or "-"
+        return f"headless ({size}, mirror {mirror})"
+    return str(mode)
+
+
+def _vnc_client_lines(clients) -> list[str]:
+    if not isinstance(clients, list) or not clients:
+        return ["  none connected"]
+    lines: list[str] = []
+    for client in clients:
+        if not isinstance(client, dict):
+            continue
+        who = client.get("username") or "(unnamed)"
+        address = client.get("address") or "unknown"
+        details = [f"{who} <{client.get('id') or '?'}>", str(address)]
+        kind = client.get("kind") or ""
+        iface = client.get("interface") or ""
+        if kind:
+            details.append(f"via {kind}" + (f" {iface}" if iface else ""))
+        since = client.get("connectedSince") or ""
+        uptime = client.get("uptimeSeconds")
+        extra = ""
+        if since:
+            extra = f" since {since}"
+        if isinstance(uptime, (int, float)):
+            seconds = int(uptime)
+            if seconds >= 3600:
+                extra += f" ({seconds // 3600}h {(seconds % 3600) // 60}m)"
+            elif seconds >= 60:
+                extra += f" ({seconds // 60}m {seconds % 60}s)"
+            else:
+                extra += f" ({seconds}s)"
+        lines.append("  - " + "  ".join(details) + extra)
+    return lines or ["  none connected"]
+
+
+def vnc_summary_lines(data: dict) -> list[str]:
+    """Short header lines for menus/`status`, from one parsed status payload.
+
+    Correctness notes vs. the old version:
+    - TLS is reported from config (network.tls), not tlsReady: tlsReady only
+      says certificate files exist on disk, so it claimed "TLS: True" while
+      TLS was disabled in the saved config.
+    - Listen addresses come from listenAddresses (what the service binds,
+      honouring bindMode), falling back to detected addresses.
+    - Autostart shows systemd-enabled and the config flag separately, and
+      flags it when the two disagree instead of printing both unexplained.
+    - Payload `errors` (invalid config, missing wayvnc/service, ...) are
+      shown instead of being silently dropped.
+    """
+    cfg = data.get("config") or {}
+    net = cfg.get("network") or {}
+    active = data.get("serviceActive")
+    enabled = data.get("serviceEnabled")
+    installed = data.get("serviceInstalled")
+    autostart_cfg = cfg.get("autostart")
+    state = str(data.get("serviceState") or "")
+    service_text = "active" if active is True else "inactive" if active is False else "?"
+    service_line = f"VNC service : {service_text}"
+    if state and state != "unknown":
+        service_line += f" [{state}]"
+    service_line += (
+        f", autostart(systemd)={yes_no(enabled)}"
+        f", autostart(config)={yes_no(autostart_cfg)}"
+    )
+    if installed is False:
+        service_line += ", service not installed"
+    lines = [service_line]
+    if isinstance(autostart_cfg, bool) and isinstance(enabled, bool) and autostart_cfg != enabled:
+        lines.append("VNC autostart mismatch: config and systemd disagree (VNC menu 3 syncs them)")
+    clients = data.get("clients", [])
+    client_count = len(clients) if isinstance(clients, list) else "?"
+    names = [
+        str(c.get("username") or c.get("address") or c.get("id"))
+        for c in clients
+        if isinstance(c, dict)
+    ] if isinstance(clients, list) else []
+    client_line = f"Clients     : {client_count} connected"
+    if names:
+        client_line += f" ({', '.join(names)})"
+    lines.append(client_line)
+    lines.append(f"Capture     : {_vnc_capture_text(cfg)}")
+    lines.append(
+        f"Port        : {net.get('port', '?')}  "
+        f"(bind {net.get('bindMode', '?')}, TLS {yes_no(net.get('tls'))}, auth {yes_no(net.get('auth'))})"
+    )
+    listen = data.get("listenAddresses")
+    if not isinstance(listen, list) or not listen:
+        listen = data.get("addresses")
+    listen_text = ", ".join(str(addr) for addr in listen) if isinstance(listen, list) and listen else "?"
+    lines.append(f"Listen      : {listen_text}")
+    errors = data.get("errors")
+    if isinstance(errors, list):
+        lines.extend(f"VNC problem : {err}" for err in errors if err)
+    return lines
+
+
 def vnc_summary() -> list[str]:
     code, text = run([VNC_TOOL, "status"], timeout=12)
-    if code != 0:
-        return [f"VNC: unavailable ({text.splitlines()[0] if text else 'error'})"]
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        return [f"VNC: {text.splitlines()[0] if text else 'unknown'}"]
+    data = parse_json_value(text)
+    if not isinstance(data, dict):
+        detail = first_line(text) or "error"
+        return [f"VNC: unavailable ({detail})"]
+    error = _vnc_error(data)
+    if error:
+        return [f"VNC: unavailable ({error})"]
+    if code != 0 and "config" not in data and "serviceActive" not in data:
+        return [f"VNC: unavailable ({first_line(text) or 'error'})"]
+    return vnc_summary_lines(data)
+
+
+def format_vnc_status(data: dict) -> str:
+    """Full human-readable VNC status (menu option 1); never raw JSON."""
+    cfg = data.get("config") or {}
+    net = cfg.get("network") or {}
+    encoding = cfg.get("encoding") or {}
+    input_cfg = cfg.get("input") or {}
+    behavior = cfg.get("behavior") or {}
+    active = data.get("serviceActive")
+    enabled = data.get("serviceEnabled")
+    installed = data.get("serviceInstalled")
+    autostart_cfg = cfg.get("autostart")
+    state = str(data.get("serviceState") or "")
+    service_text = "active" if active is True else "inactive" if active is False else "?"
+    lines = [f"Service     : {service_text}" + (f" [{state}]" if state and state != "unknown" else "")]
+    lines.append(f"Installed   : {yes_no(installed)} (wayvnc.service for this user)")
+    lines.append(
+        f"Autostart   : systemd={yes_no(enabled)}, config={yes_no(autostart_cfg)}"
+    )
+    if isinstance(autostart_cfg, bool) and isinstance(enabled, bool) and autostart_cfg != enabled:
+        lines.append("  mismatch: config and systemd disagree - use VNC menu 3 (Autostart on/off) to sync")
+    host_bits = [str(data[k]) for k in ("hostname",) if data.get(k)]
+    if cfg.get("desktopName"):
+        host_bits.append(f"desktop '{cfg['desktopName']}'")
+    if host_bits:
+        lines.append(f"Host        : {', '.join(host_bits)}")
+    version = data.get("version")
+    if isinstance(version, dict) and version:
+        version_text = ", ".join(f"{k}={v}" for k, v in version.items() if isinstance(v, (str, int, float)))
+        if version_text:
+            lines.append(f"wayvnc      : {version_text}")
+    elif isinstance(version, str) and version:
+        lines.append(f"wayvnc      : {version}")
+
+    port = net.get("port", "?")
+    listen = data.get("listenAddresses")
+    if not isinstance(listen, list):
+        listen = []
+    if listen:
+        lines.append(
+            "Listen      : " + ", ".join(f"{addr}:{port}" for addr in listen)
+            + f"  (bind {net.get('bindMode', '?')}, port {port})"
+        )
+    else:
+        lines.append(f"Listen      : none detected (bind {net.get('bindMode', '?')}, port {port})")
+    detected = data.get("detected")
+    if isinstance(detected, list) and detected:
+        bits = []
+        for entry in detected:
+            if isinstance(entry, dict):
+                bit = f"{entry.get('kind', '?')} {entry.get('address', '?')}"
+                if entry.get("interface"):
+                    bit += f" ({entry['interface']})"
+                bits.append(bit)
+        if bits:
+            lines.append("Detected    : " + "; ".join(bits))
+
+    tls_on = net.get("tls")
+    auth_bits = [f"auth {'on' if net.get('auth') else 'off'}" if isinstance(net.get("auth"), bool) else f"auth {yes_no(net.get('auth'))}"]
+    if net.get("pam"):
+        auth_bits.append("PAM on")
+    if data.get("hasPassword") is not None:
+        auth_bits.append("password set" if data.get("hasPassword") else "no password set")
+    if net.get("username"):
+        auth_bits.append(f"user {net['username']}")
+    lines.append("Security    : " + ", ".join(auth_bits))
+    if tls_on is True:
+        tls_bits = ["TLS on", f"certificate ready {yes_no(data.get('tlsReady'))}"]
+        if data.get("fingerprint"):
+            tls_bits.append(f"SHA256 {data['fingerprint']}")
+        lines.append("TLS         : " + ", ".join(tls_bits))
+    elif tls_on is False:
+        lines.append("TLS         : off")
+    else:
+        lines.append(f"TLS         : {yes_no(tls_on)}")
+
+    lines.append(f"Capture     : {_vnc_capture_text(cfg)}")
+    if encoding:
+        enc_bits = []
+        if "maxFps" in encoding:
+            enc_bits.append(f"max {encoding['maxFps']} fps")
+        if "renderCursor" in encoding:
+            enc_bits.append(f"cursor {yes_no(encoding['renderCursor'])}")
+        if "gpu" in encoding:
+            enc_bits.append(f"GPU {yes_no(encoding['gpu'])}")
+        if "disableResizing" in encoding:
+            enc_bits.append(f"client resize disabled {yes_no(encoding['disableResizing'])}")
+        if enc_bits:
+            lines.append("Encoding    : " + ", ".join(enc_bits))
+    if input_cfg:
+        inp_bits = []
+        if "enabled" in input_cfg:
+            inp_bits.append("remote input on" if input_cfg["enabled"] else "view-only (remote input off)")
+        if input_cfg.get("seat"):
+            inp_bits.append(f"seat {input_cfg['seat']}")
+        if inp_bits:
+            lines.append("Input       : " + ", ".join(inp_bits))
+    if behavior:
+        beh_bits = []
+        if "lockOnDisconnect" in behavior:
+            beh_bits.append(f"lock on disconnect {yes_no(behavior['lockOnDisconnect'])}")
+        if "logLevel" in behavior:
+            beh_bits.append(f"log level {behavior['logLevel']}")
+        if beh_bits:
+            lines.append("Behaviour   : " + ", ".join(beh_bits))
+
+    outputs = data.get("outputs")
+    lines.append("Outputs:")
+    if isinstance(outputs, list) and outputs:
+        for output in outputs:
+            if not isinstance(output, dict):
+                lines.append(f"  - {output}")
+                continue
+            text = str(output.get("name") or "?")
+            if output.get("width") and output.get("height"):
+                text += f"  {output['width']}x{output['height']}"
+                if output.get("refresh"):
+                    refresh = output["refresh"]
+                    refresh_text = str(int(refresh)) if float(refresh).is_integer() else str(refresh)
+                    text += f"@{refresh_text}"
+            tags = []
+            if output.get("focused"):
+                tags.append("focused")
+            if output.get("disabled"):
+                tags.append("disabled")
+            if output.get("headless"):
+                tags.append("headless")
+            mirror = output.get("mirrorOf")
+            if mirror and mirror != "none":
+                tags.append(f"mirror of {mirror}")
+            if tags:
+                text += f"  ({', '.join(tags)})"
+            lines.append(f"  - {text}")
+    else:
+        wayvnc_outputs = data.get("wayvncOutputs")
+        names = []
+        if isinstance(wayvnc_outputs, list):
+            for output in wayvnc_outputs:
+                if isinstance(output, dict) and output.get("name"):
+                    names.append(str(output["name"]))
+                elif isinstance(output, str):
+                    names.append(output)
+        if names:
+            lines.append("  - " + ", ".join(names))
+        else:
+            lines.append("  none reported (service stopped, or no Hyprland session visible)")
+
     clients = data.get("clients", [])
-    cfg = data.get("config", {})
-    return [
-        f"VNC service : active={data.get('serviceActive', '?')} enabled={data.get('serviceEnabled', '?')} "
-        f"state={data.get('serviceState', '?')} autostart={cfg.get('autostart', '?')}",
-        f"Clients     : {len(clients) if isinstance(clients, list) else clients}",
-        f"Capture     : {cfg.get('capture', {}).get('mode', '?')}",
-        f"Port        : {cfg.get('network', {}).get('port', '?')}  (TLS: {data.get('tlsReady', '?')})",
-        f"Address     : {', '.join(data.get('addresses', [])) or '?'}",
-    ]
+    count = len(clients) if isinstance(clients, list) else 0
+    lines.append(f"Clients     : {count} connected")
+    lines.extend(_vnc_client_lines(clients))
+
+    errors = data.get("errors")
+    if isinstance(errors, list) and errors:
+        lines.append("Problems:")
+        lines.extend(f"  - {err}" for err in errors if err)
+    else:
+        lines.append("Problems    : none")
+    return "\n".join(lines)
+
+
+def vnc_status_text() -> str:
+    code, text = run([VNC_TOOL, "status"], timeout=15)
+    data = parse_json_value(text)
+    if isinstance(data, dict):
+        error = _vnc_error(data)
+        if error:
+            return f"VNC status unavailable: {error}"
+        if "config" in data or "serviceActive" in data:
+            return format_vnc_status(data)
+    if code != 0:
+        return f"VNC status unavailable ({first_line(text) or 'error'})"
+    return text or "(no output)"
+
+
+def format_vnc_doctor(code: int, text: str) -> str:
+    """Doctor reply -> [OK]/[FAIL] lines; never the raw checks JSON."""
+    data = parse_json_value(text)
+    if isinstance(data, dict) and isinstance(data.get("checks"), list):
+        checks = [c for c in data["checks"] if isinstance(c, dict)]
+        failed = [c for c in checks if not c.get("ok")]
+        if failed:
+            header = f"Result: FAILED - {len(failed)} of {len(checks)} checks failed"
+        else:
+            header = f"Result: OK - all {len(checks)} checks passed"
+        lines = [header, ""]
+        for check in checks:
+            mark = "OK  " if check.get("ok") else "FAIL"
+            detail = str(check.get("detail") or "").strip()
+            lines.append(f"[{mark}] {check.get('name', '?')}" + (f" - {detail}" if detail else ""))
+        error = _vnc_error(data)
+        if error:
+            lines.append(f"Error: {error}")
+        return "\n".join(lines)
+    if isinstance(data, dict) and data.get("error"):
+        return f"VNC doctor unavailable: {data['error']}"
+    return text or f"(doctor failed with exit code {code})"
+
+
+def format_vnc_clients(code: int, text: str) -> str:
+    data = parse_json_value(text)
+    clients = None
+    if isinstance(data, dict):
+        clients = data.get("clients")
+        if clients is None and data.get("error"):
+            return f"Cannot list clients: {data['error']}"
+    elif isinstance(data, list):
+        clients = data
+    if isinstance(clients, list):
+        if not clients:
+            return "No clients connected."
+        lines = [f"{len(clients)} client(s) connected:"]
+        lines.extend(_vnc_client_lines(clients))
+        return "\n".join(lines)
+    if code != 0:
+        return f"Cannot list clients ({first_line(text) or 'error'})"
+    return text or "No clients connected."
+
+
+def vnc_action_text(code: int, text: str, label: str) -> str:
+    """Service/disconnect helper replies -> one short human result.
+
+    On success the VNC helper embeds the *entire* post-action status
+    payload (config, monitors with every mode, ...); the old code printed
+    that blob verbatim. Show only the outcome, plus the short summary
+    lines derived from the embedded status.
+    """
+    data = parse_json_value(text)
+    if isinstance(data, dict):
+        error = data.get("error")
+        if error or data.get("ok") is False:
+            result = f"{label} FAILED"
+            if error:
+                result += f": {error}"
+            if isinstance(data.get("disconnected"), int):
+                result += f"\nDisconnected before the failure: {data['disconnected']}"
+            return result
+        lines = [f"{label}: OK"]
+        if isinstance(data.get("disconnected"), int):
+            lines.append(f"Disconnected: {data['disconnected']} client(s)")
+        status = data.get("status")
+        if isinstance(status, dict) and ("config" in status or "serviceActive" in status):
+            lines.append("")
+            lines.extend(vnc_summary_lines(status))
+        return "\n".join(lines)
+    result = f"{label}: {'OK' if code == 0 else 'FAILED'}"
+    if text:
+        result += f"\n{text}"
+    return result
 
 
 def vnc_menu() -> None:
@@ -197,30 +601,31 @@ def vnc_menu() -> None:
         if choice == "0":
             return
         if choice == "1":
-            output("VNC status", run([VNC_TOOL, "status"], timeout=15)[1])
+            output("VNC status", vnc_status_text())
         elif choice == "2":
             action = choose(["start", "stop", "restart"], "Action")
             if action:
                 code, text = run([VNC_TOOL, "service", action], timeout=60)
-                note(f"service {action}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+                note(vnc_action_text(code, text, f"Service {action}"))
         elif choice == "3":
             action = choose(["autostart-on", "autostart-off"], "Action")
             if action:
                 code, text = run([VNC_TOOL, "service", action], timeout=30)
-                note(f"{action}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+                note(vnc_action_text(code, text, "Autostart on" if action.endswith("-on") else "Autostart off"))
         elif choice == "4":
             code, text = run([VNC_TOOL, "clients"], timeout=15)
-            print(text)
+            print(f"\nConnected clients:\n{format_vnc_clients(code, text)}")
             if confirm("Disconnect all clients?"):
                 code, text = run([VNC_TOOL, "disconnect-all"], timeout=20)
-                note(f"Disconnect all: {'OK' if code == 0 else 'FAILED'}\n{text}")
+                note(vnc_action_text(code, text, "Disconnect all"))
             else:
                 client_id = ask("Client id (empty to cancel)", "")
                 if client_id:
                     code, text = run([VNC_TOOL, "disconnect", client_id], timeout=20)
-                    note(f"Disconnect {client_id}: {'OK' if code == 0 else 'FAILED'}\n{text}")
+                    note(vnc_action_text(code, text, f"Disconnect {client_id}"))
         elif choice == "5":
-            output("VNC doctor", run([VNC_TOOL, "doctor"], timeout=60)[1])
+            code, text = run([VNC_TOOL, "doctor"], timeout=60)
+            output("VNC doctor", format_vnc_doctor(code, text))
         elif choice == "6":
             output("VNC service log", run([VNC_TOOL, "log"], timeout=20)[1])
         elif choice == "7":
@@ -238,6 +643,19 @@ def wifi_backend() -> str:
     return ""
 
 
+def split_nmcli_t(line: str, maxsplit: int = -1) -> list[str]:
+    """Split one `nmcli -t` line on unescaped ':' and unescape the fields.
+
+    nmcli escapes literal colons inside values as '\\:' (SSID / connection
+    names may contain colons). The old plain split(':') truncated such
+    names - and, for 'forget', passed a truncated name to
+    `nmcli connection delete`.
+    """
+    # re.split uses maxsplit=0 for "no limit" (unlike str.split's -1).
+    parts = re.split(r"(?<!\\):", line, maxsplit=maxsplit if maxsplit >= 0 else 0)
+    return [part.replace("\\:", ":").replace("\\\\", "\\") for part in parts]
+
+
 def wifi_summary() -> list[str]:
     backend = wifi_backend()
     if not backend:
@@ -246,12 +664,13 @@ def wifi_summary() -> list[str]:
         code, text = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"], timeout=10)
         lines = [f"Wi-Fi ({backend}):"]
         for line in text.splitlines():
-            parts = line.split(":")
-            if len(parts) > 1 and parts[1] in ("wifi", "wireless"):
-                lines.append("  " + line.replace(":", "  "))
+            parts = split_nmcli_t(line)
+            if len(parts) >= 4 and parts[1] in ("wifi", "wireless"):
+                # DEVICE TYPE STATE CONNECTION, with colons in names intact.
+                lines.append(f"  {parts[0]}  {parts[1]}  {parts[2]}  {parts[3]}")
         return lines if len(lines) > 1 else ["Wi-Fi: no wireless device found"]
     code, text = run(["iwctl", "station", "wlan0", "show"], timeout=10)
-    return [f"Wi-Fi (iwctl): {text.splitlines()[0] if text else 'unknown'}"]
+    return [f"Wi-Fi (iwctl): {first_line(text) or 'unknown'}"]
 
 
 def wifi_menu() -> None:
@@ -285,7 +704,7 @@ def wifi_menu() -> None:
                 )
                 print("\n  IN-USE  SSID                            SIGNAL  SECURITY")
                 for line in text.splitlines():
-                    parts = line.split(":", 3)
+                    parts = split_nmcli_t(line, maxsplit=3)
                     if len(parts) == 4:
                         print(f"  {parts[0]:<7} {parts[1]:<32} {parts[2]:<6}  {parts[3]}")
                     else:
@@ -321,7 +740,11 @@ def wifi_menu() -> None:
         elif choice == "5":
             if backend == "nmcli":
                 code, text = run(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"], timeout=15)
-                names = [line.split(":", 1)[0] for line in text.splitlines() if ":802-11-wireless" in line]
+                names = []
+                for line in text.splitlines():
+                    parts = split_nmcli_t(line, maxsplit=1)
+                    if len(parts) == 2 and parts[1] == "802-11-wireless":
+                        names.append(parts[0])
                 if not names:
                     note("No saved Wi-Fi connections.")
                     continue
@@ -342,10 +765,54 @@ def bt_state() -> dict:
     code, text = run([sys.executable, BT_STATE_TOOL], timeout=15)
     if code != 0:
         return {}
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return {}
+    data = parse_json_value(text)
+    return data if isinstance(data, dict) else {}
+
+
+def _bt_device_line(device: dict) -> str:
+    name = device.get("name") or "Unknown device"
+    address = device.get("address") or "?"
+    flags = []
+    if device.get("paired"):
+        flags.append("paired")
+    if device.get("connected"):
+        flags.append("connected")
+    if device.get("batteryAvailable") and isinstance(device.get("battery"), (int, float)):
+        flags.append(f"battery {round(device['battery'] * 100)}%")
+    suffix = f"  ({', '.join(flags)})" if flags else ""
+    return f"  - {name}  [{address}]{suffix}"
+
+
+def bt_format_state(state: dict) -> str:
+    """Full Bluetooth state as text (menu option 1); never raw JSON.
+
+    Also fixes the old summary count: it printed len(devices) as 'Paired
+    devices', counting every known device whether paired or not.
+    """
+    if not state:
+        if not BT_STATE_TOOL.exists():
+            return f"Bluetooth helper not available ({BT_STATE_TOOL})"
+        return "Bluetooth state unavailable (helper returned no data)"
+    if not state.get("available"):
+        return "Bluetooth: no Bluetooth adapter available"
+    devices = state.get("devices") if isinstance(state.get("devices"), list) else []
+    paired = [d for d in devices if isinstance(d, dict) and d.get("paired")]
+    connected = [d for d in devices if isinstance(d, dict) and d.get("connected")]
+    connected_names = ", ".join(str(d.get("name") or d.get("address") or "?") for d in connected)
+    lines = [
+        f"Adapter     : available, powered {yes_no(state.get('enabled'))}, "
+        f"discovering {yes_no(state.get('discovering'))}",
+        f"Devices     : {len(devices)} known, {len(paired)} paired, {len(connected)} connected"
+        + (f" ({connected_names})" if connected_names else " (none connected)"),
+    ]
+    if devices:
+        lines.append("Known devices:")
+        lines.extend(_bt_device_line(d) for d in devices if isinstance(d, dict))
+    else:
+        lines.append("Known devices: none - scan (menu 3) or pair a device first")
+    if state.get("lastActionError"):
+        lines.append(f"Last action error: {state['lastActionError']}")
+    return "\n".join(lines)
 
 
 def bt_pick(paired_only: bool = False) -> str:
@@ -382,13 +849,21 @@ def bt_summary() -> list[str]:
     state = bt_state()
     if not state:
         return [f"Bluetooth: helper not available ({BT_STATE_TOOL})"]
-    devices = state.get("devices", [])
-    connected = [d.get("name") or d.get("address") for d in devices if d.get("connected")]
+    if not state.get("available"):
+        return ["Bluetooth: no Bluetooth adapter available"]
+    devices = state.get("devices") if isinstance(state.get("devices"), list) else []
+    paired = [d for d in devices if isinstance(d, dict) and d.get("paired")]
+    connected = [
+        str(d.get("name") or d.get("address") or "?")
+        for d in devices
+        if isinstance(d, dict) and d.get("connected")
+    ]
     return [
-        f"Bluetooth available : {state.get('available', '?')}",
-        f"Powered             : {state.get('enabled', '?')}",
-        f"Discovering         : {state.get('discovering', '?')}",
-        f"Paired devices      : {len(devices)} (connected: {', '.join(connected) or 'none'})",
+        f"Bluetooth available : {yes_no(state.get('available'))}",
+        f"Powered             : {yes_no(state.get('enabled'))}",
+        f"Discovering         : {yes_no(state.get('discovering'))}",
+        f"Devices             : {len(devices)} known, {len(paired)} paired "
+        f"(connected: {', '.join(connected) or 'none'})",
     ]
 
 
@@ -409,7 +884,7 @@ def bt_menu() -> None:
         if choice == "0":
             return
         if choice == "1":
-            output("Bluetooth state", json.dumps(bt_state(), indent=2, ensure_ascii=False))
+            output("Bluetooth state", bt_format_state(bt_state()))
         elif choice == "2":
             action = choose(["on", "off"], "Power")
             if action:
@@ -422,7 +897,8 @@ def bt_menu() -> None:
             devices = state.get("devices", [])
             if devices:
                 for d in devices:
-                    print(f"  {d.get('address')}  {d.get('name', '?')}  paired={d.get('paired')} connected={d.get('connected')}")
+                    if isinstance(d, dict):
+                        print(_bt_device_line(d))
             else:
                 print("  No devices found.")
             pause()
@@ -496,13 +972,13 @@ def ap_start() -> None:
         return
     print(f"Starting AP '{cfg['ssid']}' (channel {cfg['channel']}) from saved settings...")
     code, text = sudo([HOTSPOT_TOOL, "start", str(cfg["ssid"]), password, str(cfg["channel"])], timeout=90)
-    note(f"Start hotspot: {'OK' if code == 0 else 'FAILED'}\n{text}")
+    note(ap_action_text(code, text, "Start hotspot"))
 
 
 def ap_stop() -> None:
     if confirm("Stop the hotspot?"):
         code, text = sudo([HOTSPOT_TOOL, "stop"], timeout=60)
-        note(f"Stop hotspot: {'OK' if code == 0 else 'FAILED'}\n{text}")
+        note(ap_action_text(code, text, "Stop hotspot"))
 
 
 def ap_edit() -> None:
@@ -532,24 +1008,114 @@ def ap_edit() -> None:
     note(f"{'OK' if ok else 'FAILED'}: {message}")
 
 
-def ap_status() -> str:
-    if not HOTSPOT_TOOL.exists():
-        return "AP: helper not found"
+def ap_format_status(data: dict, detailed: bool = False) -> str:
+    """Hotspot status JSON -> text; never raw JSON.
+
+    Fixes the old summary, which printed SSID/channel even when inactive
+    (channel 0 / empty SSID from the helper's inactive reply read as real
+    settings) and silently dropped the helper's `error` field.
+    """
+    active = data.get("active")
+    error = str(data.get("error") or "").strip()
+    if active is not True:
+        lines = [f"AP active    : {'no' if active is False else '?'}"]
+        if error:
+            lines.append(f"AP error     : {error}")
+        return "\n".join(lines)
+    clients = data.get("clients") if isinstance(data.get("clients"), list) else []
+    channel = data.get("channel")
+    channel_text = str(channel if channel is not None else "?")
+    if data.get("freq"):
+        channel_text += f" ({data['freq']} MHz)"
+    lines = [
+        "AP active    : yes",
+        f"SSID         : {data.get('ssid') or '-'}",
+        f"Channel      : {channel_text}",
+    ]
+    if detailed:
+        if data.get("ip"):
+            lines.append(f"AP address   : {data['ip']}")
+        if data.get("uplink"):
+            lines.append(f"Uplink       : {data['uplink']}")
+    lines.append(f"Clients      : {len(clients)}")
+    if detailed and clients:
+        for client in clients:
+            if isinstance(client, dict):
+                host = client.get("host") or "-"
+                ip = client.get("ip") or "-"
+                mac = client.get("mac") or "?"
+                lines.append(f"  - {host}  {ip}  [{mac}]")
+    if error:
+        lines.append(f"AP error     : {error}")
+    return "\n".join(lines)
+
+
+def ap_fetch_status() -> tuple[int, dict | None, str]:
     code, text = run([HOTSPOT_TOOL, "status"], timeout=20)
     if code != 0:
         code, text = sudo([HOTSPOT_TOOL, "status"], timeout=20)
+    data = parse_json_value(text)
+    return code, data if isinstance(data, dict) else None, text
+
+
+def ap_status() -> str:
+    if not HOTSPOT_TOOL.exists():
+        return "AP: helper not found"
+    code, data, text = ap_fetch_status()
+    if isinstance(data, dict):
+        return ap_format_status(data)
     if code != 0:
-        return f"AP: {text.splitlines()[0] if text else 'error'}"
-    try:
-        data = json.loads(text)
-        return (
-            f"AP active    : {data.get('active', '?')}\n"
-            f"SSID         : {data.get('ssid', '-')}\n"
-            f"Channel      : {data.get('channel', '-')}\n"
-            f"Clients      : {len(data.get('clients', [])) if isinstance(data.get('clients'), list) else data.get('clients', '-')}"
-        )
-    except json.JSONDecodeError:
-        return text
+        # A die_json error reply is JSON; surface its error, not the blob.
+        return f"AP: {first_line(text) or 'error'}"
+    return text or "AP: error"
+
+
+def ap_action_text(code: int, text: str, label: str) -> str:
+    """Hotspot start/stop replies -> human result; never the JSON line."""
+    data = parse_json_value(text)
+    if isinstance(data, dict):
+        error = str(data.get("error") or "").strip()
+        if error or (code != 0 and not ("active" in data or "ssid" in data)):
+            result = f"{label}: FAILED"
+            if error:
+                result += f": {error}"
+            elif text:
+                result += f": {first_line(text)}"
+            return result
+        if "active" in data or "ssid" in data:
+            if label.startswith("Start"):
+                return f"{label}: OK\n{ap_format_status(data, detailed=True)}"
+            return f"{label}: OK\nHotspot stopped."
+    result = f"{label}: {'OK' if code == 0 else 'FAILED'}"
+    if text:
+        result += f"\n{text}"
+    return result
+
+
+def ap_format_leases(code: int, text: str) -> str:
+    """dnsmasq lease lines -> 'host ip mac expires ...' rows."""
+    if code != 0 or not (text or "").strip():
+        detail = first_line(text)
+        return f"No DHCP leases found." + (f" ({detail})" if detail and code != 0 else "")
+    lines: list[str] = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split()
+        # dnsmasq leases format: <expiry-epoch> <mac> <ip> <hostname> <client-id|*>
+        if len(parts) >= 4 and parts[0].isdigit():
+            try:
+                expiry = datetime.fromtimestamp(int(parts[0]))
+                expires = expiry.strftime("%Y-%m-%d %H:%M")
+                if expiry < datetime.now():
+                    expires += " (expired)"
+            except (OverflowError, OSError, ValueError):
+                expires = parts[0]
+            host = parts[3] if parts[3] != "*" else "-"
+            lines.append(f"  {host:<24} {parts[2]:<16} {parts[1]}  expires {expires}")
+        else:
+            lines.append("  " + line.strip())
+    return "\n".join(lines) if lines else "No DHCP leases found."
 
 
 def ap_menu() -> None:
@@ -576,7 +1142,13 @@ def ap_menu() -> None:
         if choice == "0":
             return
         if choice == "1":
-            note(ap_status())
+            code, data, text = ap_fetch_status()
+            if isinstance(data, dict):
+                note(ap_format_status(data, detailed=True))
+            elif code != 0:
+                note(f"AP status unavailable: {first_line(text) or 'error'}")
+            else:
+                note(text or "AP status unavailable")
         elif choice == "2":
             ap_start()
         elif choice == "3":
@@ -587,7 +1159,7 @@ def ap_menu() -> None:
             code, text = run(["cat", "/var/lib/misc/dnsmasq-aic.leases"], timeout=15)
             if code != 0:
                 code, text = sudo(["cat", "/var/lib/misc/dnsmasq-aic.leases"], timeout=15)
-            output("Hotspot leases", text)
+            output("Hotspot leases", ap_format_leases(code, text))
 
 
 # ---------------------------------------------------------------------------
