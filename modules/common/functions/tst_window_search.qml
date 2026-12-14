@@ -52,4 +52,23 @@ TestCase {
         compare(WindowSearch.filterEntries([{}], "x").length, 0);
         compare(WindowSearch.filterEntries([], "x").length, 0);
     }
+
+    function windowEntry(address, app, title) {
+        return { address: address, windowData: { class: app, title: title } };
+    }
+
+    function test_selection_index_keeps_the_address_in_filtered_space() {
+        const entries = [windowEntry("0x1", "Firefox", "A"), windowEntry("0x2", "Kitty", "B")];
+        compare(WindowSearch.selectionIndex(entries, "0x2", 0), 1);
+    }
+
+    function test_selection_index_clamps_when_the_address_was_filtered_out() {
+        const entries = [windowEntry("0x1", "Firefox", "A"), windowEntry("0x2", "Kitty", "B")];
+        compare(WindowSearch.selectionIndex(entries, "0x9", 5), 1);
+        compare(WindowSearch.selectionIndex(entries, "0x9", -3), 0);
+    }
+
+    function test_selection_index_of_an_empty_list_is_zero() {
+        compare(WindowSearch.selectionIndex([], "0x1", 4), 0);
+    }
 }

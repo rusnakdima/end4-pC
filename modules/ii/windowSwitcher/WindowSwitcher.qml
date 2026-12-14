@@ -412,6 +412,9 @@ Scope {
         root.overviewWindowsMode = true;
         root.overviewWindowsClass = className;
         root.entries = list;
+        // A query from the previous deck would filter a different entry set;
+        // clearing the field resets searchQuery and the highlight together.
+        searchField.text = "";
         // Opening shows the previous window; Shift reverses from the oldest.
         root.selectedIndex = direction < 0 ? list.length - 1 : 1;
         const workspace = root.focusedMonitor?.activeWorkspace;
@@ -497,8 +500,9 @@ Scope {
         root.workspaceScope = root.workspaceScope === "monitor" ? "all" : "monitor";
         Config.setNestedValue("windowSwitcher.workspaceScope", root.workspaceScope);
         root.entries = root.buildEntries();
-        const next = root.entries.findIndex(entry => entry.address === previous);
-        root.selectedIndex = next >= 0 ? next : Math.min(root.selectedIndex, Math.max(0, root.entries.length - 1));
+        // The highlight lives in filtered space, so resolve the preserved
+        // window against what is actually on screen.
+        root.selectedIndex = WindowSearch.selectionIndex(root.displayEntries, previous, root.selectedIndex);
         if (!root.locked)
             safetyTimer.restart();
     }
@@ -512,6 +516,10 @@ Scope {
 
     function commit() {
         if (!GlobalStates.windowSwitcherOpen)
+            return;
+        // A query with no match has nothing to commit; keeping the deck open
+        // lets the user correct the query instead of losing it.
+        if (root.displayEntries.length === 0)
             return;
         const entry = root.selectedEntry;
         root.close();
@@ -573,11 +581,7 @@ Scope {
         root.entries = next;
         // The highlight lives in filtered space: look the window up in what is
         // actually on screen and clamp when the query filtered it out.
-        const visible = root.displayEntries;
-        const visibleIndex = visible.findIndex(entry => entry.address === selectedAddress);
-        root.selectedIndex = visibleIndex >= 0
-            ? visibleIndex
-            : Math.min(root.selectedIndex, Math.max(0, visible.length - 1));
+        root.selectedIndex = WindowSearch.selectionIndex(root.displayEntries, selectedAddress, root.selectedIndex);
     }
 
     // A missed compositor release must never leave a full-screen input layer
@@ -800,7 +804,7 @@ Scope {
                             }
                             StyledText {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: `${root.selectedIndex + 1} / ${root.entries.length}`
+                                text: `${root.selectedIndex + 1} / ${root.displayEntries.length}`
                                 font.pixelSize: Appearance.font.pixelSize.smaller
                                 font.features: ({ "tnum": 1 })
                                 color: Appearance.colors.colOnSurfaceVariant
