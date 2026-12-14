@@ -1202,15 +1202,22 @@ if [[ $keybinds_only -eq 0 ]]; then
 
     # Touchpad tap ripple observer: the observer script ships inside the
     # synced Quickshell config; only its unit is deployed here, enabled via
-    # default.target.wants exactly like the lock guard above.
+    # default.target.wants exactly like the lock guard above. Guarded on
+    # python-evdev: enabling the unit without it is an ImportError
+    # crash-loop, so skip with a warning instead (install.sh installs the
+    # package before the unit).
     if [[ $dry_run -eq 0 ]]; then
-        tap_unit="$config_home/systemd/user/end4pc-touchpad-tap-ripple.service"
-        tap_want="$config_home/systemd/user/default.target.wants/end4pc-touchpad-tap-ripple.service"
-        install -Dm644 "$src/systemd/user/end4pc-touchpad-tap-ripple.service" "$tap_unit"
-        mkdir -p "$(dirname "$tap_want")"
-        ln -sfn ../end4pc-touchpad-tap-ripple.service "$tap_want"
-        if [[ $(id -u) -eq 0 ]]; then
-            chown "$TARGET_USER:" "$tap_unit" "$tap_want" 2>/dev/null || true
+        if python3 -c 'import evdev' 2>/dev/null; then
+            tap_unit="$config_home/systemd/user/end4pc-touchpad-tap-ripple.service"
+            tap_want="$config_home/systemd/user/default.target.wants/end4pc-touchpad-tap-ripple.service"
+            install -Dm644 "$src/systemd/user/end4pc-touchpad-tap-ripple.service" "$tap_unit"
+            mkdir -p "$(dirname "$tap_want")"
+            ln -sfn ../end4pc-touchpad-tap-ripple.service "$tap_want"
+            if [[ $(id -u) -eq 0 ]]; then
+                chown "$TARGET_USER:" "$tap_unit" "$tap_want" 2>/dev/null || true
+            fi
+        else
+            echo "== touchpad tap ripple == skipped: python-evdev missing (run install.sh or install python-evdev)"
         fi
     fi
 

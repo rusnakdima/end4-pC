@@ -224,6 +224,13 @@ class TapRippleDaemonWiringTest(unittest.TestCase):
             self.assertIn("end4pc-touchpad-tap-ripple.service", text, name)
             self.assertIn("default.target.wants", text, name)
 
+    def test_sync_skips_unit_when_python_evdev_missing(self):
+        # sync.sh must not enable a unit whose interpreter dependency is
+        # absent; that is an ImportError crash-loop, not a feature.
+        text = (REPO / "sync.sh").read_text(encoding="utf-8")
+        self.assertIn("import evdev", text)
+        self.assertIn("python-evdev missing", text)
+
     def test_python_evdev_is_a_declared_package(self):
         self.assertIn("python-evdev", (REPO / "install-system.sh").read_text(
             encoding="utf-8"))
