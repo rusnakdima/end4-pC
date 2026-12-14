@@ -81,14 +81,12 @@ class RecordingPathTest(unittest.TestCase):
         self.assertIn("Directories.videos", text)
         self.assertIn("Screencasts", text)
 
-    def copy_recording(self, home, path, stub, max_bytes=None):
+    def copy_recording(self, home, path, stub):
         env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=f"{home}/.config",
                    PATH=f"{stub}:{os.environ['PATH']}",
                    WL_COPY_ARGS_FILE=f"{stub}/args.txt",
                    WL_COPY_STDIN_FILE=f"{stub}/stdin.txt",
                    CLIPHIST_STDIN_FILE=f"{stub}/cliphist-stdin.txt")
-        if max_bytes is not None:
-            env["RECORDING_CLIPBOARD_MAX_BYTES"] = str(max_bytes)
         return subprocess.run(
             ["bash", str(RECORD), "--copy-recording", str(path)],
             env=env, capture_output=True, text=True)
@@ -114,7 +112,7 @@ class RecordingPathTest(unittest.TestCase):
         qs.chmod(0o755)
         return stub
 
-    def test_copy_recording_puts_video_bytes_on_clipboard(self):
+    def test_copy_recording_puts_file_uri_on_clipboard(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             stub = self.make_wl_copy_stub(Path(tmp) / "stub")
@@ -123,27 +121,14 @@ class RecordingPathTest(unittest.TestCase):
             clip.write_bytes(b"fake-mp4-bytes")
             result = self.copy_recording(home, clip, stub)
             self.assertEqual(result.returncode, 0, result.stderr)
-            # Like a screenshot's image/png: the content itself is copied.
-            self.assertEqual((stub / "args.txt").read_text().splitlines(),
-                             ["--type", "video/mp4"])
-            self.assertEqual((stub / "stdin.txt").read_bytes(), b"fake-mp4-bytes")
-            # History gets the clean file URI text entry for the preview.
-            self.assertEqual(
-                (stub / "cliphist-stdin.txt").read_text(),
-                f"file://{tmp}/my%20recordings/recording%20%231.mp4")
-
-    def test_copy_recording_oversized_falls_back_to_file_uri(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / "home"
-            stub = self.make_wl_copy_stub(Path(tmp) / "stub")
-            clip = Path(tmp) / "recording.mp4"
-            clip.write_bytes(b"0123456789abcdef")
-            result = self.copy_recording(home, clip, stub, max_bytes=4)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            # text/uri-list is what file managers and chat apps accept as a
+            # file paste; video/mp4 bytes are ignored by nearly every target.
             self.assertEqual((stub / "args.txt").read_text().splitlines(),
                              ["--type", "text/uri-list"])
-            self.assertEqual((stub / "stdin.txt").read_text(),
-                             f"file://{tmp}/recording.mp4")
+            uri = f"file://{tmp}/my%20recordings/recording%20%231.mp4"
+            self.assertEqual((stub / "stdin.txt").read_text(), uri)
+            # History gets the same clean file URI text entry for the preview.
+            self.assertEqual((stub / "cliphist-stdin.txt").read_text(), uri)
 
     def test_copy_recording_rejects_missing_and_empty_files(self):
         with tempfile.TemporaryDirectory() as tmp:

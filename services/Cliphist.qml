@@ -170,14 +170,20 @@ Singleton {
         readProc.running = true
     }
 
-    // Video file entries copy their content like image entries copy PNG
-    // bytes: the MP4 itself goes on the clipboard as video/mp4. Falls back
-    // to the stored text when the file is gone.
+    // Video file entries copy the file itself as text/uri-list, the type
+    // file managers copy and chat apps accept as a file paste; wl-copy
+    // offers a single type and nearly no target requests video/mp4 bytes.
+    // Binary entries without a local file fall back to copying the stored
+    // content, and a vanished file falls back to the stored text.
+    function fileUri(path) {
+        return "file://" + path.split("/").map(encodeURIComponent).join("/");
+    }
+
     function copyVideoCommand(entry, videoPath, tail) {
         const path = videoPath || root.entryVideoPath(entry);
         const fallback = `printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy`;
         if (path)
-            return `if [ -f '${StringUtils.shellSingleQuoteEscape(path)}' ]; then wl-copy --type video/mp4 < '${StringUtils.shellSingleQuoteEscape(path)}'; else ${fallback}; fi${tail}`;
+            return `if [ -f '${StringUtils.shellSingleQuoteEscape(path)}' ]; then printf '%s' '${StringUtils.shellSingleQuoteEscape(root.fileUri(path))}' | wl-copy --type text/uri-list; else ${fallback}; fi${tail}`;
         return `printf '${StringUtils.shellSingleQuoteEscape(entry)}' | ${root.cliphistBinary} decode | wl-copy --type video/mp4${tail}`;
     }
 

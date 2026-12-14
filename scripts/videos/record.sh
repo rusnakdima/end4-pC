@@ -31,12 +31,14 @@ recording_file_uri() {
 }
 
 copy_recording_to_clipboard() {
-    # Like a screenshot, put the finished recording itself on the clipboard
-    # (video/mp4 bytes, the analogue of image/png) so it can be pasted as
-    # content. The file URI is also stored in clipboard history as a clean
-    # text entry — cliphist cannot store MP4 bytes (it would save them as
-    # garbage text) — and the clipboard UI previews video file entries
-    # with a poster frame and a play button.
+    # Copy the finished recording as a file URI (text/uri-list) — the same
+    # type file managers copy and chat apps/browsers accept as a file
+    # paste. Copying the MP4 bytes as video/mp4 looks like a screenshot's
+    # image/png, but wl-copy can only offer one type and almost no paste
+    # target requests video/mp4, so the recording could not be pasted
+    # anywhere. The URI is also stored in clipboard history as a clean text
+    # entry, and the clipboard UI previews video file entries with a poster
+    # frame and a play button.
     local file=$1
     [[ -f "$file" && -s "$file" ]] || return 1
     command -v wl-copy >/dev/null 2>&1 || return 1
@@ -48,20 +50,7 @@ copy_recording_to_clipboard() {
         qs -c end4-pC ipc call cliphistService update >/dev/null 2>&1 || true
     fi
 
-    # wl-copy buffers its whole input in memory to serve pastes, so
-    # oversized recordings fall back to copying the file URI instead of
-    # the bytes (paste then attaches the file by path).
-    local max_bytes="${RECORDING_CLIPBOARD_MAX_BYTES:-536870912}"
-    case "$max_bytes" in
-        ""|*[!0-9]*) max_bytes=536870912 ;;
-    esac
-    local size
-    size=$(stat -c %s -- "$file" 2>/dev/null || echo 0)
-    if (( size <= max_bytes )); then
-        wl-copy --type video/mp4 < "$file"
-    else
-        printf '%s' "$uri" | wl-copy --type text/uri-list
-    fi
+    printf '%s' "$uri" | wl-copy --type text/uri-list
 }
 
 default_sink_monitor() {

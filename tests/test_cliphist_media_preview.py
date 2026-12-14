@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Clipboard video previews: recordings copy their bytes like screenshots
-copy PNGs, history keeps the file URI, and the clipboard UI previews
+"""Clipboard video previews: recordings copy their file URI as
+text/uri-list, history keeps that URI, and the clipboard UI previews
 video/image file entries (poster + play)."""
 
 import unittest
@@ -14,12 +14,11 @@ def read(rel):
 
 
 class CliphistMediaPreviewTests(unittest.TestCase):
-    def test_record_script_copies_video_bytes_and_stores_history_uri(self):
+    def test_record_script_copies_file_uri_and_stores_history(self):
         text = read("scripts/videos/record.sh")
-        self.assertIn("wl-copy --type video/mp4 < \"$file\"", text)
+        self.assertIn("wl-copy --type text/uri-list", text)
+        self.assertNotIn("wl-copy --type video/mp4", text)
         self.assertIn("cliphist store", text)
-        self.assertIn("RECORDING_CLIPBOARD_MAX_BYTES", text)
-        self.assertIn("text/uri-list", text)  # oversized fallback
 
     def test_no_video_watcher_corrupts_cliphist(self):
         # cliphist stores non-image binary data as raw text; a
@@ -33,8 +32,8 @@ class CliphistMediaPreviewTests(unittest.TestCase):
         for symbol in ("entryIsVideo", "entryVideoPath", "entryIsImageFile",
                        "entryImagePath", "entryFilePath"):
             self.assertIn(symbol, text)
-        # Re-copying a video history entry copies the content, not the URI.
-        self.assertIn("wl-copy --type video/mp4 < ", text)
+        # Re-copying a video history entry copies the file as text/uri-list.
+        self.assertIn("wl-copy --type text/uri-list", text)
 
     def test_preview_surfaces_use_media_widget(self):
         widget = read("modules/common/widgets/CliphistMedia.qml")
