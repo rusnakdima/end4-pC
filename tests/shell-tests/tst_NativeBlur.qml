@@ -27,6 +27,7 @@ TestCase {
         const plan = NativeBlur.blurPlan(
             [client("0x1", "kitty"), client("0x2", "org.quickshell"), client("0x3", "zen")],
             true, []);
+        compare(plan.enable.join(","), "0x2");
         compare(plan.disable.join(","), "0x1,0x3");
         compare(plan.restore.length, 0);
         compare(plan.owned.join(","), "0x1,0x3");
@@ -36,14 +37,25 @@ TestCase {
         // A shell window that was switched off before (an older shell build
         // or a stale address list) gets the blur back, not another disable.
         const plan = NativeBlur.blurPlan([client("0x2", "org.quickshell")], true, ["0x2"]);
+        compare(plan.enable.join(","), "0x2");
         compare(plan.disable.length, 0);
-        compare(plan.restore.join(","), "0x2");
+        compare(plan.restore.length, 0);
         compare(plan.owned.length, 0);
+    }
+
+    function test_the_shell_window_keeps_its_blur_with_the_option_off() {
+        // The compositor no_blurs every toplevel whether the option is on or
+        // off; the shell's own glass windows are always the exception.
+        const plan = NativeBlur.blurPlan([client("0x2", "org.quickshell")], false, []);
+        compare(plan.enable.join(","), "0x2");
+        compare(plan.disable.length, 0);
+        compare(plan.restore.length, 0);
     }
 
     function test_disabling_hands_every_owned_window_back() {
         const plan = NativeBlur.blurPlan(
             [client("0x1", "kitty"), client("0x3", "zen")], false, ["0x1", "0x3"]);
+        compare(plan.enable.length, 0);
         compare(plan.disable.length, 0);
         compare(plan.restore.join(","), "0x1,0x3");
         compare(plan.owned.length, 0);
@@ -51,6 +63,7 @@ TestCase {
 
     function test_a_closed_window_is_dropped_from_the_owned_list() {
         const plan = NativeBlur.blurPlan([client("0x1", "kitty")], false, ["0x1", "0xdead"]);
+        compare(plan.enable.length, 0);
         compare(plan.restore.join(","), "0x1");
         compare(plan.owned.length, 0);
     }

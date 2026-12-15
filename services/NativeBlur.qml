@@ -24,7 +24,10 @@ import qs.services
  *
  * Layer surfaces (bar, panels, Alt-Tab, popups) are not toplevels: window
  * properties never touch them, and their blur comes from the layer rules of
- * the Hyprland config.
+ * the Hyprland config. The shell's own toplevel windows (Settings, Dashboard,
+ * detached sidebar) are handed their blur back explicitly: the end4 Hyprland
+ * config no_blurs every toplevel at creation, and only the shell knows which
+ * ones are its glass windows.
  */
 Singleton {
     id: root
@@ -45,8 +48,8 @@ Singleton {
 
     function scheduleApply() {
         if (!root.supported) return;
-        // Nothing to assert and nothing to hand back: skip the hyprctl read.
-        if (!root.enabled && root.owned().length === 0) return;
+        // The shell's own windows always need their blur asserted, so a
+        // window event always warrants one client list read.
         applyTimer.restart();
     }
 
@@ -79,17 +82,24 @@ Singleton {
         return String(win?.class ?? "") === root.shellWindowClass;
     }
 
-    // What one client list read means. `disable` lists the windows that have
-    // to lose their blur, `restore` the ones that get it back, and `owned` is
-    // the address set afterwards. A window that closed is dropped from
-    // `owned`; a shell window is never in it.
+    // What one client list read means. `enable` lists the shell windows that
+    // have to keep their blur, `disable` the windows that have to lose it,
+    // `restore` the ones that get it back, and `owned` is the address set
+    // afterwards. A window that closed is dropped from `owned`, and a shell
+    // window is never in it.
     function blurPlan(clients, enabled, owned) {
         const alive = new Set((clients ?? []).map(win => win.address));
         const ownedSet = new Set((owned ?? []).filter(address => alive.has(address)));
+        const enable = [];
         const disable = [];
         const restore = [];
         for (const win of clients ?? []) {
-            if (enabled && !root.isShellWindow(win)) {
+            if (root.isShellWindow(win)) {
+                // The compositor no_blurs every toplevel at creation: hand
+                // the blur back, and drop a stale owned entry for it.
+                enable.push(win.address);
+                ownedSet.delete(win.address);
+            } else if (enabled) {
                 disable.push(win.address);
                 ownedSet.add(win.address);
             } else if (ownedSet.has(win.address)) {
@@ -97,12 +107,13 @@ Singleton {
                 ownedSet.delete(win.address);
             }
         }
-        return { "disable": disable, "restore": restore, "owned": Array.from(ownedSet) };
+        return { "enable": enable, "disable": disable, "restore": restore, "owned": Array.from(ownedSet) };
     }
 
     function applyPlan(clients) {
         if (!root.supported) return;
         const plan = root.blurPlan(clients, root.enabled, root.owned());
+        for (const address of plan.enable) root.setNoBlur(address, false);
         for (const address of plan.disable) root.setNoBlur(address, true);
         for (const address of plan.restore) root.setNoBlur(address, false);
         if (plan.owned.join("\n") !== root.owned().join("\n")) root.setOwned(plan.owned);
