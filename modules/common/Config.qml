@@ -951,12 +951,14 @@ Singleton {
                     property bool alwaysShowZram: false
                     property bool alwaysShowCpu: true
                     property bool alwaysShowCpuTemp: false
+                    property bool alwaysShowGpu: true
                     property bool alwaysShowDisk: false
                     property bool alwaysShowRam: true
                     property int memoryWarningThreshold: 95
                     property int swapWarningThreshold: 85
                     property int zramWarningThreshold: 85
                     property int cpuWarningThreshold: 90
+                    property int gpuWarningThreshold: 90
                 }
 
                 property JsonObject aiUsage: JsonObject {

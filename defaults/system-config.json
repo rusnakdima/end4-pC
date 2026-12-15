@@ -477,12 +477,14 @@
       "alwaysShowZram": false,
       "alwaysShowCpu": true,
       "alwaysShowCpuTemp": false,
+      "alwaysShowGpu": true,
       "alwaysShowDisk": false,
       "alwaysShowRam": true,
       "memoryWarningThreshold": 95,
       "swapWarningThreshold": 85,
       "zramWarningThreshold": 85,
-      "cpuWarningThreshold": 90
+      "cpuWarningThreshold": 90,
+      "gpuWarningThreshold": 90
     },
     "aiUsage": {
       "claudeEnabled": true,

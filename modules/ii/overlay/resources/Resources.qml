@@ -47,6 +47,14 @@ StyledOverlayWidget {
                 "maxAvailableString": ResourceUsage.maxAvailableZramString
             })
         }
+        if (ResourceUsage.hasGpu) {
+            items.push({
+                "icon": "developer_board",
+                "name": Translation.tr("GPU"),
+                "history": ResourceUsage.gpuUsageHistory,
+                "maxAvailableString": ResourceUsage.maxAvailableGpuString
+            })
+        }
         return items
     }
 

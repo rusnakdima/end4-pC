@@ -66,5 +66,25 @@ StyledPopup {
                 sublabel: root.formatKB(ResourceUsage.diskUsed) + " / " + root.formatKB(ResourceUsage.diskTotal)
             }
         }
+
+        Column {
+            spacing: 5
+            visible: ResourceUsage.hasGpu
+
+            Repeater {
+                model: ResourceUsage.gpus
+                delegate: ResourceCard {
+                    required property var modelData
+                    label: modelData.name
+                    iconText: "developer_board"
+                    iconShape: MaterialShape.Shape.Gem
+                    value: modelData.usage
+                    sublabel: `${Math.round(modelData.temperature)}°C · ${root.formatKB(modelData.memoryUsed)} / ${root.formatKB(modelData.memoryTotal)}`
+                    sublabelColor: modelData.temperature > 80 ? Appearance.colors.colError
+                        : modelData.temperature > 60 ? Appearance.m3colors.m3tertiary
+                        : Appearance.colors.colOnLayer1
+                }
+            }
+        }
     }
 }

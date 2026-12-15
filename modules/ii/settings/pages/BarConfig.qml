@@ -633,6 +633,12 @@ readonly property var notificationOptions: Config.options.notifications
                     checked: barOptions.resources.alwaysShowZram
                     onCheckedChanged: { barOptions.resources.alwaysShowZram = checked }
                 }
+                ConfigSwitch {
+                    buttonIcon: "developer_board"
+                    text: Translation.tr("GPU")
+                    checked: barOptions.resources.alwaysShowGpu
+                    onCheckedChanged: { barOptions.resources.alwaysShowGpu = checked }
+                }
                 ConfigSelectionArray {
                     text: Translation.tr("Style")
                     icon: "style"

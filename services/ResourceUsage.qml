@@ -7,8 +7,10 @@ import Quickshell
 import Quickshell.Io
 
 /**
- * Simple polled resource usage service with RAM, Swap, Zram, CPU and Disk usage.
- * Swap figures exclude zram devices so the two are reported separately.
+ * Simple polled resource usage service with RAM, Swap, Zram, CPU, Disk and
+ * GPU usage. Swap figures exclude zram devices so the two are reported
+ * separately. GPUs are listed individually (see scripts/diagnostics/gpu-usage.sh)
+ * with the bar-facing aggregates taking the busiest card.
  */
 Singleton {
     id: root
@@ -52,6 +54,17 @@ Singleton {
     property string maxAvailableDiskString: kbToGbString(diskTotal)
 
     property string thermalPath: ""
+
+    // One entry per GPU: { vendor, name, usage, memoryUsed, memoryTotal, temperature }.
+    // memory values are KiB; usage is 0..1.
+    property var gpus: []
+    readonly property bool hasGpu: gpus.length > 0
+    readonly property real gpuUsage: maxGpuValue("usage")
+    readonly property real gpuTemperature: maxGpuValue("temperature")
+    readonly property real gpuMemoryUsed: sumGpuValue("memoryUsed")
+    readonly property real gpuMemoryTotal: sumGpuValue("memoryTotal")
+    readonly property string maxAvailableGpuString: gpuMemoryTotal > 0 ? kbToGbString(gpuMemoryTotal) : "--"
+    property list<real> gpuUsageHistory: []
 
     Process {
         id: findThermalPathProc
@@ -111,6 +124,51 @@ Singleton {
         }
     }
 
+    Process {
+        id: gpuProc
+        environment: ({ LANG: "C", LC_ALL: "C" })
+        command: ["bash", Quickshell.shellPath("scripts/diagnostics/gpu-usage.sh")]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.gpus = root.parseGpuOutput(text)
+            }
+        }
+    }
+
+    function maxGpuValue(key) {
+        let max = 0
+        for (let i = 0; i < gpus.length; i++)
+            max = Math.max(max, gpus[i][key] ?? 0)
+        return max
+    }
+
+    function sumGpuValue(key) {
+        let sum = 0
+        for (let i = 0; i < gpus.length; i++)
+            sum += gpus[i][key] ?? 0
+        return sum
+    }
+
+    function parseGpuOutput(stream) {
+        const parsed = []
+        const lines = (stream ?? "").trim().split("\n")
+        for (let i = 0; i < lines.length; i++) {
+            if (!lines[i]) continue
+            const fields = lines[i].split("|")
+            if (fields.length < 6) continue
+            parsed.push({
+                vendor: fields[0],
+                name: fields[1],
+                usage: Math.max(0, Math.min(1, (Number(fields[2]) || 0) / 100)),
+                memoryUsed: Number(fields[3]) || 0,
+                memoryTotal: Number(fields[4]) || 0,
+                temperature: Number(fields[5]) || 0
+            })
+        }
+        return parsed
+    }
+
     function kbToGbString(kb) {
         return (kb / (1024 * 1024)).toFixed(1) + " GB"
     }
@@ -135,12 +193,17 @@ Singleton {
         diskUsageHistory = [...diskUsageHistory, diskUsedPercentage]
         if (diskUsageHistory.length > historyLength) diskUsageHistory.shift()
     }
+    function updateGpuUsageHistory() {
+        gpuUsageHistory = [...gpuUsageHistory, gpuUsage]
+        if (gpuUsageHistory.length > historyLength) gpuUsageHistory.shift()
+    }
     function updateHistories() {
         updateMemoryUsageHistory()
         updateSwapUsageHistory()
         updateZramUsageHistory()
         updateCpuUsageHistory()
         updateDiskUsageHistory()
+        updateGpuUsageHistory()
     }
 
     Timer {
@@ -168,6 +231,8 @@ Singleton {
                 diskProc.running = true
             }
             root.diskTick++
+
+            if (!gpuProc.running) gpuProc.running = true
 
             const textMeminfo = fileMeminfo.text()
             const textSwaps = fileSwaps.text()

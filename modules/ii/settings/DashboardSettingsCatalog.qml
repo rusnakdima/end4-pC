@@ -389,6 +389,7 @@ QtObject {
         {
             page: Translation.tr("Bar"), title: Translation.tr("Resources"), icon: "empty_dashboard", requires: "resources", cards: [
                 { type: "toggle", key: "bar:CPU", title: Translation.tr("CPU"), icon: "memory" },
+                { type: "toggle", key: "bar:GPU", title: Translation.tr("GPU"), icon: "developer_board" },
                 { type: "toggle", key: "bar:CPU Temperature", title: Translation.tr("CPU temperature"), icon: "device_thermostat" },
                 { type: "toggle", key: "bar:RAM", title: Translation.tr("RAM"), icon: "developer_board" },
                 { type: "toggle", key: "bar:Disk", title: Translation.tr("Disk"), icon: "hard_drive" },

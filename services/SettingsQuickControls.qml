@@ -377,6 +377,7 @@ Singleton {
         "bar:Always show numbers": root.optionSwitch("bar.workspaces.alwaysShowNumbers"),
         "bar:Show app icons": root.optionSwitch("bar.workspaces.showAppIcons"),
         "bar:CPU": root.optionSwitch("bar.resources.alwaysShowCpu"),
+        "bar:GPU": root.optionSwitch("bar.resources.alwaysShowGpu"),
         "bar:CPU Temperature": root.optionSwitch("bar.resources.alwaysShowCpuTemp"),
         "bar:RAM": root.optionSwitch("bar.resources.alwaysShowRam"),
         "bar:Disk": root.optionSwitch("bar.resources.alwaysShowDisk"),

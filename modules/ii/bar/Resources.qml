@@ -41,6 +41,16 @@ BarWidgetSwitcherArea {
             Resource {
                 contentColor: root.contentColor
                 contentColorOverridden: root.contentColorOverridden
+                iconName: "developer_board"
+                label: "GPU"
+                shown: Config.options.bar.resources.alwaysShowGpu && ResourceUsage.hasGpu
+                percentage: ResourceUsage.gpuUsage
+                Layout.leftMargin: shown ? 6 : 0
+                warningThreshold: Config.options.bar.resources.gpuWarningThreshold
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
                 iconName: "thermostat"
                 label: "TMP"
                 shown: Config.options.bar.resources.alwaysShowCpuTemp
@@ -100,6 +110,16 @@ BarWidgetSwitcherArea {
                 percentage: ResourceUsage.cpuUsage
                 Layout.leftMargin: shown ? 6 : 0
                 warningThreshold: Config.options.bar.resources.cpuWarningThreshold
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                iconName: "developer_board"
+                label: "GPU"
+                shown: Config.options.bar.resources.alwaysShowGpu && ResourceUsage.hasGpu
+                percentage: ResourceUsage.gpuUsage
+                Layout.leftMargin: shown ? 6 : 0
+                warningThreshold: Config.options.bar.resources.gpuWarningThreshold
             }
             Resource {
                 contentColor: root.contentColor
@@ -171,6 +191,17 @@ BarWidgetSwitcherArea {
                 contentColor: root.contentColor
                 contentColorOverridden: root.contentColorOverridden
                 Layout.alignment: Qt.AlignHCenter
+                iconName: "developer_board"
+                label: "GPU"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowGpu && ResourceUsage.hasGpu
+                percentage: ResourceUsage.gpuUsage
+                warningThreshold: Config.options.bar.resources.gpuWarningThreshold
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
                 iconName: "thermostat"
                 label: "TMP"
                 vertical: true
@@ -236,6 +267,17 @@ BarWidgetSwitcherArea {
                 visible: Config.options.bar.resources.alwaysShowCpu
                 percentage: ResourceUsage.cpuUsage
                 warningThreshold: Config.options.bar.resources.cpuWarningThreshold
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
+                iconName: "developer_board"
+                label: "GPU"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowGpu && ResourceUsage.hasGpu
+                percentage: ResourceUsage.gpuUsage
+                warningThreshold: Config.options.bar.resources.gpuWarningThreshold
             }
             Resource {
                 contentColor: root.contentColor
