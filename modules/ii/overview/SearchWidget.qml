@@ -133,10 +133,14 @@ Item { // Wrapper
         searchBar.animateWidth = false;
     }
 
-    function cancelSearch() {
-        searchBar.searchInput.text = ""; 
-        LauncherSearch.query = "";
+    // Reopening the launcher keeps the previous request in the field, fully
+    // selected: the next keystroke replaces it like in a text editor.
+    function restoreSearch() {
         searchBar.animateWidth = true;
+        searchBar.searchInput.text = LauncherSearch.query;
+        searchBar.forceFocus();
+        if (LauncherSearch.query.length > 0)
+            searchBar.searchInput.selectAll();
     }
 
     function setSearchingText(text) {

@@ -61,7 +61,7 @@ Scope {
                     GlobalFocusGrab.dismiss();
                 } else {
                     if (!overviewScope.dontAutoCancelSearch) {
-                        searchWidget.cancelSearch();
+                        searchWidget.restoreSearch();
                     }
                     GlobalFocusGrab.addDismissable(panelWindow);
                 }

@@ -96,4 +96,17 @@ TestCase {
         widget.destroy();
         reset();
     }
+
+    function test_reopen_restores_query_selected() {
+        reset();
+        const widget = createWidget();
+        widget.setSearchingText("remmina");
+        widget.restoreSearch();
+        compare(widget.searchBar.searchInput.text, "remmina");
+        // Selected, so the first keystroke replaces the request like in a
+        // text editor instead of appending to it.
+        compare(widget.searchBar.searchInput.selectedText, "remmina");
+        widget.destroy();
+        reset();
+    }
 }
