@@ -53,6 +53,13 @@ palette to those apps.
   `gtk-decoration-layout`), then render `gtk3.css.tmpl` / `gtk4.css.tmpl` into
   a block delimited by `/* end4-pC MD3 app theming:begin|end */` in the user's
   `gtk.css`. Only the block is replaced; everything outside is preserved.
+- **GTK menu layer (2026-12):** the block no longer repaints every `menuitem`.
+  Menu/popover surfaces get one `surfaceContainerHigh` layer with hover,
+  disabled and separator rules; GTK4 gets the full Adw named-colour set because
+  `gtk.css` is the only file GTK4 loads. Thunar chrome selectors moved to
+  `gtk3-thunar.css.tmpl`, gated by `perApp.thunar`, so turning it off cannot
+  remove the menu fix. The palette comes from matugen's SCSS when present, else
+  from the shell's `colors.json` (snake_case keys normalised to camelCase).
 - **Qt/KDE sink:** Qt apps only follow the theme when three knobs agree, so the
   script drives all of them (gated by `manageQtStyle`):
   1. `QT_STYLE_OVERRIDE=kvantum` in `~/.config/hypr/hyprland/env.lua` (installer;

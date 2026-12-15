@@ -1,0 +1,42 @@
+/* Thunar chrome (per-app layer). Appended inside the same guarded block as
+   the base MD3 layer only when appearance.appTheming.perApp.thunar is on. */
+
+.thunar .view:selected,
+.thunar iconview.view:selected {
+    background-color: @md3_primary_container;
+    color: @md3_on_primary_container;
+}
+
+/* Thunar chrome: drop the separated-toolbar outline so the header bar and
+   path bar read as one MD3 surface. Radius tokens are literal here because
+   CSS cannot read shell QML tokens. */
+.thunar toolbar,
+.thunar .toolbar,
+.thunar headerbar {
+    border: none;
+    box-shadow: none;
+    border-radius: 12px;
+    background-color: @md3_surface_container;
+}
+
+.thunar .path-bar,
+.thunar pathbar,
+.thunar .location-entry {
+    border: none;
+    box-shadow: none;
+}
+
+.thunar entry,
+.thunar .linked entry {
+    border: none;
+    box-shadow: none;
+    border-radius: 8px;
+}
+
+/* Thunar draws its navigation buttons as .linked > button; flatten those too. */
+.thunar .linked > button,
+.thunar toolbar button {
+    border: none;
+    box-shadow: none;
+    background-color: transparent;
+}

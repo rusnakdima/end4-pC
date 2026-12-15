@@ -153,6 +153,16 @@ check 'dark: gtk-theme-name switched' \
 check 'dark: kde colour scheme set' \
     "grep -q '^ColorScheme=Matugen$' '$XDG_CONFIG_HOME/kdeglobals'"
 
+# --- GTK3 menu layer: coherent MD3, no pill-on-pill -------------------------
+check 'gtk3: menu surfaces are MD3 containers' \
+    "grep -q 'popover.background > contents' '$LIGHT_CSS' && grep -q 'surface_container_high' '$LIGHT_CSS'"
+check 'gtk3: menu items are transparent until hovered' \
+    "awk '/^menuitem,/{inside=1} inside{print} inside && /^}/{exit}' '$LIGHT_CSS' | grep -q 'background-color: transparent;'"
+check 'gtk3: menu hover, disabled and separator rules exist' \
+    "grep -q 'menuitem:hover' '$LIGHT_CSS' && grep -q 'menuitem:disabled' '$LIGHT_CSS' && grep -q 'menu separator' '$LIGHT_CSS'"
+check 'gtk3: window and headerbar are not repainted globally' \
+    "! grep -q '^window.background,' '$LIGHT_CSS' && ! grep -q '^headerbar,' '$LIGHT_CSS'"
+
 # --- Qt Quick / Kirigami sink -----------------------------------------------
 QQC_CONF="$XDG_CONFIG_HOME/qtquickcontrols2.conf"
 ENV_LUA="$XDG_CONFIG_HOME/hypr/hyprland/env.lua"
@@ -208,6 +218,54 @@ check 'refresh: gtk4 user css preserved' \
     "grep -qF '/* user gtk4 css */' '$XDG_CONFIG_HOME/gtk-4.0/gtk.css'"
 check 'refresh: does not touch settings.ini' \
     "! grep -q 'gtk-application-prefer-dark-theme' '$XDG_CONFIG_HOME/gtk-4.0/settings.ini'"
+check 'gtk4: Adw named colours come from the palette' \
+    "grep -q '^@define-color accent_bg_color #ff0000;' '$XDG_CONFIG_HOME/gtk-4.0/gtk.css' && grep -q '^@define-color popover_bg_color' '$XDG_CONFIG_HOME/gtk-4.0/gtk.css'"
+check 'gtk4: popover and menuitem are not repainted' \
+    "! grep -Eq '^(popover|menuitem),$' '$XDG_CONFIG_HOME/gtk-4.0/gtk.css'"
+
+# A stale matugen-only gtk4 file is replaced instead of stacking two palettes.
+printf '/*\n* GTK colors generated with Matugen\n*/\n@define-color old_palette #123456;\n' \
+    > "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
+bash "$APP_THEMING" --refresh
+check 'gtk4: matugen-only file is migrated, not stacked' \
+    "! grep -q '123456' '$XDG_CONFIG_HOME/gtk-4.0/gtk.css' && grep -qF '/* end4-pC MD3 app theming:begin */' '$XDG_CONFIG_HOME/gtk-4.0/gtk.css'"
+
+# --- per-app Thunar toggle removes only the chrome layer -------------------
+printf '{"appearance":{"appTheming":{"provision":false,"perApp":{"thunar":false}}}}\n' \
+    > "$SHELL_CONFIG_FILE"
+bash "$APP_THEMING" dark
+check 'thunar toggle off: chrome rules removed' \
+    "! grep -qF '.thunar toolbar,' '$LIGHT_CSS'"
+check 'thunar toggle off: menu layer stays' \
+    "grep -q 'menuitem:hover' '$LIGHT_CSS'"
+printf '{}\n' > "$SHELL_CONFIG_FILE"
+bash "$APP_THEMING" dark
+check 'thunar toggle back on: chrome rules return' \
+    "grep -qF '.thunar toolbar,' '$LIGHT_CSS'"
+
+# --- palette falls back to the shell's colors.json -------------------------
+mv "$PALETTE" "$TMP_DIR/palette.scss"
+cat > "$XDG_STATE_HOME/quickshell/user/generated/colors.json" <<'JSON'
+{"primary": "#00ff00", "on_primary": "#003300", "surface": "#111213", "on_surface": "#eeeeee", "surface_container_high": "#222324"}
+JSON
+bash "$APP_THEMING" dark --refresh
+check 'palette: colors.json is read when the SCSS is missing' \
+    "grep -q '#00ff00' '$LIGHT_CSS' && grep -q 'surface_container_high #222324' '$LIGHT_CSS'"
+rm -f "$XDG_STATE_HOME/quickshell/user/generated/colors.json"
+mv "$TMP_DIR/palette.scss" "$PALETTE"
+bash "$APP_THEMING" dark --refresh
+check 'palette: SCSS wins again once restored' \
+    "grep -q '#ff0000' '$LIGHT_CSS'"
+
+# --- an unresolved token keeps the previous block ---------------------------
+cp "$LIGHT_CSS" "$TMP_DIR/before-bad-token.css"
+mkdir -p "$TMP_DIR/feature"
+printf '/* bad template */\n.bad { color: {{definitely_missing}}; }\n' \
+    > "$TMP_DIR/feature/gtk3.css.tmpl"
+APP_THEMING_FEATURE_DIR="$TMP_DIR/feature" \
+    bash "$APP_THEMING" dark --refresh 2>/dev/null
+check 'unresolved token: previous GTK3 block is kept' \
+    "cmp -s '$TMP_DIR/before-bad-token.css' '$LIGHT_CSS'"
 
 # --- master toggle ---------------------------------------------------------
 printf '{"appearance":{"appTheming":{"enable":false}}}\n' > "$SHELL_CONFIG_FILE"

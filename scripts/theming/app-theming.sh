@@ -15,6 +15,7 @@
 #   SHELL_CONFIG_FILE            Config JSON to read the appearance toggles from.
 #   APP_THEMING_FEATURE_DIR      Directory holding the CSS templates + manifest.
 #   APP_THEMING_PALETTE_FILE     Override the generated palette SCSS path.
+#   APP_THEMING_PALETTE_JSON     Override the shell's colors.json path.
 #   APP_THEMING_SCRIPT_DIR       Override the base dir used to locate materialQT.sh.
 #   APP_THEMING_NO_EXTERNAL=1    Skip gsettings / materialQT / dbus / plasma calls.
 #                                Used by the test suite; file writes still happen.
@@ -37,6 +38,7 @@ FEATURE_DIR="${APP_THEMING_FEATURE_DIR:-$BASE_DIR/features/app-theming}"
 MATERIAL_QT="$BASE_DIR/scripts/kvantum/materialQT.sh"
 PALETTE_FILE="${APP_THEMING_PALETTE_FILE:-$XDG_STATE_HOME/quickshell/user/generated/material_colors.scss}"
 PALETTE_FALLBACK="$XDG_CACHE_HOME/quickshell/user/generated/material_colors.scss"
+PALETTE_JSON="${APP_THEMING_PALETTE_JSON:-$XDG_STATE_HOME/quickshell/user/generated/colors.json}"
 RESOLVED_FILE="${APP_THEMING_RESOLVED_FILE:-$XDG_STATE_HOME/quickshell/theme-stack/resolved.json}"
 
 RESOLVED_GTK_THEME=""
@@ -103,19 +105,42 @@ declare -A TOKENS=()
 declare -A TOKEN_FALLBACK=(
     [primary]=3daee9
     [onPrimary]=ffffff
+    [primaryContainer]=1e4976
+    [onPrimaryContainer]=d0e4ff
     [surface]=1e1e1e
     [onSurface]=eff0f1
-    [surfaceContainer]=1e1e1e
+    [onSurfaceVariant]=bdc1c6
+    [surfaceContainer]=262626
+    [surfaceContainerLow]=1a1a1a
+    [surfaceContainerHigh]=2c2c2c
+    [surfaceContainerHighest]=333333
     [outline]=7f7f7f
+    [outlineVariant]=4a4a4a
     [error]=ff0000
+    [onError]=ffffff
+    [errorContainer]=93000a
 )
 
-load_palette() {
-    local file="$PALETTE_FILE"
-    [[ -f "$file" ]] || file="$PALETTE_FALLBACK"
-    [[ -f "$file" ]] || return 1
+# normalize_token_name on_surface -> onSurface. colors.json uses snake_case,
+# the matugen SCSS uses camelCase; templates always use camelCase.
+normalize_token_name() {
+    local name="$1" out="" part first=1
+    local -a parts=()
+    IFS='_' read -r -a parts <<< "$name"
+    for part in "${parts[@]}"; do
+        [[ -z "$part" ]] && continue
+        if (( first )); then
+            out="$part"
+            first=0
+        else
+            out+="$(printf '%s' "${part:0:1}" | tr '[:lower:]' '[:upper:]')${part:1}"
+        fi
+    done
+    printf '%s' "$out"
+}
 
-    local line name value
+load_palette_scss() {
+    local file="$1" line name value
     while IFS= read -r line; do
         [[ "$line" =~ ^\$?[A-Za-z_][A-Za-z0-9_-]*[[:space:]]*: ]] || continue
         name="${line%%:*}"
@@ -125,22 +150,60 @@ load_palette() {
         value="${value#\#}"
         [[ -n "$value" ]] && TOKENS["$name"]="$value"
     done < "$file"
-    return 0
+}
+
+# The shell also writes the same Material set as colors.json (snake_case keys).
+# One line may hold several pairs, so consume every match on the line.
+load_palette_json() {
+    local file="$1" line rest key value
+    while IFS= read -r line; do
+        rest="$line"
+        while [[ "$rest" =~ \"([A-Za-z0-9_]+)\"[[:space:]]*:[[:space:]]*\"#?([0-9A-Fa-f]+)\" ]]; do
+            key="$(normalize_token_name "${BASH_REMATCH[1]}")"
+            value="${BASH_REMATCH[2]}"
+            [[ -n "$key" && -n "$value" ]] && TOKENS["$key"]="$value"
+            rest="${rest#*"${BASH_REMATCH[0]}"}"
+        done
+    done < "$file"
+}
+
+# First readable palette wins: matugen SCSS (state, then cache), then the
+# shell's colors.json. The order is fixed so a wallpaper change cannot make one
+# host read the SCSS while another silently reads the JSON.
+load_palette() {
+    local file
+    for file in "$PALETTE_FILE" "$PALETTE_FALLBACK" "$PALETTE_JSON"; do
+        [[ -f "$file" ]] || continue
+        TOKENS=()
+        case "$file" in
+            *.json) load_palette_json "$file" ;;
+            *) load_palette_scss "$file" ;;
+        esac
+        (( ${#TOKENS[@]} > 0 )) && return 0
+    done
+    return 1
 }
 
 render_template() {
-    local template="$1" content token value
+    local template="$1" content token value dark qt_theme missing
     [[ -f "$template" ]] || return 1
     content="$(cat "$template")"
 
-    for token in primary onPrimary surface onSurface surfaceContainer outline error; do
-        value="${TOKENS[$token]:-${TOKEN_FALLBACK[$token]:-}}"
+    # Substitute every palette token the templates may use. The fallback map
+    # fills the rest so a fresh host still renders a usable dark block.
+    for token in "${!TOKENS[@]}"; do
+        [[ "$token" == "darkmode" ]] && continue
+        value="${TOKENS[$token]}"
         [[ -z "$value" ]] && continue
         content="${content//\{\{$token\}\}/$value}"
     done
+    for token in "${!TOKEN_FALLBACK[@]}"; do
+        content="${content//\{\{$token\}\}/${TOKEN_FALLBACK[$token]}}"
+    done
+
     # The palette's own $darkmode token is authoritative (matugen writes
     # "True"/"False"); fall back to MODE when the palette has no such token.
-    local dark="${TOKENS[darkmode]:-}"
+    dark="${TOKENS[darkmode]:-}"
     dark="$(printf '%s' "$dark" | tr '[:upper:]' '[:lower:]')"
     [[ "$dark" != "true" && "$dark" != "false" ]] && {
         [[ "$MODE" == "dark" ]] && dark="true" || dark="false"
@@ -148,9 +211,18 @@ render_template() {
     content="${content//\{\{darkmode\}\}/$dark}"
 
     # Qt Quick Controls uses Dark/Light rather than matugen's true/false.
-    local qt_theme="Light"
+    qt_theme="Light"
     [[ "$MODE" == "dark" ]] && qt_theme="Dark"
     content="${content//\{\{qtTheme\}\}/$qt_theme}"
+
+    # Never write a literal {{token}} into a user's CSS: abort this block and
+    # let write_css_block keep the previous one.
+    if [[ "$content" == *"{{"* ]]; then
+        missing="$(grep -o '{{[A-Za-z0-9_]*}}' <<< "$content" | sort -u | tr '\n' ' ')"
+        printf '[app-theming] ERROR: unresolved palette token(s) %s in %s; keeping the previous block.\n' \
+            "$missing" "$template" >&2
+        return 1
+    fi
 
     printf '%s\n' "$content"
 }
@@ -204,11 +276,20 @@ set_config_key() {
     fi
 }
 
-# write_css_block <file> <template> — replace only between the guard markers.
+# write_css_block <file> <template> [template...] — replace only between the
+# guard markers. Several templates are concatenated into the same block (base
+# MD3 layer + per-app layer) so the user keeps exactly one guarded section.
 write_css_block() {
-    local path="$1" template="$2" block existing="" tmp
-    [[ -f "$template" ]] || return 0
-    block="$(render_template "$template")" || return 0
+    local path="$1"
+    shift
+    local block="" template part existing="" tmp
+    for template in "$@"; do
+        [[ -f "$template" ]] || continue
+        part="$(render_template "$template")" || return 0
+        [[ -n "$part" ]] || continue
+        [[ -n "$block" ]] && block+=$'\n'
+        block+="$part"
+    done
     [[ -n "$block" ]] || return 0
 
     mkdir -p "$(dirname "$path")"
@@ -234,6 +315,19 @@ write_css_block() {
         printf '%s' "$END_MARK" >> "$tmp"
     fi
     mv "$tmp" "$path"
+}
+
+# migrate_gtk4_css <file> — GTK4 only loads gtk.css, so a file that is purely
+# matugen output and predates the guard would keep a stale palette above the
+# block. Replace it with an empty file (backup kept); anything else is left
+# alone and only gets the guard appended.
+migrate_gtk4_css() {
+    local path="$1"
+    [[ -f "$path" ]] || return 0
+    grep -qF "$BEGIN_MARK" "$path" && return 0
+    head -n 5 "$path" | grep -q 'GTK colors generated with Matugen' || return 0
+    backup_config "$path"
+    : > "$path"
 }
 
 # load_resolved() — read the theme names resolved by theme-provision.sh. An
@@ -418,10 +512,15 @@ apply_gtk() {
         fi
     fi
 
-    # Thunar is the GTK3 reference app; its toggle gates the MD3 CSS block.
+    # Base MD3 layer for every GTK3 app. Thunar's chrome rules are a separate
+    # template appended to the same guarded block only when the per-app toggle
+    # is on, so turning Thunar off never removes the menu fix.
+    local -a gtk3_templates=("$FEATURE_DIR/gtk3.css.tmpl")
     if enabled '.appearance.appTheming.perApp.thunar' 'true'; then
-        write_css_block "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" "$FEATURE_DIR/gtk3.css.tmpl"
+        gtk3_templates+=("$FEATURE_DIR/gtk3-thunar.css.tmpl")
     fi
+    write_css_block "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" "${gtk3_templates[@]}"
+    migrate_gtk4_css "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
     write_css_block "$XDG_CONFIG_HOME/gtk-4.0/gtk.css" "$FEATURE_DIR/gtk4.css.tmpl"
 }
 
@@ -577,7 +676,7 @@ if ! enabled '.appearance.appTheming.enable' 'true'; then
 fi
 
 if ! load_palette; then
-    echo "[app-theming] Palette not found at $PALETTE_FILE — skipping CSS rendering." >&2
+    echo "[app-theming] Palette not found at $PALETTE_FILE, $PALETTE_FALLBACK or $PALETTE_JSON — using built-in fallbacks." >&2
 fi
 
 if enabled '.appearance.appTheming.provision' 'true'; then

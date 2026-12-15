@@ -4,96 +4,128 @@
 
 @define-color md3_primary #{{primary}};
 @define-color md3_on_primary #{{onPrimary}};
+@define-color md3_primary_container #{{primaryContainer}};
+@define-color md3_on_primary_container #{{onPrimaryContainer}};
 @define-color md3_surface #{{surface}};
 @define-color md3_on_surface #{{onSurface}};
 @define-color md3_surface_container #{{surfaceContainer}};
+@define-color md3_surface_container_high #{{surfaceContainerHigh}};
+@define-color md3_surface_container_highest #{{surfaceContainerHighest}};
+@define-color md3_on_surface_variant #{{onSurfaceVariant}};
 @define-color md3_outline #{{outline}};
+@define-color md3_outline_variant #{{outlineVariant}};
 @define-color md3_error #{{error}};
 
-/* GTK3 application windows (Thunar, Nautilus, …) */
-window.background,
-window.background > .dialog,
-.dialog,
-popover,
+/* Menus and popovers: one MD3 surface with a single item layer. adw-gtk3 owns
+   the item geometry (9px radius); painting every row again on top of it is the
+   pill-on-pill Remmina symptom, so items stay transparent until hovered. */
+menu,
+.menu,
+.context-menu,
 popover.background,
+popover.background > contents {
+    background-color: @md3_surface_container_high;
+    color: @md3_on_surface;
+    border: 1px solid @md3_outline_variant;
+    border-radius: 12px;
+    padding: 6px;
+}
+
 menuitem,
-tooltip,
-.tooltip {
-    background-color: @md3_surface;
+.menu menuitem,
+.context-menu menuitem {
+    background-color: transparent;
+    border-radius: 8px;
+    min-height: 20px;
+    padding: 6px 10px;
+}
+
+menuitem:hover,
+menuitem:selected {
+    background-color: @md3_surface_container_highest;
     color: @md3_on_surface;
 }
 
-window.background .frame,
-.frame {
+menuitem:disabled {
+    color: alpha(@md3_on_surface, 0.38);
+}
+
+menuitem accelerator {
+    color: alpha(@md3_on_surface, 0.6);
+}
+
+menu separator,
+.menu separator,
+.context-menu separator {
+    background-color: @md3_outline_variant;
+    min-height: 1px;
+    margin: 4px 8px;
+}
+
+/* Buttons: outlined by default, flat buttons stay transparent with a state
+   layer, suggested actions use the container role. */
+button:not(.titlebutton) {
+    color: @md3_on_surface;
     border-color: @md3_outline;
 }
 
-button:not(.titlebutton),
+button:not(.titlebutton):hover {
+    background-color: alpha(@md3_on_surface, 0.08);
+}
+
 button.flat:not(.titlebutton) {
+    background-color: transparent;
+    border-color: transparent;
     color: @md3_on_surface;
-    border-color: @md3_outline;
+}
+
+button.flat:not(.titlebutton):hover {
+    background-color: alpha(@md3_on_surface, 0.08);
 }
 
 button:not(.titlebutton):checked,
 button:not(.titlebutton):active,
 .suggested-action,
 button.suggested-action {
-    background-color: @md3_primary;
-    color: @md3_on_primary;
+    background-color: @md3_primary_container;
+    color: @md3_on_primary_container;
 }
 
 button:not(.titlebutton):disabled {
-    color: alpha(@md3_on_surface, 0.4);
+    color: alpha(@md3_on_surface, 0.38);
 }
 
+button:not(.titlebutton):focus {
+    border-color: @md3_primary;
+}
+
+/* Entries and views: surface container with an outline; focus and selection
+   use the primary container for readable list contrast. */
 entry,
-.entry,
+.entry {
+    background-color: @md3_surface_container;
+    color: @md3_on_surface;
+    border: 1px solid @md3_outline;
+    border-radius: 8px;
+}
+
+entry:focus,
+.entry:focus {
+    border-color: @md3_primary;
+    box-shadow: inset 0 0 0 1px @md3_primary;
+}
+
 treeview.view,
 .view {
     background-color: @md3_surface_container;
     color: @md3_on_surface;
 }
 
-/* Thunar-focused selectors — icon/item hover and selection follow the palette */
-.thunar .view:selected,
+treeview.view:selected,
 iconview.view:selected,
-treeview.view:selected {
-    background-color: @md3_primary;
-    color: @md3_on_primary;
-}
-
-/* Thunar chrome: drop the separated-toolbar outline so the header bar and
-   path bar read as one MD3 surface. Radius tokens are literal here because
-   CSS cannot read shell QML tokens. */
-.thunar toolbar,
-.thunar .toolbar,
-.thunar headerbar {
-    border: none;
-    box-shadow: none;
-    border-radius: 12px;
-    background-color: @md3_surface_container;
-}
-
-.thunar .path-bar,
-.thunar pathbar,
-.thunar .location-entry {
-    border: none;
-    box-shadow: none;
-}
-
-.thunar entry,
-.thunar .linked entry {
-    border: none;
-    box-shadow: none;
-    border-radius: 8px;
-}
-
-/* Thunar draws its navigation buttons as .linked > button; flatten those too. */
-.thunar .linked > button,
-.thunar toolbar button {
-    border: none;
-    box-shadow: none;
-    background-color: transparent;
+.view:selected {
+    background-color: @md3_primary_container;
+    color: @md3_on_primary_container;
 }
 
 entry.error,
@@ -101,9 +133,10 @@ entry.error,
     border-color: @md3_error;
 }
 
-headerbar,
-.headerbar,
-.titlebar {
-    background-color: @md3_surface_container;
+tooltip,
+.tooltip {
+    background-color: @md3_surface_container_highest;
     color: @md3_on_surface;
+    border: 1px solid @md3_outline_variant;
+    border-radius: 6px;
 }

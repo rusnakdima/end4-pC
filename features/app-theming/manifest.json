@@ -5,20 +5,34 @@
     "begin": "/* end4-pC MD3 app theming:begin */",
     "end": "/* end4-pC MD3 app theming:end */"
   },
+  "paletteSources": [
+    "$XDG_STATE_HOME/quickshell/user/generated/material_colors.scss",
+    "$XDG_CACHE_HOME/quickshell/user/generated/material_colors.scss",
+    "$XDG_STATE_HOME/quickshell/user/generated/colors.json"
+  ],
   "paletteTokens": [
     "primary",
     "onPrimary",
+    "primaryContainer",
+    "onPrimaryContainer",
     "surface",
     "onSurface",
+    "onSurfaceVariant",
     "surfaceContainer",
+    "surfaceContainerLow",
+    "surfaceContainerHigh",
+    "surfaceContainerHighest",
     "outline",
-    "error"
+    "outlineVariant",
+    "error",
+    "onError",
+    "errorContainer"
   ],
   "catalog": [
     {
       "id": "gtk3",
       "toolkit": "gtk",
-      "mechanism": "gtk-theme-name + dark preference + guarded GTK3 CSS",
+      "mechanism": "gtk-theme-name + dark preference + guarded GTK3 MD3 CSS (menu layer)",
       "compatible": ["adw-gtk3", "adw-gtk3-dark"],
       "patterns": ["adw-gtk3*", "Adwaita*", "md3*"],
       "packages": ["adw-gtk-theme"],
@@ -27,10 +41,10 @@
     {
       "id": "gtk4",
       "toolkit": "gtk",
-      "mechanism": "gsettings color-scheme + guarded GTK4 CSS where honored",
+      "mechanism": "gsettings color-scheme + guarded GTK4 CSS that redefines the Adw named colours",
       "compatible": ["adw-gtk3-dark"],
       "patterns": ["adw-gtk3*", "Adwaita*"],
-      "fallback": "gsettings dark preference only"
+      "fallback": "gsettings dark preference + Adw defaults"
     },
     {
       "id": "qtWidgets",
@@ -69,9 +83,9 @@
       "toolkit": "gtk",
       "applies-to": ["Thunar"],
       "config": ".appearance.appTheming.perApp.thunar",
-      "note": "MD3 selectors scoped to Thunar inside the GTK3 guarded CSS block.",
+      "note": "Thunar chrome selectors appended to the same GTK3 guarded block; the base menu layer stays when this is off.",
       "targets": [
-        { "path": "$XDG_CONFIG_HOME/gtk-3.0/gtk.css", "mode": "guarded-css", "template": "gtk3.css.tmpl" }
+        { "path": "$XDG_CONFIG_HOME/gtk-3.0/gtk.css", "mode": "guarded-css", "template": "gtk3-thunar.css.tmpl" }
       ]
     },
     {

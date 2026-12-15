@@ -9,7 +9,7 @@ to GTK and Qt/KDE applications.
 
 | Toolkit | Applications | Mechanism |
 | --- | --- | --- |
-| GTK 2/3/4 | Thunar, Nautilus, GNOME apps, … | `adw-gtk3` theme + guarded MD3 CSS block |
+| GTK 2/3/4 | Thunar, Nautilus, GNOME apps, … | `adw-gtk3` theme + guarded MD3 layer (menu surfaces, Adw named colours) |
 | QtWidgets / KDE | Dolphin, Kate, Konqueror, … | Kvantum `MaterialAdw` + KDE `Matugen` scheme + qt6ct matugen palette |
 | Qt Quick / Kirigami | KDE Connect and other QML apps | generated `qtquickcontrols2.conf` + `environment.d` variables |
 
@@ -31,7 +31,11 @@ they have their own theming systems and are handled (if at all) elsewhere.
    also calls `--refresh`, so the block survives even if that hook fails.
 3. `app-theming.sh` renders `gtk3.css.tmpl` / `gtk4.css.tmpl` with the palette
    tokens and writes them between guard markers in the user's `gtk.css` files.
-   It never overwrites the rest of the file, so other tweaks survive.
+   It never overwrites the rest of the file, so other tweaks survive. Every M3
+   token is available to a template; the palette is read from matugen's SCSS
+   (`material_colors.scss`, state then cache) and falls back to the shell's
+   `colors.json`. Thunar's chrome rules live in `gtk3-thunar.css.tmpl` and are
+   appended to the same guarded block only when `perApp.thunar` is on.
 4. For Qt/KDE apps it drives **three** knobs together — all are required for
    an app like Dolphin to actually change:
    - `QT_STYLE_OVERRIDE=kvantum` in `~/.config/hypr/hyprland/env.lua`
@@ -47,6 +51,8 @@ they have their own theming systems and are handled (if at all) elsewhere.
 > Thunar (GTK3) already receives its Material You / MD3 look from the
 > matugen-generated base `gtk.css`. The guarded block here reinforces that look
 > and adds Thunar-focused selectors; it is not the sole source of the styling.
+> The base menu layer is always written; the Thunar selectors are the only part
+> gated by `perApp.thunar`.
 
 ## Config keys
 
@@ -59,7 +65,7 @@ Under `appearance.appTheming` in `~/.config/illogical-impulse/config.json`
 | `gtk` | `true` | Apply GTK 2/3/4 theme + CSS |
 | `qt` | `true` | Apply Kvantum MaterialAdw + KDE `Matugen` scheme |
 | `manageQtStyle` | `true` | Drive Kvantum theme + qt6ct colour scheme (requires re-login for `QT_STYLE_OVERRIDE`) |
-| `perApp.thunar` | `true` | Thunar-focused MD3 selectors in GTK3 CSS |
+| `perApp.thunar` | `true` | Thunar chrome selectors appended to the GTK3 block (the base menu layer stays on) |
 | `perApp.dolphin` | `true` | Dolphin-focused KDE scheme handling |
 | `refreshRunningApps` | `true` | Signal running apps to re-read settings (also restarts KDE Connect) |
 | `qtQuick` | `true` | Write `qtquickcontrols2.conf` and the Qt Quick environment variables |
