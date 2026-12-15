@@ -329,10 +329,17 @@ install_qs_config() {
     local dest="$TARGET_HOME/.config/quickshell/end4-pC"
     mkdir -p "$(dirname "$dest")"
     # Never copy the checkout's .git directory or Python bytecode into the
-    # deployed config.
+    # deployed config. Runtime output (state/: the command bridge JSON and the
+    # merged config), the .sync user layer with its backups, and the other
+    # live-only files are excluded too: they exist only in the deployed tree,
+    # and --delete would otherwise wipe them on every install (sync.sh's
+    # qs_keep protects exactly the same paths).
     rsync -av --delete --exclude '/dots/' --exclude '/.omp/' --exclude '/file:/' \
         --exclude '/.git/' --exclude '/.cache/' --exclude '/.cargo/' \
-        --exclude '__pycache__/' --exclude '*.pyc' "$SOURCE_DIR/" "$dest/"
+        --exclude '__pycache__/' --exclude '*.pyc' \
+        --exclude '/state/' --exclude '/.sync/' --exclude '/.superpowers/' \
+        --exclude '/verification_complete.txt' --exclude '/.backup-*/' \
+        "$SOURCE_DIR/" "$dest/"
 
     # The keep-awake idle lock is held by a fixed-name user unit so a shell
     # reload cannot orphan it (and leave idle timeouts permanently disabled).
@@ -521,6 +528,7 @@ restart_wireplumber() {
 # the installer runs elevated. --no-reload avoids reloading Hyprland mid-install.
 install_keybind_defaults() {
     local deployed_sync="$TARGET_HOME/.config/quickshell/end4-pC/sync.sh"
+    local commands_json="$TARGET_HOME/.config/quickshell/end4-pC/state/generated-commands.json"
 
     if [[ ! -f "$deployed_sync" || ! -f "$SOURCE_DIR/defaults/hyprland/keybinds.json" ]]; then
         echo "[install] WARN: keybind catalog or sync.sh missing; skipping keybind generation" >&2
@@ -528,14 +536,41 @@ install_keybind_defaults() {
     fi
 
     echo "[install] Generating keybinds from catalog..."
+    # Run the deployed sync.sh as the target user. Sudo-based user switching
+    # is deliberately not used: root -> user depends on sudoers rules that
+    # commonly deny it ("root : user NOT in sudoers"), and under `set -e` that
+    # denial aborts the whole install. runuser (util-linux) needs no policy;
+    # when it is also unavailable the final chown below covers a root-run
+    # generation.
+    local -a run_as=()
     if [[ -n "${TARGET_USER:-}" && "${TARGET_USER}" != "$(id -un)" ]]; then
-        # Installer runs as root (or another user) for a different target: run
-        # sync.sh as the target user with an explicit HOME so its own
-        # resolve_target_home() lands on the same home this installer used.
-        sudo -u "$TARGET_USER" env HOME="$TARGET_HOME" \
-            "$deployed_sync" --keybinds-only --no-reload
-    else
-        "$deployed_sync" --keybinds-only --no-reload
+        if command -v runuser >/dev/null 2>&1; then
+            run_as=(runuser -u "$TARGET_USER" --)
+        else
+            echo "[install] WARN: runuser not found; generating keybinds as $(id -un)" >&2
+        fi
+    fi
+
+    local -a sync_cmd=("$deployed_sync" --keybinds-only --no-reload)
+    local rc=0
+    "${run_as[@]}" env HOME="$TARGET_HOME" "${sync_cmd[@]}" || rc=$?
+    if [[ $rc -ne 0 ]]; then
+        echo "[install] ERROR: keybind generation failed (sync.sh exited $rc)" >&2
+        return 1
+    fi
+
+    # sync.sh exits 0 without writing anything while the session is locked
+    # (a hot-reload would tear down the lock surface). The installer has
+    # already rewritten the live config by this point, so the guard protects
+    # nothing here; retry forced instead of failing the smoke check at the
+    # very end of a long install.
+    if [[ ! -s "$commands_json" ]]; then
+        echo "[install] WARN: command bridge JSON missing (locked session?); retrying with --force" >&2
+        "${run_as[@]}" env HOME="$TARGET_HOME" "${sync_cmd[@]}" --force || rc=$?
+        if [[ $rc -ne 0 ]]; then
+            echo "[install] ERROR: keybind generation failed (sync.sh exited $rc)" >&2
+            return 1
+        fi
     fi
 
     # The generator writes as the invoking user; make sure the live Hyprland
@@ -544,7 +579,7 @@ install_keybind_defaults() {
         chown "$TARGET_USER:" \
             "$TARGET_HOME/.config/hypr/hyprland/keybinds.lua" \
             "$TARGET_HOME/.config/hypr/custom/keybinds.lua" \
-            "$TARGET_HOME/.config/quickshell/end4-pC/state/generated-commands.json" 2>/dev/null || true
+            "$commands_json" 2>/dev/null || true
     fi
 }
 
