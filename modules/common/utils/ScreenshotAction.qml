@@ -24,7 +24,9 @@ Singleton {
     }
 
     property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
-    property string fileUploadApiEndpoint: "https://uguu.se/upload"
+    // Empty means xdg-open. Point it at another browser (or browser flags)
+    // when the default one mishandles the results link.
+    property string imageSearchOpenCommand: (Config.options.search.imageSearch.openCommand ?? "").trim() || "xdg-open"
 
     /**
      * Translate a selection local to one monitor into the compositor layout
@@ -55,9 +57,6 @@ Singleton {
         // Older callers that do not know their monitor offset keep the old
         // behaviour; callers that do pass recordingRegion in layout space.
         const recordRegion = recordingRegion !== "" ? recordingRegion : `${rx},${ry} ${rw}x${rh}`
-        const uploadAndGetUrl = (filePath) => {
-            return `curl -sF files[]=@'${StringUtils.shellSingleQuoteEscape(filePath)}' ${root.fileUploadApiEndpoint} | jq -r '.files[0].url'`
-        }
         const audioFlags = (systemAudio ? " --sound" : "") + (microphone ? " --mic" : "")
         const annotationCommand = `${Config.options.regionSelector.annotation.useSatty ? "satty" : "swappy"} -f -`;
         switch (action) {
@@ -80,9 +79,36 @@ Singleton {
             case ScreenshotAction.Action.Edit:
                 return ["bash", "-c", `${cropToStdout} | ${annotationCommand} && ${cleanup}`]
                 break;
-            case ScreenshotAction.Action.Search:
-                return ["bash", "-c", `${cropInPlace} && xdg-open "${root.imageSearchEngineBaseUrl}$(${uploadAndGetUrl(screenshotPath)})" && ${cleanup}`]
-                break;
+            case ScreenshotAction.Action.Search: {
+                // The engine fetches the image from a public URL, so the crop
+                // is uploaded first. A failed upload used to leave url= empty
+                // and open a page that searched nothing; report the failure
+                // (with the last host error) instead, and always remove the
+                // temporary crop. Huge crops are shrunk first: the upload is
+                // the slow, failure-prone part and Lens reads a 2560px image.
+                const searchPath = StringUtils.shellSingleQuoteEscape(screenshotPath);
+                return ["bash", "-c", `${cropInPlace} || { ${cleanup}; exit 1; }
+magick '${searchPath}' -resize '2560x2560>' '${searchPath}' 2>/dev/null
+errorLog=$(mktemp)
+imageUrl=$('${StringUtils.shellSingleQuoteEscape(Directories.scriptPath)}/images/upload_for_search.py' '${searchPath}' 2>"$errorLog")
+if [ -z "$imageUrl" ]; then
+    reason=$(sed -n 's/^upload-for-search: //p' "$errorLog" | paste -sd'; ' - | cut -c1-200)
+    if [ -z "$reason" ]; then reason="no host answered"; fi
+    rm -f "$errorLog"
+    notify-send -a "Screen Snip" "Image search failed" "Could not upload the snip to any image host: $reason"
+    ${cleanup}
+    exit 1
+fi
+rm -f "$errorLog"
+encoded=$(jq -rn --arg u "$imageUrl" '$u|@uri' 2>/dev/null)
+if [ -z "$encoded" ]; then encoded="$imageUrl"; fi
+url="${root.imageSearchEngineBaseUrl}$encoded"
+if ! ${root.imageSearchOpenCommand} "$url"; then
+    printf '%s' "$url" | wl-copy
+    notify-send -a "Screen Snip" "Image search" "Could not open the browser; the link was copied"
+fi
+${cleanup}`];
+            }
             case ScreenshotAction.Action.CharRecognition: {
                 // Optionally hand the recognised text to Advanced Paste so it
                 // can be converted to Markdown, JSON, a code block, etc.

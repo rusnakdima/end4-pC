@@ -874,6 +874,7 @@
     },
     "imageSearch": {
       "imageSearchEngineBaseUrl": "https://lens.google.com/uploadbyurl?url=",
+      "openCommand": "",
       "useCircleSelection": false
     },
     "tabs": {

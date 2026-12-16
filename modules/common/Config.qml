@@ -1386,6 +1386,7 @@ Singleton {
                 }
                 property JsonObject imageSearch: JsonObject {
                     property string imageSearchEngineBaseUrl: "https://lens.google.com/uploadbyurl?url="
+                    property string openCommand: "" // Empty = xdg-open. e.g. "zen-browser --new-tab" or another browser
                     property bool useCircleSelection: false
                 }
                 property JsonObject tabs: JsonObject {
