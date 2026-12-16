@@ -245,10 +245,13 @@ PanelWindow {
         stdout: StdioCollector {
             id: imageDimensionCollector
             onStreamFinished: {
-                imageRegions = RegionFunctions.filterImageRegions(
-                    JSON.parse(imageDimensionCollector.text),
-                    root.windowRegions
-                );
+                let parsed = [];
+                try {
+                    parsed = JSON.parse(imageDimensionCollector.text);
+                } catch (e) {
+                    console.warn("[RegionSelection] region detection returned invalid JSON:", e);
+                }
+                imageRegions = RegionFunctions.filterImageRegions(parsed, root.windowRegions);
             }
         }
     }

@@ -207,7 +207,10 @@ Singleton {
     }
 
     Timer {
-        interval: 1
+        // Sample once per second: historyLength entries are meant to cover
+        // historyLength seconds, and a 1 ms tick re-read proc files, spawned
+        // helper processes and rebuilt every history array 1000x per second.
+        interval: 1000
         running: root.consumers > 0
         repeat: true
         onTriggered: {

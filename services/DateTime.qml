@@ -48,7 +48,9 @@ Singleton {
     property string uptime: "0h, 0m"
 
     Timer {
-        interval: 10
+        // Uptime is displayed in minutes: a 10 ms tick only re-read
+        // /proc/uptime and rebuilt the string 100 times per second.
+        interval: 1000
         running: true
         repeat: true
         onTriggered: {
