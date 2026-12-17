@@ -4,6 +4,7 @@ import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "." as PomodoroWidgets
 
 Item {
     id: root
@@ -68,8 +69,8 @@ Item {
             currentIndex: tabBar.currentIndex
 
             // Tabs
-            PomodoroTimer {}
-            Stopwatch {}
+            PomodoroWidgets.PomodoroTimer {}
+            PomodoroWidgets.Stopwatch {}
         }
     }
 }

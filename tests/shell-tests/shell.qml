@@ -58,7 +58,7 @@ ShellRoot {
         "tst_wifi_settings_page.qml", "tst_bluetooth_settings_page.qml", "tst_hotspot_settings_page.qml", "tst_battery_settings_page.qml", "tst_battery_glitch_guard.qml", "tst_brightness_hardening.qml",
         "tst_tasks_settings_page.qml",
         "tst_categories_settings.qml", "tst_unified_settings.qml", "tst_settings_tab.qml",
-        "tst_google_tasks_service.qml", "tst_mongo_tasks_service.qml", "tst_todo_facade.qml", "tst_todo_widget_ui.qml", "tst_mongo_widget_ui.qml", "tst_bottom_widget_group.qml", "tst_managed_keybinds.qml",
+        "tst_google_tasks_service.qml", "tst_mongo_tasks_service.qml", "tst_todo_facade.qml", "tst_todo_widget_ui.qml", "tst_mongo_widget_ui.qml", "tst_pomodoro_widget_ui.qml", "tst_bottom_widget_group.qml", "tst_managed_keybinds.qml",
         "tst_keybind_disable_store.qml",
         "tst_disabled_keybinds.qml",
         "tst_keybind_conflicts.qml",

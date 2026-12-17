@@ -80,6 +80,16 @@ TestCase {
         compare(widget.googleTasksLoginButtonItem.buttonText, "Sign out")
     }
 
+    // Sibling components in the same directory are not implicitly importable
+    // when the shell maps files through its own URL scheme; each file that
+    // uses them needs an explicit directory import or the widget silently
+    // fails to load (the panel then renders empty).
+    function test_todo_widget_component_loads() {
+        var component = Qt.createComponent("modules/ii/sidebarRight/todo/TodoWidget.qml");
+        compare(component.status, Component.Ready,
+            "TodoWidget must load: " + component.errorString());
+    }
+
     function test_connection_badge_follows_active_backend() {
         Todo.backend = null
         Todo.secondaryBackend = null

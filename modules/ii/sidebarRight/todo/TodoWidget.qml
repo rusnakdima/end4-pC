@@ -5,6 +5,7 @@ import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "." as TodoWidgets
 
 Item {
     id: root
@@ -88,7 +89,7 @@ Item {
             currentIndex: tabBar.currentIndex
 
             // To Do tab
-            TaskList {
+            TodoWidgets.TaskList {
                 listBottomPadding: root.fabSize + root.fabMargins * 2
                 emptyPlaceholderIcon: "check_circle"
                 emptyPlaceholderText: Translation.tr("Nothing here!")
@@ -96,7 +97,7 @@ Item {
                     .map(function(item, i) { return Object.assign({}, item, {originalIndex: i}); })
                     .filter(function(item) { return !item.done; })
             }
-            TaskList {
+            TodoWidgets.TaskList {
                 listBottomPadding: root.fabSize + root.fabMargins * 2
                 emptyPlaceholderIcon: "checklist"
                 emptyPlaceholderText: Translation.tr("Finished tasks will go here")

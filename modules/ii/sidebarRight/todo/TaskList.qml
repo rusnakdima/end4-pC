@@ -6,6 +6,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import "." as TodoItems
 
 Item {
     id: root
@@ -74,7 +75,7 @@ Item {
                         Item {
                             Layout.fillWidth: true
                         }
-                        TodoItemActionButton {
+                        TodoItems.TodoItemActionButton {
                             Layout.fillWidth: false
                             onClicked: {
                                 if (!todoItem.modelData.done)
@@ -90,7 +91,7 @@ Item {
                                 color: Appearance.colors.colOnLayer1
                             }
                         }
-                        TodoItemActionButton {
+                        TodoItems.TodoItemActionButton {
                             Layout.fillWidth: false
                             onClicked: {
                                 Todo.deleteItem(todoItem.modelData.originalIndex);
