@@ -1,6 +1,6 @@
 # Semantic Surface Tokens — Design
 
-> Status: approved 2026-12-02. Implemented per `docs/superpowers/plans/2026-12-02-semantic-surface-tokens.md`.
+> Status: approved 2026-12-02. Implemented per plan `2026-12-02-semantic-surface-tokens.md` (plan pruned after completion).
 
 ## Intent and why
 

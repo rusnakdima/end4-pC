@@ -97,6 +97,20 @@ enabled() {
     [[ "$(cfg "$1" "$2")" == "true" ]]
 }
 
+# Run a session-dependent call with a hard time limit. gsettings, D-Bus and
+# systemctl --user calls block for the GDBus 25 s timeout -- or forever on
+# autolaunch -- when no user bus is reachable (sudo resets the session env).
+# They are best-effort, so a timeout is reported instead of stalling the apply.
+bounded() {
+    local limit="$1"; shift
+    local rc=0
+    timeout "$limit" "$@" >/dev/null 2>&1 || rc=$?
+    if [[ $rc -eq 124 ]]; then
+        echo "[app-theming] WARN: '$1' timed out after ${limit}s (session bus unreachable?)." >&2
+    fi
+    return 0
+}
+
 declare -A TOKENS=()
 
 # A palette can be absent or empty (matugen has not run yet on a fresh host).
@@ -493,8 +507,8 @@ apply_gtk() {
     # the settings.ini / gsettings values and must not be repeated here.
     if [[ "$REFRESH" != "1" ]]; then
         if [[ "$NO_EXTERNAL" != "1" ]] && command -v gsettings >/dev/null 2>&1; then
-            gsettings set org.gnome.desktop.interface color-scheme "prefer-$MODE" >/dev/null 2>&1 || true
-            gsettings set org.gnome.desktop.interface gtk-theme "$theme" >/dev/null 2>&1 || true
+            bounded 10 gsettings set org.gnome.desktop.interface color-scheme "prefer-$MODE"
+            bounded 10 gsettings set org.gnome.desktop.interface gtk-theme "$theme"
         fi
 
         set_ini_key "$XDG_CONFIG_HOME/gtk-3.0/settings.ini" gtk-theme-name "$theme"
@@ -566,7 +580,7 @@ apply_qt() {
     if enabled '.appearance.appTheming.perApp.dolphin' 'true' \
         && [[ "$NO_EXTERNAL" != "1" ]] \
         && command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-        plasma-apply-colorscheme Matugen >/dev/null 2>&1 || true
+        bounded 15 plasma-apply-colorscheme Matugen
     fi
 }
 
@@ -613,11 +627,11 @@ apply_qtquick() {
 clear_stale_qt_style_override() {
     [[ "$NO_EXTERNAL" == "1" ]] && return 0
     if command -v systemctl >/dev/null 2>&1; then
-        systemctl --user unset-environment QT_STYLE_OVERRIDE >/dev/null 2>&1 || true
+        bounded 10 systemctl --user unset-environment QT_STYLE_OVERRIDE
     fi
     # D-Bus has no unset operation; Qt treats an empty value as no override.
     if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-        dbus-update-activation-environment --systemd QT_STYLE_OVERRIDE= >/dev/null 2>&1 || true
+        bounded 10 dbus-update-activation-environment --systemd QT_STYLE_OVERRIDE=
     fi
 }
 
@@ -627,8 +641,8 @@ signal_apps() {
 
     # KGlobalSettings change notifications: 4=PaletteChanged, 0=all apps.
     if command -v dbus-send >/dev/null 2>&1; then
-        dbus-send --session --type=signal /KGlobalSettings \
-            org.kde.KGlobalSettings.notifyChange int32:4 int32:0 >/dev/null 2>&1 || true
+        bounded 10 dbus-send --session --type=signal /KGlobalSettings \
+            org.kde.KGlobalSettings.notifyChange int32:4 int32:0
     fi
 
     # Qt Quick apps (KDE Connect, EasyEffects) cache their style at startup.
@@ -654,12 +668,12 @@ signal_apps() {
     # Clearing the stale override happens on every apply (see
     # clear_stale_qt_style_override); here we only push the positive values.
     if command -v systemctl >/dev/null 2>&1; then
-        systemctl --user set-environment "${qenv[@]}" >/dev/null 2>&1 || true
+        bounded 10 systemctl --user set-environment "${qenv[@]}"
     fi
     # KDE Connect's daemon is D-Bus activated, not a systemd user unit, so it
     # does not inherit the user manager's environment either.
     if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-        dbus-update-activation-environment --systemd "${qenv[@]}" >/dev/null 2>&1 || true
+        bounded 10 dbus-update-activation-environment --systemd "${qenv[@]}"
     fi
     if command -v pkill >/dev/null 2>&1; then
         pkill -TERM -x kdeconnect-app >/dev/null 2>&1 || true

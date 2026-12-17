@@ -66,7 +66,7 @@ apply_qt() {
 
 	if [[ -z "$folder_path" ]]; then
 		if [ "${APP_THEMING_NO_EXTERNAL:-0}" != 1 ]; then
-			notify-send "Kvantum source theme required" "No folder for '$source_dir' was found in $kv_roots."
+			timeout 5 notify-send "Kvantum source theme required" "No folder for '$source_dir' was found in $kv_roots." || true
 		fi
 		return 1
 	fi

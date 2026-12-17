@@ -12,13 +12,13 @@
   "repeatable": false
  },
  "bind-19": {
-  "command": "qs -c $qsConfig ipc call brightness increment",
+  "command": "bash $HOME/.config/quickshell/end4-pC/scripts/brightness/brightness-fallback.sh up",
   "description": "XF86MonBrightnessUp",
   "category": "",
   "repeatable": true
  },
  "bind-20": {
-  "command": "qs -c $qsConfig ipc call brightness decrement",
+  "command": "bash $HOME/.config/quickshell/end4-pC/scripts/brightness/brightness-fallback.sh down",
   "description": "XF86MonBrightnessDown",
   "category": "",
   "repeatable": true
