@@ -11,6 +11,12 @@ import qs.services
 TestCase {
     name: "ScreenshotEditor"
 
+    // The toolbar's undo/redo enabled state binds to history/future, so those
+    // properties must notify on every change (a var array mutated in place
+    // does not).
+    SignalSpy { id: historySpy; target: ScreenshotEditor; signalName: "historyChanged" }
+    SignalSpy { id: futureSpy; target: ScreenshotEditor; signalName: "futureChanged" }
+
     // Each test starts from an empty editor; singletons keep state between
     // test functions otherwise.
     function init() {
@@ -130,5 +136,30 @@ TestCase {
     function test_export_without_canvas_reports_failure() {
         ScreenshotEditor.canvasItem = null;
         verify(!ScreenshotEditor.exportTo("/tmp/never.png"));
+    }
+
+    function test_history_and_future_notify_bindings() {
+        ScreenshotEditor.addStroke({ tool: "pen", color: "#ff0000", width: 2, points: [{x: 0, y: 0}] });
+        const historyBefore = historySpy.count;
+        ScreenshotEditor.undo();
+        verify(historySpy.count > historyBefore, "undo must reassign history so bindings update");
+        const futureBefore = futureSpy.count;
+        ScreenshotEditor.redo();
+        verify(futureSpy.count > futureBefore, "redo must reassign future so bindings update");
+    }
+
+    function test_eraser_hits_shape_strokes() {
+        const rect = { tool: "rect", width: 2, start: {x: 0, y: 0}, end: {x: 100, y: 60} };
+        verify(ScreenshotEditor.strokeHit(rect, {x: 50, y: 30}, 1));
+        verify(!ScreenshotEditor.strokeHit(rect, {x: 300, y: 300}, 1));
+    }
+
+    function test_export_size_compensates_device_pixel_ratio() {
+        const one = ScreenshotEditor.exportSize(1000, 600, 1);
+        compare(one.width, 1000);
+        compare(one.height, 600);
+        const two = ScreenshotEditor.exportSize(1000, 600, 2);
+        compare(two.width, 500);
+        compare(two.height, 300);
     }
 }

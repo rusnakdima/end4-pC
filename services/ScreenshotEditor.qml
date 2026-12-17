@@ -45,38 +45,47 @@ Singleton {
     // --- Export -----------------------------------------------------------
 
     property var canvasItem: null
-    property string pendingCopyPath: ""
-    property var pendingSave: null
+    // The follow-up action (clipboard, move to final path) runs when the
+    // (possibly downscaled) grab is on disk; grabDpr remembers the scale.
+    property var grabCallback: null
+    property real grabDpr: 1
 
     // --- Stroke history ---------------------------------------------------
 
     function commitHistory() {
-        history.push(strokes.slice());
-        if (history.length > root.maxHistory) history.shift();
+        history = history.concat([strokes.slice()]);
+        if (history.length > root.maxHistory) history = history.slice(history.length - root.maxHistory);
         future = [];
     }
 
     function addStroke(stroke) {
-        root.commitHistory();
+        let next;
         if (stroke.tool === "eraser") {
             const radius = (stroke.width ?? 4) / 2;
             const eraserPoints = stroke.points ?? [];
-            strokes = strokes.filter(existing => !eraserPoints.some(p => root.strokeHit(existing, p, radius)));
+            next = strokes.filter(existing => !eraserPoints.some(p => root.strokeHit(existing, p, radius)));
+            if (next.length === strokes.length) return; // nothing hit: no undo step
         } else {
-            strokes = strokes.concat([stroke]);
+            next = strokes.concat([stroke]);
         }
+        root.commitHistory();
+        strokes = next;
     }
 
     function undo() {
         if (history.length === 0) return;
-        future.push(strokes.slice());
-        strokes = history.pop();
+        const previous = history[history.length - 1];
+        history = history.slice(0, -1);
+        future = future.concat([strokes.slice()]);
+        strokes = previous;
     }
 
     function redo() {
         if (future.length === 0) return;
-        history.push(strokes.slice());
-        strokes = future.pop();
+        const next = future[future.length - 1];
+        future = future.slice(0, -1);
+        history = history.concat([strokes.slice()]);
+        strokes = next;
     }
 
     function clear() {
@@ -120,6 +129,15 @@ Singleton {
         if (points.length === 1) return Math.hypot(point.x - points[0].x, point.y - points[0].y) <= padding;
         for (let i = 1; i < points.length; ++i) {
             if (root.segmentDistance(point, points[i - 1], points[i]) <= padding) return true;
+        }
+        // Shape strokes (line/arrow/rect/ellipse) carry start/end instead of a
+        // point list: erase them by their bounding box.
+        if (stroke.start && stroke.end) {
+            const x1 = Math.min(stroke.start.x, stroke.end.x) - padding;
+            const y1 = Math.min(stroke.start.y, stroke.end.y) - padding;
+            const x2 = Math.max(stroke.start.x, stroke.end.x) + padding;
+            const y2 = Math.max(stroke.start.y, stroke.end.y) + padding;
+            return point.x >= x1 && point.x <= x2 && point.y >= y1 && point.y <= y2;
         }
         return false;
     }
@@ -228,6 +246,7 @@ Singleton {
         root.history = [];
         root.future = [];
         root.pendingOpen = null;
+        root.grabCallback = null;
         if (root.snapshotPath !== "") {
             cleanupProcess.command = ["bash", "-c", `rm -f -- '${StringUtils.shellSingleQuoteEscape(root.snapshotPath)}'`];
             cleanupProcess.running = true;
@@ -238,48 +257,72 @@ Singleton {
 
     // --- Export -----------------------------------------------------------
 
+    /** The size the grab must be saved at to stay at native resolution. */
+    function exportSize(width, height, devicePixelRatio) {
+        const dpr = devicePixelRatio > 0 ? devicePixelRatio : 1;
+        return {
+            width: Math.max(1, Math.round(width / dpr)),
+            height: Math.max(1, Math.round(height / dpr))
+        };
+    }
+
+    function reportFailure(message) {
+        Quickshell.execDetached(["notify-send", "-a", "Screen Snip",
+            Translation.tr("Screenshot editor"), message]);
+    }
+
     /**
-     * Render the canvas at native resolution into `path`. The save is async
-     * (grabToImage), so callers that need a follow-up action (clipboard, move
-     * to the final location) record it in pendingCopyPath / pendingSave first.
-     * Returns false when the editor has no canvas to render.
+     * Render the canvas into `path` at native resolution, then run
+     * `callback`. grabToImage renders at devicePixelRatio, so on a scaled
+     * monitor the saved file is normalised back to the region's pixel size
+     * before the callback sees it. Returns false when there is no canvas.
      */
-    function grabTo(path) {
+    function grabTo(path, callback) {
         if (root.canvasItem === null) return false;
+        root.grabCallback = callback;
+        root.grabDpr = root.canvasItem.Window.window?.devicePixelRatio ?? 1;
         root.canvasItem.grabToImage(result => {
-            if (!result.saveToFile(path)) return;
-            if (path === root.pendingCopyPath) {
-                root.pendingCopyPath = "";
-                copyProcess.command = ["bash", "-c",
-                    `if wl-copy --type image/png < '${StringUtils.shellSingleQuoteEscape(path)}'; then `
-                    + `rm -f -- '${StringUtils.shellSingleQuoteEscape(path)}'; `
-                    + `else notify-send -a 'Screen Snip' 'Could not copy the annotation' ''; fi`];
-                copyProcess.running = true;
-            } else if (root.pendingSave !== null && path === root.pendingSave.temp) {
-                const save = root.pendingSave;
-                root.pendingSave = null;
-                saveProcess.command = ["bash", "-c",
-                    `mkdir -p '${StringUtils.shellSingleQuoteEscape(save.directory)}' && `
-                    + `mv -- '${StringUtils.shellSingleQuoteEscape(save.temp)}' '${StringUtils.shellSingleQuoteEscape(save.path)}' && `
-                    + `notify-send -a 'Screen Snip' 'Screenshot saved' '${StringUtils.shellSingleQuoteEscape(save.path)}'`];
-                saveProcess.running = true;
+            if (!result.saveToFile(path)) {
+                root.grabCallback = null;
+                root.reportFailure(Translation.tr("Could not render the annotation"));
+                return;
+            }
+            if (root.grabDpr > 1) {
+                const native = root.exportSize(root.canvasItem.width, root.canvasItem.height, root.grabDpr);
+                normalizeProcess.command = ["magick", path, "-resize", `${native.width}x${native.height}!`, path];
+                normalizeProcess.running = true;
+            } else {
+                root.finishGrab();
             }
         });
         return true;
     }
 
+    function finishGrab() {
+        const callback = root.grabCallback;
+        root.grabCallback = null;
+        if (callback) callback();
+    }
+
     function exportTo(path) {
-        return root.grabTo(path);
+        return root.grabTo(path, () => {});
     }
 
     function copyToClipboard() {
         const path = `${Directories.screenshotTemp}/annotation-export-${Date.now()}.png`;
-        root.pendingCopyPath = path;
-        if (!root.grabTo(path)) root.pendingCopyPath = "";
+        if (!root.grabTo(path, () => {
+            copyProcess.command = ["bash", "-c",
+                `if wl-copy --type image/png < '${StringUtils.shellSingleQuoteEscape(path)}'; then `
+                + `rm -f -- '${StringUtils.shellSingleQuoteEscape(path)}'; `
+                + `else notify-send -a 'Screen Snip' 'Could not copy the annotation' ''; fi`];
+            copyProcess.running = true;
+        })) {
+            root.reportFailure(Translation.tr("Could not copy the annotation"));
+        }
     }
 
     function saveToFile(path) {
-        return root.grabTo(path);
+        return root.grabTo(path, () => {});
     }
 
     /** Save next to the configured screen-snip directory, or in Pictures. */
@@ -290,8 +333,15 @@ Singleton {
         const stamp = new Date().toISOString().replace(/[:.]/g, "-");
         const path = `${directory}/screenshot-${stamp}.png`;
         const temp = `${Directories.screenshotTemp}/annotation-save-${Date.now()}.png`;
-        root.pendingSave = { temp: temp, path: path, directory: directory };
-        if (!root.grabTo(temp)) root.pendingSave = null;
+        if (!root.grabTo(temp, () => {
+            saveProcess.command = ["bash", "-c",
+                `mkdir -p '${StringUtils.shellSingleQuoteEscape(directory)}' && `
+                + `mv -- '${StringUtils.shellSingleQuoteEscape(temp)}' '${StringUtils.shellSingleQuoteEscape(path)}' && `
+                + `notify-send -a 'Screen Snip' 'Screenshot saved' '${StringUtils.shellSingleQuoteEscape(path)}'`];
+            saveProcess.running = true;
+        })) {
+            root.reportFailure(Translation.tr("Could not save the annotation"));
+        }
     }
 
     IpcHandler {
@@ -312,6 +362,18 @@ Singleton {
     }
 
     Process {
+        id: normalizeProcess
+        onExited: (exitCode) => {
+            if (exitCode === 0) {
+                root.finishGrab();
+            } else {
+                root.grabCallback = null;
+                root.reportFailure(Translation.tr("Could not prepare the annotation for export"));
+            }
+        }
+    }
+
+    Process {
         id: snapshotProcess
 
         property var request: null
@@ -322,6 +384,8 @@ Singleton {
             if (exitCode === 0) {
                 root.snapshotPath = snapshotProcess.destination;
                 root.applyOpen(finished, snapshotProcess.destination);
+            } else {
+                root.reportFailure(Translation.tr("Could not prepare the screenshot for editing"));
             }
             snapshotProcess.request = null;
         }

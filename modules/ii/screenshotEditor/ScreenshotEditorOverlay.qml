@@ -33,6 +33,8 @@ PanelWindow {
     screen: ScreenshotEditor.sourceScreen ?? WM.focusedScreen
 
     property bool confirmDiscard: false
+    // A second snip arrived while the canvas was dirty: ask before replacing.
+    readonly property bool askingToReplace: ScreenshotEditor.pendingOpen !== null
 
     readonly property real viewScale: ScreenshotEditor.fitScale(
         canvas.implicitWidth, canvas.implicitHeight, width - 160, height - 200)
@@ -52,7 +54,7 @@ PanelWindow {
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: Math.min(root.width - 80, canvas.implicitWidth * root.viewScale + 40)
+        width: Math.min(root.width - 80, Math.max(toolbar.implicitWidth + 40, canvas.implicitWidth * root.viewScale + 40))
         height: Math.min(root.height - 120, canvas.implicitHeight * root.viewScale + toolbar.implicitHeight + 60)
         radius: Appearance.rounding.large
         color: Appearance.colors.colLayer0
@@ -109,9 +111,10 @@ PanelWindow {
         onColorSelected: (color) => { ScreenshotEditor.color = color; }
     }
 
-    // Discard confirmation, shown when closing or replacing a dirty canvas.
+    // Discard / replace confirmation, shown when closing a dirty canvas or
+    // when a new snip wants the editor while the canvas is dirty.
     Rectangle {
-        visible: root.confirmDiscard
+        visible: root.confirmDiscard || root.askingToReplace
         anchors.fill: parent
         color: ColorUtils.transparentize("#000000", 0.6)
 
@@ -119,7 +122,7 @@ PanelWindow {
 
         Rectangle {
             anchors.centerIn: parent
-            width: 360
+            width: 380
             height: 150
             radius: Appearance.rounding.normal
             color: Appearance.colors.colLayer1
@@ -133,7 +136,9 @@ PanelWindow {
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: Translation.tr("Discard the annotation?")
+                    text: root.askingToReplace
+                        ? Translation.tr("Replace the current annotation with the new snip?")
+                        : Translation.tr("Discard the annotation?")
                     font.pixelSize: Appearance.font.pixelSize.normal
                     color: Appearance.colors.colOnLayer1
                 }
@@ -145,28 +150,32 @@ PanelWindow {
                     spacing: 8
 
                     ToolbarButton {
-                        implicitWidth: 90
+                        implicitWidth: 110
                         contentItem: StyledText {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            text: Translation.tr("Cancel")
+                            text: root.askingToReplace ? Translation.tr("Cancel") : Translation.tr("Keep editing")
                             color: Appearance.colors.colOnLayer1
                         }
-                        onClicked: root.confirmDiscard = false
+                        onClicked: {
+                            if (root.askingToReplace) ScreenshotEditor.discardPendingOpen();
+                            else root.confirmDiscard = false;
+                        }
                     }
                     ToolbarButton {
-                        implicitWidth: 90
+                        implicitWidth: 110
                         colBackground: Appearance.colors.colError
                         colBackgroundHover: Appearance.colors.colErrorHover
                         contentItem: StyledText {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            text: Translation.tr("Discard")
+                            text: root.askingToReplace ? Translation.tr("Replace") : Translation.tr("Discard")
                             color: Appearance.colors.colOnError
                         }
                         onClicked: {
                             root.confirmDiscard = false;
-                            ScreenshotEditor.close();
+                            if (root.askingToReplace) ScreenshotEditor.confirmPendingOpen();
+                            else ScreenshotEditor.close();
                         }
                     }
                 }
@@ -181,7 +190,8 @@ PanelWindow {
         Keys.onPressed: (event) => {
             const ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
             if (event.key === Qt.Key_Escape) {
-                if (root.confirmDiscard) root.confirmDiscard = false;
+                if (root.askingToReplace) ScreenshotEditor.discardPendingOpen();
+                else if (root.confirmDiscard) root.confirmDiscard = false;
                 else if (ScreenshotEditor.dirty) root.confirmDiscard = true;
                 else ScreenshotEditor.close();
             } else if (ctrl && event.key === Qt.Key_Z) {
