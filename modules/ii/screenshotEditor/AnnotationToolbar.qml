@@ -94,4 +94,22 @@ Toolbar {
         onClicked: ScreenshotEditor.clear()
         StyledToolTip { text: Translation.tr("Clear") }
     }
+
+    Rectangle {
+        Layout.alignment: Qt.AlignVCenter
+        implicitWidth: 1
+        implicitHeight: 24
+        color: Appearance.colors.colOutlineVariant
+    }
+
+    IconToolbarButton {
+        text: "content_copy"
+        onClicked: ScreenshotEditor.copyToClipboard()
+        StyledToolTip { text: Translation.tr("Copy") }
+    }
+    IconToolbarButton {
+        text: "save"
+        onClicked: ScreenshotEditor.saveToDefaultLocation()
+        StyledToolTip { text: Translation.tr("Save") }
+    }
 }

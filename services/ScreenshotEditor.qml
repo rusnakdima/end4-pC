@@ -42,6 +42,12 @@ Singleton {
     property color color: Appearance.colors.colPrimary
     property real brushSize: Config.options.screenshotEditor.brushSize
 
+    // --- Export -----------------------------------------------------------
+
+    property var canvasItem: null
+    property string pendingCopyPath: ""
+    property var pendingSave: null
+
     // --- Stroke history ---------------------------------------------------
 
     function commitHistory() {
@@ -228,6 +234,81 @@ Singleton {
         }
         root.snapshotPath = "";
         GlobalStates.screenshotEditorOpen = false;
+    }
+
+    // --- Export -----------------------------------------------------------
+
+    /**
+     * Render the canvas at native resolution into `path`. The save is async
+     * (grabToImage), so callers that need a follow-up action (clipboard, move
+     * to the final location) record it in pendingCopyPath / pendingSave first.
+     * Returns false when the editor has no canvas to render.
+     */
+    function grabTo(path) {
+        if (root.canvasItem === null) return false;
+        root.canvasItem.grabToImage(result => {
+            if (!result.saveToFile(path)) return;
+            if (path === root.pendingCopyPath) {
+                root.pendingCopyPath = "";
+                copyProcess.command = ["bash", "-c",
+                    `if wl-copy --type image/png < '${StringUtils.shellSingleQuoteEscape(path)}'; then `
+                    + `rm -f -- '${StringUtils.shellSingleQuoteEscape(path)}'; `
+                    + `else notify-send -a 'Screen Snip' 'Could not copy the annotation' ''; fi`];
+                copyProcess.running = true;
+            } else if (root.pendingSave !== null && path === root.pendingSave.temp) {
+                const save = root.pendingSave;
+                root.pendingSave = null;
+                saveProcess.command = ["bash", "-c",
+                    `mkdir -p '${StringUtils.shellSingleQuoteEscape(save.directory)}' && `
+                    + `mv -- '${StringUtils.shellSingleQuoteEscape(save.temp)}' '${StringUtils.shellSingleQuoteEscape(save.path)}' && `
+                    + `notify-send -a 'Screen Snip' 'Screenshot saved' '${StringUtils.shellSingleQuoteEscape(save.path)}'`];
+                saveProcess.running = true;
+            }
+        });
+        return true;
+    }
+
+    function exportTo(path) {
+        return root.grabTo(path);
+    }
+
+    function copyToClipboard() {
+        const path = `${Directories.screenshotTemp}/annotation-export-${Date.now()}.png`;
+        root.pendingCopyPath = path;
+        if (!root.grabTo(path)) root.pendingCopyPath = "";
+    }
+
+    function saveToFile(path) {
+        return root.grabTo(path);
+    }
+
+    /** Save next to the configured screen-snip directory, or in Pictures. */
+    function saveToDefaultLocation() {
+        const directory = Config.options.screenSnip.savePath !== ""
+            ? Config.options.screenSnip.savePath
+            : Directories.pictures;
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        const path = `${directory}/screenshot-${stamp}.png`;
+        const temp = `${Directories.screenshotTemp}/annotation-save-${Date.now()}.png`;
+        root.pendingSave = { temp: temp, path: path, directory: directory };
+        if (!root.grabTo(temp)) root.pendingSave = null;
+    }
+
+    IpcHandler {
+        target: "screenshotEditor"
+
+        function openPath(path: string): void { root.openPath(path, null) }
+        function close(): void { root.close() }
+        function addStroke(json: string): void { root.addStroke(JSON.parse(json)) }
+        function exportTo(path: string): void { root.exportTo(path) }
+    }
+
+    Process {
+        id: copyProcess
+    }
+
+    Process {
+        id: saveProcess
     }
 
     Process {

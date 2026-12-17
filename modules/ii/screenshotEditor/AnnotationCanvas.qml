@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import qs.services
 import QtQuick
 
 /**
@@ -33,6 +34,12 @@ Item {
 
     property var liveStroke: null
     property bool drawing: false
+
+    // The export pipeline grabs this item at native resolution.
+    Component.onCompleted: ScreenshotEditor.canvasItem = root
+    Component.onDestruction: {
+        if (ScreenshotEditor.canvasItem === root) ScreenshotEditor.canvasItem = null;
+    }
 
     Image {
         id: sourceImage

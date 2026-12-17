@@ -22,6 +22,7 @@ TestCase {
         ScreenshotEditor.sourcePath = "";
         ScreenshotEditor.pendingOpen = null;
         ScreenshotEditor.snapshotPath = "";
+        ScreenshotEditor.canvasItem = null;
     }
 
     function test_backend_precedence() {
@@ -124,5 +125,10 @@ TestCase {
         verify(ScreenshotEditor.snapshotPath.startsWith(Directories.screenshotTemp));
         verify(ScreenshotEditor.snapshotPath !== source);
         ScreenshotEditor.close();
+    }
+
+    function test_export_without_canvas_reports_failure() {
+        ScreenshotEditor.canvasItem = null;
+        verify(!ScreenshotEditor.exportTo("/tmp/never.png"));
     }
 }

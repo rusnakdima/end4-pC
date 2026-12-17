@@ -188,6 +188,10 @@ PanelWindow {
                 event.shiftModifier ? ScreenshotEditor.redo() : ScreenshotEditor.undo();
             } else if (ctrl && event.key === Qt.Key_Y) {
                 ScreenshotEditor.redo();
+            } else if (ctrl && event.key === Qt.Key_C) {
+                ScreenshotEditor.copyToClipboard();
+            } else if (ctrl && event.key === Qt.Key_S) {
+                ScreenshotEditor.saveToDefaultLocation();
             } else if (event.key === Qt.Key_BracketLeft) {
                 ScreenshotEditor.brushSize = Math.max(1, ScreenshotEditor.brushSize - 1);
             } else if (event.key === Qt.Key_BracketRight) {
