@@ -301,6 +301,17 @@ PanelWindow {
         const screenshotDir = Config.options.screenSnip.savePath !== "" ? //
             Config.options.screenSnip.savePath : "";
         var screenshotAction = root.getScreenshotAction();
+        // The native editor draws on the snip itself instead of handing it to
+        // an external annotation app.
+        if (screenshotAction === ScreenshotAction.Action.Edit
+                && ScreenshotAction.currentAnnotationBackend() === "native") {
+            const crop = ScreenshotEditor.cropRect(root.regionX, root.regionY,
+                root.regionWidth, root.regionHeight, root.monitorScale);
+            ScreenshotEditor.openFromSnip(root.screenshotPath,
+                crop.x, crop.y, crop.width, crop.height, root.screen);
+            root.dismiss();
+            return;
+        }
         // The values above are monitor-local and scaled for the screenshot
         // crop. wf-recorder needs the global logical layout region instead,
         // otherwise a recording of a zone on any monitor but the first one

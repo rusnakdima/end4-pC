@@ -161,6 +161,15 @@ PanelWindow {
                 }
                 const screenshotDir = Config.options.screenSnip.savePath !== "" ? Config.options.screenSnip.savePath : "";
                 const screenshotAction = root.getScreenshotAction();
+                if (screenshotAction === ScreenshotAction.Action.Edit
+                        && ScreenshotAction.currentAnnotationBackend() === "native") {
+                    const crop = ScreenshotEditor.cropRect(dragArea.selectionX, dragArea.selectionY,
+                        dragArea.selectionWidth, dragArea.selectionHeight, root.monitorScale);
+                    ScreenshotEditor.openFromSnip(root.screenshotPath,
+                        crop.x, crop.y, crop.width, crop.height, root.screen);
+                    root.close();
+                    return;
+                }
                 const command = ScreenshotAction.getCommand(dragArea.selectionX * root.monitorScale //
                 , dragArea.selectionY * root.monitorScale //
                 , dragArea.selectionWidth * root.monitorScale//
