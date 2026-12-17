@@ -24,19 +24,6 @@ Singleton {
     // preview in the floating chat, not messages sent to the AI.
     property string liveTranscript: ""
 
-    // Remember the previous state so we can play a sound when listening
-    // starts and when it finishes, without firing on every state write.
-    property string _prevState: "idle"
-
-    onStateChanged: {
-        if (root.state === "listening" && root._prevState !== "listening") {
-            Quickshell.execDetached(["paplay", "/usr/share/sounds/freedesktop/stereo/message.oga"]);
-        } else if (root._prevState === "listening" && root.state !== "listening") {
-            Quickshell.execDetached(["paplay", "/usr/share/sounds/freedesktop/stereo/complete.oga"]);
-        }
-        root._prevState = root.state;
-    }
-
     readonly property bool enabled: Config.options.voiceAssistant.enabled
     // Android-style turn-taking: after a phrase is streamed, a pause of this
     // length with no new phrase stops the recording and sends the transcript.
