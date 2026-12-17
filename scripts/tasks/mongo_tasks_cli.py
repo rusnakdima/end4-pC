@@ -20,6 +20,13 @@ STATE_DIR = pathlib.Path(
 )
 MIRROR_PATH = STATE_DIR / "end4-pC/user/mongo-tasks.json"
 DEFAULT_LIST = {"id": "mongo", "title": "MongoDB tasks"}
+LOCAL_DEFAULTS = {"host": "127.0.0.1", "port": 27017, "database": "end4pc", "collection": "tasks"}
+
+
+def is_local_config(config):
+    return str(config.get("mode", "")).strip().lower() == "local" or bool(
+        str(config.get("host", "")).strip()
+    )
 
 
 def load_config(path):
@@ -68,6 +75,12 @@ def mongo_api_transport(url, method="POST", body=None, api_key=None):
 
 
 def validate_connection(config, transport=None):
+    if is_local_config(config):
+        try:
+            LocalMongoTasksClient(config).ping()
+        except Exception as error:  # noqa: BLE001 - CLI reports any transport failure
+            return False, str(error)
+        return True, ""
     transport = transport or mongo_api_transport
     required = ("api_key", "app_id", "data_source", "database", "collection")
     for key in required:
@@ -91,7 +104,10 @@ def validate_connection(config, transport=None):
 def command_status(args):
     config = load_config(args.config_file)
     mirror = Mirror(args.mirror_file)
-    connected = bool(config) and all(
+    connected = bool(
+        str(config.get("host", "")).strip() and str(config.get("database", "")).strip()
+        and str(config.get("collection", "")).strip()
+    ) if is_local_config(config) else bool(config) and all(
         str(config.get(key, "")).strip()
         for key in ("api_key", "app_id", "data_source", "database", "collection")
     )
@@ -109,6 +125,35 @@ def command_status(args):
 
 
 def command_login(args, transport=None):
+    host = str(getattr(args, "host", "") or "").strip()
+    if host:
+        try:
+            port = int(str(getattr(args, "port", "") or LOCAL_DEFAULTS["port"]))
+        except ValueError:
+            port = 0
+        config = {
+            "mode": "local",
+            "host": host,
+            "port": port,
+            "database": str(getattr(args, "database", "") or LOCAL_DEFAULTS["database"]).strip(),
+            "collection": str(getattr(args, "collection", "") or LOCAL_DEFAULTS["collection"]).strip(),
+        }
+        ok, error = (False, "invalid port") if port <= 0 else validate_connection(config)
+        if not ok:
+            safe_args = {key: value for key, value in vars(args).items() if key != "api_key"}
+            print_snapshot(snapshot("login", safe_args, ok=False, error=error))
+            return 1
+        save_config(args.config_file, config)
+        mirror = Mirror(args.mirror_file)
+        client = client_for_config(config)
+        mirror.sync(client)
+        safe_args = {key: value for key, value in vars(args).items() if key != "api_key"}
+        print_snapshot(
+            mirror_snapshot(
+                "login", argparse.Namespace(**safe_args), mirror, {}, connected=True
+            )
+        )
+        return 0
     existing = load_config(args.config_file)
     config = {
         "api_key": str(getattr(args, "api_key", "") or existing.get("api_key", "") or "").strip(),
@@ -145,6 +190,18 @@ def command_logout(args):
     return 0
 
 
+def task_from_document(document):
+    doc_id = str(document.get("_id", ""))
+    return {
+        "id": doc_id,
+        "title": str(document.get("content", "") or ""),
+        "status": "completed" if document.get("done") is True else "needsAction",
+        "due": str(document.get("due", "") or ""),
+        "notes": str(document.get("notes", "") or ""),
+        "etag": doc_id,
+    }
+
+
 class MongoTasksClient:
     def __init__(self, config, transport=None):
         self.config = config
@@ -163,20 +220,7 @@ class MongoTasksClient:
 
     def list_tasks(self, list_id):
         payload = self._request("find", {"filter": {}, "limit": 1000})
-        tasks = []
-        for document in payload.get("documents") or []:
-            doc_id = str(document.get("_id", ""))
-            tasks.append(
-                {
-                    "id": doc_id,
-                    "title": str(document.get("content", "") or ""),
-                    "status": "completed" if document.get("done") is True else "needsAction",
-                    "due": str(document.get("due", "") or ""),
-                    "notes": str(document.get("notes", "") or ""),
-                    "etag": doc_id,
-                }
-            )
-        return tasks
+        return [task_from_document(document) for document in payload.get("documents") or []]
 
     def insert_task(self, list_id, title):
         doc_id = uuid.uuid4().hex
@@ -207,9 +251,58 @@ class MongoTasksClient:
         return {}
 
 
-def build_client(args, transport=None):
-    config = load_config(args.config_file)
+class LocalMongoTasksClient:
+    """Same task surface as MongoTasksClient, backed by the local mongod via pymongo."""
+
+    def __init__(self, config):
+        from pymongo import MongoClient
+
+        host = str(config.get("host") or LOCAL_DEFAULTS["host"])
+        port = int(config.get("port") or LOCAL_DEFAULTS["port"])
+        database = str(config.get("database") or LOCAL_DEFAULTS["database"])
+        collection = str(config.get("collection") or LOCAL_DEFAULTS["collection"])
+        self.collection = MongoClient(host, port, serverSelectionTimeoutMS=3000)[database][collection]
+
+    def ping(self):
+        self.collection.database.client.admin.command("ping")
+
+    def list_tasklists(self):
+        return [{"id": "mongo", "title": "MongoDB tasks"}]
+
+    def list_tasks(self, list_id):
+        return [task_from_document(document) for document in self.collection.find({}).limit(1000)]
+
+    def insert_task(self, list_id, title):
+        doc_id = uuid.uuid4().hex
+        self.collection.insert_one({"_id": doc_id, "content": str(title), "done": False})
+        return {"id": doc_id}
+
+    def patch_task(self, list_id, task_id, fields):
+        update = {}
+        if "status" in fields:
+            update["done"] = fields["status"] == "completed"
+        if "title" in fields:
+            update["content"] = fields["title"]
+        if "notes" in fields:
+            update["notes"] = fields["notes"]
+        if "due" in fields:
+            update["due"] = fields["due"]
+        self.collection.update_one({"_id": task_id}, {"$set": update})
+        return {"id": task_id}
+
+    def delete_task(self, list_id, task_id):
+        self.collection.delete_one({"_id": task_id})
+        return {}
+
+
+def client_for_config(config, transport=None):
+    if is_local_config(config):
+        return LocalMongoTasksClient(config)
     return MongoTasksClient(config, transport)
+
+
+def build_client(args, transport=None):
+    return client_for_config(load_config(args.config_file), transport)
 
 
 def ensure_sync(client, mirror, args, force=False):
@@ -393,6 +486,8 @@ def build_parser():
     login_parser = subparsers.add_parser("login")
     login_parser.add_argument("--api-key", dest="api_key", default="")
     login_parser.add_argument("--app-id", dest="app_id", default="")
+    login_parser.add_argument("--host", default="")
+    login_parser.add_argument("--port", default="")
     login_parser.add_argument("--data-source", dest="data_source", default="")
     login_parser.add_argument("--database", dest="database", default="")
     login_parser.add_argument("--collection", dest="collection", default="")
