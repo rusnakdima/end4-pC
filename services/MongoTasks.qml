@@ -118,6 +118,11 @@ Singleton {
         root.enqueue("login", [], true, true);
     }
 
+    function loginLocal(host, port, database, collection) {
+        root.enqueue("login", ["--host", host, "--port", String(port),
+            "--database", database, "--collection", collection], true, true);
+    }
+
     function sync() {
         root.enqueue("sync", ["--local-todo", root.localTodoPath], true);
     }

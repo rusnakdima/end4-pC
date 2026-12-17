@@ -140,6 +140,11 @@ Singleton {
             root.secondaryBackend.login();
     }
 
+    function loginSecondaryLocal(host, port, database, collection) {
+        if (root.secondaryBackend && root.secondaryBackend.loginLocal)
+            root.secondaryBackend.loginLocal(host, port, database, collection);
+    }
+
     function logoutSecondary() {
         if (root.secondaryBackend && root.secondaryBackend.logout)
             root.secondaryBackend.logout();

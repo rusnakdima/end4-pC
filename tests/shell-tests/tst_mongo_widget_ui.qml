@@ -24,9 +24,11 @@ TestCase {
                 ]
                 property string currentListId: "m1"
                 property string lastSelectList: ""
+                property var lastLocalArgs: []
                 function selectList(id) { fake.lastSelectList = id; fake.currentListId = id }
                 function sync() {}
                 function login() {}
+                function loginLocal(h, p, d, c) { fake.lastLocalArgs = [h, p, d, c] }
                 function logout() {}
             }
         `, testCase, "fakeMongoBackend");
@@ -75,5 +77,24 @@ TestCase {
         verify(String(label.text).indexOf("MongoDB") >= 0);
         verify(String(label.text).indexOf("not connected") === -1, "connected backend must not show a disconnected label");
         compare(widget.mongoTasksDisconnectButton.visible, true, "disconnect button must be visible when connected");
+    }
+
+    function test_local_button_opens_form_and_connects() {
+        fakeBackend.connected = false;
+        loadWidget();
+        compare(widget.mongoTasksLocalButton.visible, true, "local button must show while disconnected");
+        widget.mongoTasksLocalButton.clicked();
+        compare(widget.showLocalDialog, true, "local form must open");
+        compare(widget.mongoTasksLocalHostField.text, "127.0.0.1");
+        compare(widget.mongoTasksLocalPortField.text, "27017");
+        compare(widget.mongoTasksLocalDatabaseField.text, "end4pc");
+        compare(widget.mongoTasksLocalCollectionField.text, "tasks");
+        widget.mongoTasksLocalHostField.text = "10.0.0.5";
+        widget.mongoTasksLocalPortField.text = "27018";
+        widget.mongoTasksLocalDatabaseField.text = "tasksdb";
+        widget.mongoTasksLocalCollectionField.text = "items";
+        widget.mongoTasksLocalConnectButton.clicked();
+        compare(fakeBackend.lastLocalArgs.join(","), "10.0.0.5,27018,tasksdb,items");
+        compare(widget.showLocalDialog, false, "form must close after connect");
     }
 }
