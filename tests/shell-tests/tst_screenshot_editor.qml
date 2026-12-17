@@ -1,6 +1,8 @@
 import QtQuick
 import QtTest
+import qs.modules.common
 import qs.modules.common.utils
+import qs.services
 
 /**
  * Tests for the screenshot annotation editor: the backend precedence and the
@@ -9,11 +11,85 @@ import qs.modules.common.utils
 TestCase {
     name: "ScreenshotEditor"
 
+    // Each test starts from an empty editor; singletons keep state between
+    // test functions otherwise.
+    function init() {
+        ScreenshotEditor.strokes = [];
+        ScreenshotEditor.history = [];
+        ScreenshotEditor.future = [];
+        ScreenshotEditor.recentColors = [];
+    }
+
     function test_backend_precedence() {
         compare(ScreenshotAction.effectiveBackend("native", false), "native");
         compare(ScreenshotAction.effectiveBackend("native", true), "satty");
         compare(ScreenshotAction.effectiveBackend("satty", false), "satty");
         compare(ScreenshotAction.effectiveBackend("swappy", true), "swappy");
         compare(ScreenshotAction.effectiveBackend(undefined, false), "native");
+    }
+
+    function test_history_undo_redo() {
+        ScreenshotEditor.addStroke({ tool: "pen", color: "#ff0000", width: 4, points: [{x: 0, y: 0}, {x: 10, y: 10}] });
+        ScreenshotEditor.addStroke({ tool: "pen", color: "#00ff00", width: 4, points: [{x: 5, y: 5}] });
+        compare(ScreenshotEditor.strokes.length, 2);
+        verify(ScreenshotEditor.dirty);
+        ScreenshotEditor.undo();
+        compare(ScreenshotEditor.strokes.length, 1);
+        ScreenshotEditor.undo();
+        compare(ScreenshotEditor.strokes.length, 0);
+        verify(!ScreenshotEditor.dirty);
+        ScreenshotEditor.redo();
+        compare(ScreenshotEditor.strokes.length, 1);
+    }
+
+    function test_eraser_is_one_undoable_step() {
+        ScreenshotEditor.addStroke({ tool: "pen", color: "#ff0000", width: 2, points: [{x: 0, y: 0}, {x: 10, y: 0}] });
+        ScreenshotEditor.addStroke({ tool: "eraser", color: "#ffffff", width: 4, points: [{x: 5, y: 0}] });
+        compare(ScreenshotEditor.strokes.length, 0);
+        ScreenshotEditor.undo();
+        compare(ScreenshotEditor.strokes.length, 1);
+    }
+
+    function test_point_simplification() {
+        const out = ScreenshotEditor.simplifiedPoints([{x: 0, y: 0}, {x: 1, y: 0}, {x: 5, y: 0}, {x: 20, y: 0}], 4);
+        compare(out.length, 3);
+        compare(out[1].x, 5);
+    }
+
+    function test_hsv_round_trip() {
+        compare(ScreenshotEditor.hsvToColor(0, 1, 1).toString(), "#ff0000");
+        const hsv = ScreenshotEditor.colorToHsv(Qt.rgba(0, 1, 0, 1));
+        compare(Math.round(hsv.h), 120);
+        compare(Math.round(hsv.v * 100), 100);
+    }
+
+    function test_eraser_hit_test() {
+        const stroke = { tool: "pen", width: 2, points: [{x: 0, y: 0}, {x: 10, y: 0}] };
+        verify(ScreenshotEditor.strokeHit(stroke, {x: 5, y: 0}, 1));
+        verify(!ScreenshotEditor.strokeHit(stroke, {x: 5, y: 10}, 1));
+    }
+
+    function test_fit_scale() {
+        compare(ScreenshotEditor.fitScale(100, 100, 200, 200), 1);
+        compare(ScreenshotEditor.fitScale(200, 100, 100, 100), 0.5);
+        compare(ScreenshotEditor.fitScale(0, 0, 100, 100), 1);
+    }
+
+    function test_crop_rect_scales_to_physical_pixels() {
+        const r = ScreenshotEditor.cropRect(10, 20, 30, 40, 2);
+        compare(r.x, 20);
+        compare(r.y, 40);
+        compare(r.width, 60);
+        compare(r.height, 80);
+    }
+
+    function test_recent_colors_dedupe_and_cap() {
+        ScreenshotEditor.pushRecentColor("#ff0000");
+        ScreenshotEditor.pushRecentColor("#00ff00");
+        ScreenshotEditor.pushRecentColor("#FF0000");
+        compare(ScreenshotEditor.recentColors.length, 2);
+        compare(ScreenshotEditor.recentColors[0], "#ff0000");
+        for (let i = 0; i < 12; ++i) ScreenshotEditor.pushRecentColor(ScreenshotEditor.hsvToColor(i * 20, 1, 1));
+        compare(ScreenshotEditor.recentColors.length, Config.options.screenshotEditor.recentColorLimit);
     }
 }
