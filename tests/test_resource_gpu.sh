@@ -40,6 +40,12 @@ check "collector queries nvidia-smi" "$GPU_SCRIPT" 'nvidia-smi --query-gpu'
 check "collector reads amdgpu busy percent" "$GPU_SCRIPT" 'gpu_busy_percent'
 check "collector reads amdgpu vram" "$GPU_SCRIPT" 'mem_info_vram_used'
 check "collector reads hwmon temperature" "$GPU_SCRIPT" 'temp1_input'
+check "collector reads engine time from fdinfo" "$GPU_SCRIPT" 'drm-engine-'
+check "collector reads system client memory" "$GPU_SCRIPT" 'drm-total-system0'
+check "collector reads vram client memory" "$GPU_SCRIPT" 'drm-total-vram0'
+check "collector matches clients to their pci device" "$GPU_SCRIPT" 'drm-pdev'
+check "collector maps drivers to vendor names" "$GPU_SCRIPT" 'vendor_of'
+check "collector skips fdinfo gpus without engine counters" "$GPU_SCRIPT" 'has_engine'
 
 # --- service: parse and aggregate ------------------------------------------
 check "service runs the gpu collector" "$SERVICE" 'scripts/diagnostics/gpu-usage.sh'
@@ -64,6 +70,7 @@ check_count "bar honours gpu warning threshold" "$BAR" 'Config.options.bar.resou
 check "popup repeats over the gpus" "$POPUP" 'model: ResourceUsage.gpus'
 check "popup card reads per-gpu usage" "$POPUP" 'value: modelData.usage'
 check "popup card shows vram figures" "$POPUP" 'root.formatKB(modelData.memoryUsed)'
+check "popup hides a missing gpu temperature" "$POPUP" 'modelData.temperature > 0'
 check "overlay has a GPU tab" "$OVERLAY" 'Translation.tr("GPU")'
 check "overlay tab reads gpu history" "$OVERLAY" 'ResourceUsage.gpuUsageHistory'
 check "overlay tab reads gpu max string" "$OVERLAY" 'ResourceUsage.maxAvailableGpuString'
@@ -73,6 +80,19 @@ check "config has gpu visibility default" "$CONFIG" 'property bool alwaysShowGpu
 check "config has gpu warning default" "$CONFIG" 'property int gpuWarningThreshold'
 check "settings has GPU toggle" "$BAR_CONFIG" 'barOptions.resources.alwaysShowGpu'
 check "quick settings has GPU toggle" "$QUICK" '"bar:GPU": root.optionSwitch("bar.resources.alwaysShowGpu")'
+
+# --- nvidia-smi parsing with a stubbed tool --------------------------------
+fake_bin=$(mktemp -d)
+trap 'rm -rf "$fake_bin"' EXIT
+printf '#!/bin/sh\necho "Fake GPU, 42, 1024, 8192, 55"\n' > "$fake_bin/nvidia-smi"
+chmod +x "$fake_bin/nvidia-smi"
+fake_output=$(PATH="$fake_bin:$PATH" bash "$GPU_SCRIPT" 2>/dev/null)
+if grep -q '^nvidia|Fake GPU|42|1048576|8388608|55$' <<<"$fake_output"; then
+    printf '  OK   nvidia-smi output is parsed into a collector line\n'
+else
+    printf 'FAIL: stubbed nvidia-smi was not reported (got %q)\n' "$fake_output" >&2
+    fail=1
+fi
 
 # --- live collector output (format must always hold) ----------------------
 if [ -r "$GPU_SCRIPT" ]; then
@@ -111,6 +131,16 @@ if [ -r "$GPU_SCRIPT" ]; then
                 printf '  OK   %s drm gpu(s) reported through sysfs\n' "$drm_count"
             else
                 printf 'FAIL: %s DRM GPU(s) expose gpu_busy_percent but only %s were reported\n' "$drm_count" "$reported_drm" >&2
+                fail=1
+            fi
+        fi
+        intel_cards=$(grep -lE '^DRIVER=(i915|xe)$' /sys/class/drm/card*/device/uevent 2>/dev/null | wc -l)
+        if [ "$intel_cards" -gt 0 ]; then
+            reported_intel=$(grep -c '^intel|' <<<"$output" || true)
+            if [ "$reported_intel" -ge "$intel_cards" ]; then
+                printf '  OK   %s intel gpu(s) reported through fdinfo\n' "$intel_cards"
+            else
+                printf 'FAIL: %s intel DRM GPU(s) found but only %s were reported\n' "$intel_cards" "$reported_intel" >&2
                 fail=1
             fi
         fi

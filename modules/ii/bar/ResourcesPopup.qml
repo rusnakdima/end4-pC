@@ -79,7 +79,14 @@ StyledPopup {
                     iconText: "developer_board"
                     iconShape: MaterialShape.Shape.Gem
                     value: modelData.usage
-                    sublabel: `${Math.round(modelData.temperature)}°C · ${root.formatKB(modelData.memoryUsed)} / ${root.formatKB(modelData.memoryTotal)}`
+                    sublabel: {
+                        const parts = []
+                        if (modelData.temperature > 0)
+                            parts.push(`${Math.round(modelData.temperature)}°C`)
+                        if (modelData.memoryTotal > 0)
+                            parts.push(`${root.formatKB(modelData.memoryUsed)} / ${root.formatKB(modelData.memoryTotal)}`)
+                        return parts.join(" · ")
+                    }
                     sublabelColor: modelData.temperature > 80 ? Appearance.colors.colError
                         : modelData.temperature > 60 ? Appearance.m3colors.m3tertiary
                         : Appearance.colors.colOnLayer1
