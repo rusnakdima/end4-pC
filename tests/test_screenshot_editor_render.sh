@@ -12,10 +12,15 @@
 #
 set -euo pipefail
 
-if ! qs -c end4-pC ipc call screenshotEditor close >/dev/null 2>&1; then
-    echo "SKIP: end4-pC shell is not running (no screenshotEditor IPC)"
-    exit 0
-fi
+# `qs ipc call` exits 0 even when the target is missing (it prints
+# "Target not found."), so the probe checks the output, not the status.
+probe=$(qs -c end4-pC ipc call screenshotEditor close 2>&1 || true)
+case "$probe" in
+    *"Target not found"*|*"not running"*|*"Could not connect"*)
+        echo "SKIP: end4-pC shell is not running this build ($probe)"
+        exit 0
+        ;;
+esac
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
