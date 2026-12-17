@@ -58,6 +58,7 @@ declare -A EXPLICIT_MAP=(
     [Directories]="tst_directories.qml"
     [WindowMode]="tst_window_mode.qml"
     [WindowControls]="tst_window_controls.qml"
+    [ScreenshotEditor]="tst_screenshot_editor.qml"
     [WindowControlsCluster]="tst_window_controls.qml"
     [WindowTypeMenu]="tst_window_controls.qml"
     [AppWindowRules]="tst_app_window_rules.qml"

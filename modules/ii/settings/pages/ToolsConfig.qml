@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.utils
 import qs.modules.common.widgets
 
 ContentPage {
@@ -239,6 +240,51 @@ ContentPage {
                         stepSize: 5
                         onValueChanged: {
                             Config.options.regionSelector.circle.padding = value;
+                        }
+                    }
+                }
+            }
+
+            ContentSubsection {
+                title: Translation.tr("Annotation editor")
+
+                GroupedList {
+                    ConfigSelectionArray {
+                        text: Translation.tr("Editor")
+                        icon: "draw"
+                        currentValue: ScreenshotAction.currentAnnotationBackend()
+                        onSelected: newValue => {
+                            Config.options.regionSelector.annotation.backend = newValue;
+                            Config.options.regionSelector.annotation.useSatty = false;
+                        }
+                        options: [
+                            { icon: "draw", value: "native", displayName: Translation.tr("Native (end4-pC)") },
+                            { icon: "edit", value: "satty", displayName: "Satty" },
+                            { icon: "brush", value: "swappy", displayName: "Swappy" }
+                        ]
+                    }
+                    ConfigSelectionArray {
+                        text: Translation.tr("Default tool")
+                        icon: "stylus"
+                        currentValue: Config.options.screenshotEditor.defaultTool
+                        onSelected: newValue => {
+                            Config.options.screenshotEditor.defaultTool = newValue;
+                        }
+                        options: [
+                            { icon: "stylus", value: "pen", displayName: Translation.tr("Pen") },
+                            { icon: "highlight", value: "highlighter", displayName: Translation.tr("Highlighter") },
+                            { icon: "ink_eraser", value: "eraser", displayName: Translation.tr("Eraser") }
+                        ]
+                    }
+                    ConfigSpinBox {
+                        icon: "line_weight"
+                        text: Translation.tr("Brush size")
+                        value: Config.options.screenshotEditor.brushSize
+                        from: 1
+                        to: 32
+                        stepSize: 1
+                        onValueChanged: {
+                            Config.options.screenshotEditor.brushSize = value;
                         }
                     }
                 }

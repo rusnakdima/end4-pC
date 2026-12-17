@@ -310,6 +310,10 @@ previews a file.
 Companion snippets live in `features/peek/`; the QML service is in
 `services/Peek.qml` and the panel in `modules/ii/peek/`.
 
+### 🖊️ Screenshot annotation editor
+
+The region selector's **Edit** action (or right-click while on **Copy**) opens end4-pC's own annotation editor instead of an external app: draw on the snip with the pen, highlighter, eraser, line, arrow, rectangle or ellipse, pick any colour from the HSV picker (or a theme/recent swatch), undo/redo, then **Copy** or **Save**. The editor opens on the monitor you snipped, works at native resolution and runs fully offline. Satty and Swappy are still selectable in Settings → Tools → Region selector.
+
 ### 🪟 App window theming
 
 External GTK and Qt/KDE applications follow the shell's light/dark mode and
