@@ -21,6 +21,7 @@ import qs.modules.ii.windowSwitcher
 import qs.modules.ii.polkit
 import qs.modules.ii.settings
 import qs.modules.ii.regionSelector
+import qs.modules.ii.screenshotEditor
 import qs.modules.ii.screenCorners
 import qs.modules.ii.screenTranslator
 import qs.modules.ii.sessionScreen
@@ -54,6 +55,7 @@ Scope {
     PanelLoader { component: WindowSwitcher {} }
     PanelLoader { component: Polkit {} }
     PanelLoader { component: RegionSelector {} }
+    PanelLoader { component: ScreenshotEditorOverlay {} }
     PanelLoader { component: ScreenCorners {} }
     PanelLoader { component: ScreenTranslator {} }
     PanelLoader { component: FindMouseOverlay {} }

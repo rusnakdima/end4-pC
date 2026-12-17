@@ -18,6 +18,10 @@ TestCase {
         ScreenshotEditor.history = [];
         ScreenshotEditor.future = [];
         ScreenshotEditor.recentColors = [];
+        ScreenshotEditor.open = false;
+        ScreenshotEditor.sourcePath = "";
+        ScreenshotEditor.pendingOpen = null;
+        ScreenshotEditor.snapshotPath = "";
     }
 
     function test_backend_precedence() {
@@ -91,5 +95,34 @@ TestCase {
         compare(ScreenshotEditor.recentColors[0], "#ff0000");
         for (let i = 0; i < 12; ++i) ScreenshotEditor.pushRecentColor(ScreenshotEditor.hsvToColor(i * 20, 1, 1));
         compare(ScreenshotEditor.recentColors.length, Config.options.screenshotEditor.recentColorLimit);
+    }
+
+    function test_open_and_close() {
+        ScreenshotEditor.openPath("/tmp/editor-fixture.png", null);
+        verify(ScreenshotEditor.open);
+        compare(ScreenshotEditor.sourcePath, "/tmp/editor-fixture.png");
+        ScreenshotEditor.close();
+        verify(!ScreenshotEditor.open);
+    }
+
+    function test_dirty_session_needs_confirmation() {
+        ScreenshotEditor.openPath("/tmp/a.png", null);
+        ScreenshotEditor.addStroke({ tool: "pen", color: "#ff0000", width: 2, points: [{x: 0, y: 0}] });
+        ScreenshotEditor.openPath("/tmp/b.png", null);
+        compare(ScreenshotEditor.sourcePath, "/tmp/a.png");
+        verify(ScreenshotEditor.pendingOpen !== null);
+        ScreenshotEditor.confirmPendingOpen();
+        compare(ScreenshotEditor.sourcePath, "/tmp/b.png");
+        compare(ScreenshotEditor.strokes.length, 0);
+    }
+
+    function test_snip_source_is_snapshotted() {
+        // A real file the harness guarantees: its sandboxed user config layer.
+        const source = Directories.userOverridePath;
+        ScreenshotEditor.openFromSnip(source, 0, 0, 10, 10, null);
+        tryCompare(ScreenshotEditor, "open", true);
+        verify(ScreenshotEditor.snapshotPath.startsWith(Directories.screenshotTemp));
+        verify(ScreenshotEditor.snapshotPath !== source);
+        ScreenshotEditor.close();
     }
 }

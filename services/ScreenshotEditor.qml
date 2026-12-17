@@ -1,9 +1,12 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
 
+import qs
 import qs.modules.common
+import qs.modules.common.functions
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 /**
  * State, history and geometry helpers for the native screenshot annotation
@@ -23,6 +26,21 @@ Singleton {
     property var history: []
     property var future: []
     property var recentColors: []
+
+    // --- Session ----------------------------------------------------------
+
+    property bool open: false
+    property string sourcePath: ""
+    property var sourceScreen: null
+    property var region: ({})
+    property var pendingOpen: null
+    property string snapshotPath: ""
+
+    // --- Tool state -------------------------------------------------------
+
+    property string tool: Config.options.screenshotEditor.defaultTool
+    property color color: Appearance.colors.colPrimary
+    property real brushSize: Config.options.screenshotEditor.brushSize
 
     // --- Stroke history ---------------------------------------------------
 
@@ -126,5 +144,109 @@ Singleton {
         const next = recentColors.filter(existing => existing !== hex);
         next.unshift(hex);
         recentColors = next.slice(0, Config.options.screenshotEditor.recentColorLimit);
+    }
+
+    // --- Session lifecycle ------------------------------------------------
+
+    function openPath(path, screen) {
+        root.requestOpen({ path: path, region: ({}), screen: screen, snapshot: false });
+    }
+
+    /** Open a region of the region selector's per-monitor temp screenshot. */
+    function openFromSnip(path, x, y, width, height, screen) {
+        root.requestOpen({
+            path: path,
+            region: { x: x, y: y, width: width, height: height },
+            screen: screen,
+            snapshot: true
+        });
+    }
+
+    function requestOpen(request) {
+        if (root.open && root.dirty) {
+            root.pendingOpen = request;
+            return;
+        }
+        if (request.snapshot) {
+            root.startSnapshot(request);
+            return;
+        }
+        root.applyOpen(request, request.path);
+    }
+
+    function applyOpen(request, path) {
+        root.sourcePath = path;
+        root.region = request.region ?? ({});
+        root.sourceScreen = request.screen ?? null;
+        root.strokes = [];
+        root.history = [];
+        root.future = [];
+        root.pendingOpen = null;
+        root.open = true;
+        GlobalStates.screenshotEditorOpen = true;
+    }
+
+    function confirmPendingOpen() {
+        if (!root.pendingOpen) return;
+        const request = root.pendingOpen;
+        root.pendingOpen = null;
+        if (request.snapshot) root.startSnapshot(request);
+        else root.applyOpen(request, request.path);
+    }
+
+    function discardPendingOpen() {
+        root.pendingOpen = null;
+    }
+
+    /**
+     * The region selector's screenshot file is shared per monitor and is
+     * overwritten by the next snip, so the editor draws on a private copy.
+     */
+    function startSnapshot(request) {
+        const destination = `${Directories.screenshotTemp}/annotation-${Date.now()}.png`;
+        snapshotProcess.request = request;
+        snapshotProcess.destination = destination;
+        snapshotProcess.command = ["bash", "-c",
+            `mkdir -p '${StringUtils.shellSingleQuoteEscape(Directories.screenshotTemp)}' && `
+            + `cp -- '${StringUtils.shellSingleQuoteEscape(request.path)}' `
+            + `'${StringUtils.shellSingleQuoteEscape(destination)}'`];
+        snapshotProcess.running = true;
+    }
+
+    function close() {
+        root.open = false;
+        root.sourcePath = "";
+        root.sourceScreen = null;
+        root.region = ({});
+        root.strokes = [];
+        root.history = [];
+        root.future = [];
+        root.pendingOpen = null;
+        if (root.snapshotPath !== "") {
+            cleanupProcess.command = ["bash", "-c", `rm -f -- '${StringUtils.shellSingleQuoteEscape(root.snapshotPath)}'`];
+            cleanupProcess.running = true;
+        }
+        root.snapshotPath = "";
+        GlobalStates.screenshotEditorOpen = false;
+    }
+
+    Process {
+        id: snapshotProcess
+
+        property var request: null
+        property string destination: ""
+
+        onExited: (exitCode, exitStatus) => {
+            const finished = snapshotProcess.request;
+            if (exitCode === 0) {
+                root.snapshotPath = snapshotProcess.destination;
+                root.applyOpen(finished, snapshotProcess.destination);
+            }
+            snapshotProcess.request = null;
+        }
+    }
+
+    Process {
+        id: cleanupProcess
     }
 }

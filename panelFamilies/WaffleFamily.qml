@@ -23,6 +23,7 @@ import qs.modules.ii.cheatsheet
 import qs.modules.ii.onScreenKeyboard
 import qs.modules.ii.overlay
 import qs.modules.ii.peek
+import qs.modules.ii.screenshotEditor
 import qs.modules.ii.screenTranslator
 import qs.modules.ii.utilities
 import qs.modules.ii.wallpaperSelector
@@ -42,6 +43,7 @@ Scope {
     // PanelLoader { component: WaffleOverlay {} }
     PanelLoader { component: WafflePolkit {} }
     PanelLoader { component: WScreenSnip {} }
+    PanelLoader { component: ScreenshotEditorOverlay {} }
     PanelLoader { component: WaffleStartMenu {} }
     PanelLoader { component: WaffleSessionScreen {} }
     PanelLoader { component: WaffleTaskView {} }
