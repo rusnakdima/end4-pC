@@ -7,8 +7,7 @@ when neither backend is connected.
 
 This bridge follows the same pattern as Google Tasks: QML never stores
 credentials. A small Python CLI owns connection validation and Atlas Data API
-calls. The CLI uses only the Python standard library and does not require
-`pymongo`.
+calls. The CLI uses only the Python standard library unless local MongoDB mode is used, which needs `pymongo`.
 
 Backend setup lives in **Settings > Tasks & Sync** (System group). The Tasks
 widget itself only shows tasks, a read-only connection badge, and a
@@ -64,6 +63,28 @@ The Settings page then shows the connection status, **Sync now**, and a list
 selector. All MongoDB tasks are mapped into the same task shape used by the
 widget.
 
+### Connect to a local mongod
+
+For testing, the MongoDB row can point at a local server instead of Atlas.
+Install the driver first:
+
+```bash
+sudo pacman -S python-pymongo
+```
+
+Then open **Settings > Tasks & Sync**, click **Local MongoDB** in the MongoDB
+row, keep the defaults (`127.0.0.1`, `27017`, database `end4pc`, collection
+`tasks`) or change them, and click **Connect**. The same login is available
+from the CLI:
+
+```bash
+python3 scripts/tasks/mongo_tasks_cli.py login --host 127.0.0.1 \
+  --port 27017 --database end4pc --collection tasks
+```
+
+Connecting locally replaces any saved Atlas config with the local one;
+**Disconnect** removes it again, so the connection is temporary by design.
+
 ## 3. Local JSON is the default
 
 Until a backend is connected, tasks stay in the local JSON file at
@@ -118,9 +139,10 @@ were imported earlier.
   python3 scripts/tasks/mongo_tasks_cli.py sync
   ```
 
-  Other commands are `status`, `login`, `lists`, `select --list-id ID`,
-  `add --title TEXT`, `complete --task-id ID`, `uncomplete --task-id ID`,
-  `delete --task-id ID`, `import-local --local-todo <path>`, and `logout`.
+  Other commands are `status`, `login` (`--host`/`--port` connect to a local
+  server), `lists`, `select --list-id ID`, `add --title TEXT`,
+  `complete --task-id ID`, `uncomplete --task-id ID`, `delete --task-id ID`,
+  `import-local --local-todo <path>`, and `logout`.
 
 ## 7. Android
 

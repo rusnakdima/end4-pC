@@ -25,6 +25,10 @@ class MongoDbTasksSyncDocsTest(unittest.TestCase):
             "MongoTasks.importLocal()",
             "localImportedContents",
             "no duplicate tasks",
+            "unless local MongoDB mode is used",
+            "Local MongoDB",
+            "login --host",
+            "sudo pacman -S python-pymongo",
         )
         for needle in needles:
             with self.subTest(needle=needle):

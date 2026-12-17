@@ -34,7 +34,19 @@ class LocalConfigTest(unittest.TestCase):
     def test_local_config_is_detected_by_mode_or_host(self):
         self.assertTrue(cli.is_local_config({"mode": "local"}))
         self.assertTrue(cli.is_local_config({"host": "127.0.0.1"}))
-        self.assertFalse(cli.is_local_config({"api_key": "k", "app_id": "a"}))
+        self.assertFalse(cli.is_local_config({"app_id": "a", "data_source": "d", "database": "db"}))
+
+    def test_login_rejects_invalid_port_and_does_not_save(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = pathlib.Path(tmp) / "config.json"
+            args = cli.build_parser().parse_args(
+                ["--config-file", str(config), "--mirror-file", str(pathlib.Path(tmp) / "m.json"),
+                 "login", "--host", "127.0.0.1", "--port", "not-a-port"])
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(cli.command_login(args), 1)
+            self.assertFalse(config.exists())
+            self.assertEqual(json.loads(out.getvalue())["error"], "invalid port")
 
     def test_login_parser_accepts_host_and_port(self):
         args = cli.build_parser().parse_args(
