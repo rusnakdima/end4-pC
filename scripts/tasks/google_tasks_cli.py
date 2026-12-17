@@ -16,6 +16,10 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+# The shell launches this file by absolute path from an arbitrary working
+# directory, so the repository root must be importable explicitly.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from scripts.tasks.task_mirror import Mirror
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"

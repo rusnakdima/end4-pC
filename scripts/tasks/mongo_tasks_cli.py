@@ -10,6 +10,10 @@ import urllib.error
 import urllib.request
 import uuid
 
+# The shell launches this file by absolute path from an arbitrary working
+# directory, so the repository root must be importable explicitly.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+
 from scripts.tasks.google_tasks_cli import mirror_snapshot, print_snapshot, snapshot
 from scripts.tasks.task_mirror import Mirror
 
