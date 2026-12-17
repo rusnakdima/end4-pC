@@ -817,8 +817,15 @@
       "padding": 10
     },
     "annotation": {
+      "backend": "native",
       "useSatty": false
     }
+  },
+  "screenshotEditor": {
+    "defaultTool": "pen",
+    "brushSize": 4,
+    "maxHistory": 200,
+    "recentColorLimit": 8
   },
   "resources": {
     "updateInterval": 3000,

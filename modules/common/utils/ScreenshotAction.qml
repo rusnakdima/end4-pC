@@ -43,6 +43,25 @@ Singleton {
             + `${Math.round(width)}x${Math.round(height)}`;
     }
 
+    /**
+     * Which annotation backend the Edit action should use.
+     *
+     * `backend` is always present (defaults merge), so the legacy boolean is
+     * resolved here rather than as a "backend is absent" check: an explicit
+     * satty/swappy choice wins, and a user who had useSatty = true keeps
+     * Satty. Everyone else moves to the native editor.
+     */
+    function effectiveBackend(backend, useSatty) {
+        if (backend !== undefined && backend !== null && backend !== "" && backend !== "native")
+            return backend;
+        return useSatty ? "satty" : "native";
+    }
+
+    function currentAnnotationBackend() {
+        return root.effectiveBackend(Config.options.regionSelector.annotation.backend,
+                                     Config.options.regionSelector.annotation.useSatty);
+    }
+
     function getCommand(x, y, width, height, screenshotPath, action, saveDir = "", systemAudio = false, microphone = false, recordingRegion = "") {
         // Set command for action
         const rx = Math.round(x);
@@ -58,7 +77,7 @@ Singleton {
         // behaviour; callers that do pass recordingRegion in layout space.
         const recordRegion = recordingRegion !== "" ? recordingRegion : `${rx},${ry} ${rw}x${rh}`
         const audioFlags = (systemAudio ? " --sound" : "") + (microphone ? " --mic" : "")
-        const annotationCommand = `${Config.options.regionSelector.annotation.useSatty ? "satty" : "swappy"} -f -`;
+        const annotationCommand = `${root.currentAnnotationBackend() === "satty" ? "satty" : "swappy"} -f -`;
         switch (action) {
             case ScreenshotAction.Action.Copy:
                 if (saveDir === "") {

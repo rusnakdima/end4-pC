@@ -1316,8 +1316,18 @@ Singleton {
                     property int padding: 10
                 }
                 property JsonObject annotation: JsonObject {
-                    property bool useSatty: false
+                    // native: the in-shell annotation editor (end4-pC).
+                    // satty / swappy: external annotation apps.
+                    property string backend: "native"
+                    property bool useSatty: false // legacy; backend wins when set
                 }
+            }
+
+            property JsonObject screenshotEditor: JsonObject {
+                property string defaultTool: "pen"
+                property int brushSize: 4
+                property int maxHistory: 200
+                property int recentColorLimit: 8
             }
 
             property JsonObject resources: JsonObject {
