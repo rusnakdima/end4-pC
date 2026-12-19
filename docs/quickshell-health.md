@@ -28,9 +28,12 @@ dead instances competing for CPU.
   env matches the live socket, IPC answers, key globals
   (`windowSwitcherNext`, `voiceAssistantToggle`) registered, monitors
   report distinct active workspaces, instance log clean.
-- `systemd/user/end4pc-shell-health.timer` runs the health check with
-  `--fix` every 15 minutes. `--fix` restarts the shell through the
-  launcher, but never while locked and at most once per 30 minutes.
+- `systemd/user/end4pc-shell-health.timer` runs the health check in
+  report-only mode every 15 minutes. It never restarts the shell on its
+  own: an automatic restart replaced the whole shell and looked like a
+  surprise theme reload. `--fix` (guarded: never while locked, at most
+  once per 30 minutes) and `quickshell-launch.sh --restart` stay
+  available for manual healing.
 
 ## When something looks wrong
 

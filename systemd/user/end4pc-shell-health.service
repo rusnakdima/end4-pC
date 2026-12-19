@@ -4,4 +4,7 @@ After=default.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash %h/.config/quickshell/end4-pC/scripts/health-check.sh --fix
+# Report-only: an automatic restart here replaced the whole shell and showed
+# up as a surprise theme reload, so the timer must never heal by itself.
+# Run health-check.sh --fix or quickshell-launch.sh --restart by hand.
+ExecStart=/bin/bash %h/.config/quickshell/end4-pC/scripts/health-check.sh

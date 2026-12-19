@@ -39,7 +39,12 @@ class ShellHealthTest(unittest.TestCase):
     def test_systemd_timer_runs_health_check_periodically(self):
         self.assertTrue(SERVICE.is_file())
         self.assertTrue(TIMER.is_file())
-        self.assertIn("health-check.sh --fix", SERVICE.read_text())
+        service = SERVICE.read_text()
+        self.assertIn("health-check.sh", service)
+        # Report-only: the timer must not restart the shell on its own.
+        exec_start = [line for line in service.splitlines() if line.startswith("ExecStart=")]
+        self.assertTrue(exec_start)
+        self.assertNotIn("--fix", " ".join(exec_start))
         timer = TIMER.read_text()
         self.assertIn("OnUnitActiveSec", timer)
         self.assertIn("end4pc-shell-health.service", timer)
