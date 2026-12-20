@@ -71,6 +71,10 @@ PanelWindow {
                 id: toolbar
                 Layout.fillWidth: true
                 onColorRequested: colorPicker.open()
+                onCloseRequested: {
+                    if (ScreenshotEditor.dirty) root.confirmDiscard = true;
+                    else ScreenshotEditor.close();
+                }
             }
 
             Item {
@@ -191,8 +195,12 @@ PanelWindow {
             const ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
             if (event.key === Qt.Key_Escape) {
                 if (root.askingToReplace) ScreenshotEditor.discardPendingOpen();
-                else if (root.confirmDiscard) root.confirmDiscard = false;
-                else if (ScreenshotEditor.dirty) root.confirmDiscard = true;
+                else if (root.confirmDiscard) {
+                    // Escape twice on a dirty canvas: the second press confirms
+                    // the discard, so Escape always ends in a closed editor.
+                    root.confirmDiscard = false;
+                    ScreenshotEditor.close();
+                } else if (ScreenshotEditor.dirty) root.confirmDiscard = true;
                 else ScreenshotEditor.close();
             } else if (ctrl && event.key === Qt.Key_Z) {
                 event.shiftModifier ? ScreenshotEditor.redo() : ScreenshotEditor.undo();

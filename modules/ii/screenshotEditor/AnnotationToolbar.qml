@@ -14,6 +14,7 @@ Toolbar {
     id: root
 
     signal colorRequested()
+    signal closeRequested()
 
     readonly property var tools: [
         { icon: "edit", tool: "pen" },
@@ -111,5 +112,10 @@ Toolbar {
         text: "save"
         onClicked: ScreenshotEditor.saveToDefaultLocation()
         StyledToolTip { text: Translation.tr("Save") }
+    }
+    IconToolbarButton {
+        text: "close"
+        onClicked: root.closeRequested()
+        StyledToolTip { text: Translation.tr("Close") }
     }
 }
