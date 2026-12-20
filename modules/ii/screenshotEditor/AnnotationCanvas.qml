@@ -82,16 +82,7 @@ Item {
 
         onPositionChanged: (mouse) => {
             if (!root.drawing) return;
-            const p = { x: mouse.x, y: mouse.y };
-            const s = root.liveStroke;
-            if (s.points) {
-                const last = s.points[s.points.length - 1];
-                if (Math.hypot(p.x - last.x, p.y - last.y) < 2) return;
-                s.points = s.points.concat([p]);
-            } else {
-                s.end = p;
-            }
-            root.liveStroke = Object.assign({}, s);
+            root.liveStroke = ScreenshotEditor.extendStroke(root.liveStroke, { x: mouse.x, y: mouse.y });
         }
 
         onReleased: () => {

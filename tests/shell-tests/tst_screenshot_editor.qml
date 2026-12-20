@@ -178,4 +178,25 @@ TestCase {
         ScreenshotEditor.color = "#0000ff";
         compare(String(stroke.color).toLowerCase(), "#ff0000");
     }
+
+    // Dragging a shape moves its end point; it must not append path points.
+    function test_extend_stroke_shape_moves_end() {
+        const stroke = ScreenshotEditor.makeStroke("rect", "#ff0000", 4, [], {x: 0, y: 0}, {x: 0, y: 0});
+        const next = ScreenshotEditor.extendStroke(stroke, {x: 50, y: 40});
+        compare(next.end.x, 50);
+        compare(next.end.y, 40);
+        compare(next.points.length, 0);
+    }
+
+    function test_extend_stroke_pen_appends_point() {
+        const stroke = ScreenshotEditor.makeStroke("pen", "#ff0000", 4, [{x: 0, y: 0}]);
+        const next = ScreenshotEditor.extendStroke(stroke, {x: 10, y: 10});
+        compare(next.points.length, 2);
+    }
+
+    function test_extend_stroke_pen_skips_close_points() {
+        const stroke = ScreenshotEditor.makeStroke("pen", "#ff0000", 4, [{x: 0, y: 0}]);
+        const next = ScreenshotEditor.extendStroke(stroke, {x: 1, y: 0});
+        compare(next.points.length, 1);
+    }
 }

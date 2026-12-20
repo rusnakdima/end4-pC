@@ -186,6 +186,20 @@ Singleton {
         };
     }
 
+    /**
+     * Grow a stroke with the next pointer position: freehand tools append a
+     * point (skipping sub-2px moves), shapes move their end point. Shapes must
+     * never take the points branch even though they carry an empty list.
+     */
+    function extendStroke(stroke, point) {
+        if (stroke.tool === "pen" || stroke.tool === "highlighter" || stroke.tool === "eraser") {
+            const last = stroke.points[stroke.points.length - 1];
+            if (last && Math.hypot(point.x - last.x, point.y - last.y) < 2) return stroke;
+            return Object.assign({}, stroke, { points: stroke.points.concat([point]) });
+        }
+        return Object.assign({}, stroke, { end: point });
+    }
+
     // --- Session lifecycle ------------------------------------------------
 
     function openPath(path, screen) {
