@@ -169,4 +169,13 @@ TestCase {
         compare(two.width, 500);
         compare(two.height, 300);
     }
+
+    // QML value types (color) are live references in JS: a stroke that stores
+    // the property itself recolors when the user picks a new pen color.
+    function test_stroke_color_is_captured_by_value() {
+        ScreenshotEditor.color = "#ff0000";
+        const stroke = ScreenshotEditor.makeStroke("pen", ScreenshotEditor.color, 4, [{x: 0, y: 0}]);
+        ScreenshotEditor.color = "#0000ff";
+        compare(String(stroke.color).toLowerCase(), "#ff0000");
+    }
 }

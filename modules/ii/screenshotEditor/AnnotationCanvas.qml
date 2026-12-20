@@ -75,9 +75,9 @@ Item {
             const p = { x: mouse.x, y: mouse.y };
             root.drawing = true;
             if (root.tool === "pen" || root.tool === "highlighter" || root.tool === "eraser")
-                root.liveStroke = { tool: root.tool, color: root.color, width: root.strokeWidth, points: [p] };
+                root.liveStroke = ScreenshotEditor.makeStroke(root.tool, root.color, root.strokeWidth, [p]);
             else
-                root.liveStroke = { tool: root.tool, color: root.color, width: root.strokeWidth, start: p, end: p };
+                root.liveStroke = ScreenshotEditor.makeStroke(root.tool, root.color, root.strokeWidth, [], p, p);
         }
 
         onPositionChanged: (mouse) => {

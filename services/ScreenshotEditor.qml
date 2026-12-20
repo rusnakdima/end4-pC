@@ -170,6 +170,22 @@ Singleton {
         recentColors = next.slice(0, Config.options.screenshotEditor.recentColorLimit);
     }
 
+    /**
+     * Build one stroke. The colour is stringified on purpose: QML value types
+     * are live references in JS, so storing the `color` property itself made
+     * every existing stroke follow the current pen colour.
+     */
+    function makeStroke(tool, color, width, points, start, end) {
+        return {
+            tool: tool,
+            color: color.toString(),
+            width: width,
+            points: points ?? [],
+            start: start ?? null,
+            end: end ?? null
+        };
+    }
+
     // --- Session lifecycle ------------------------------------------------
 
     function openPath(path, screen) {
