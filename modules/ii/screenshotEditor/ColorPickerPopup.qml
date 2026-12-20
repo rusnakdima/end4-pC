@@ -44,6 +44,17 @@ Popup {
         root.colorSelected(root.selectedColor);
     }
 
+    function setHue(x) {
+        root.hue = Math.max(0, Math.min(360, x / hueStrip.width * 360));
+        root.applyHsv();
+    }
+
+    function setSaturationValue(x, y) {
+        root.saturation = Math.max(0, Math.min(1, x / svSquare.width));
+        root.value = Math.max(0, Math.min(1, 1 - y / svSquare.height));
+        root.applyHsv();
+    }
+
     onOpened: root.syncFromColor(ScreenshotEditor.color)
     onClosed: ScreenshotEditor.pushRecentColor(root.selectedColor)
 
@@ -65,10 +76,31 @@ Popup {
             }
             MouseArea {
                 anchors.fill: parent
+                onPressed: (mouse) => root.setHue(mouse.x)
                 onPositionChanged: (mouse) => {
-                    if (!pressed) return;
-                    root.hue = Math.max(0, Math.min(360, mouse.x / parent.width * 360));
-                    root.applyHsv();
+                    if (pressed) root.setHue(mouse.x);
+                }
+            }
+
+            // Current-hue marker.
+            Rectangle {
+                width: 14
+                height: 14
+                radius: 7
+                x: Math.max(0, Math.min(hueStrip.width - width, root.hue / 360 * hueStrip.width - width / 2))
+                y: (hueStrip.height - height) / 2
+                color: "transparent"
+                border.width: 2
+                border.color: "white"
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: ScreenshotEditor.hsvToColor(root.hue, 1, 1)
+                    border.width: 1
+                    border.color: "#80000000"
                 }
             }
         }
@@ -99,11 +131,31 @@ Popup {
             }
             MouseArea {
                 anchors.fill: parent
+                onPressed: (mouse) => root.setSaturationValue(mouse.x, mouse.y)
                 onPositionChanged: (mouse) => {
-                    if (!pressed) return;
-                    root.saturation = Math.max(0, Math.min(1, mouse.x / parent.width));
-                    root.value = Math.max(0, Math.min(1, 1 - mouse.y / parent.height));
-                    root.applyHsv();
+                    if (pressed) root.setSaturationValue(mouse.x, mouse.y);
+                }
+            }
+
+            // Current saturation/value marker.
+            Rectangle {
+                width: 14
+                height: 14
+                radius: 7
+                x: Math.max(0, Math.min(svSquare.width - width, root.saturation * svSquare.width - width / 2))
+                y: Math.max(0, Math.min(svSquare.height - height, (1 - root.value) * svSquare.height - height / 2))
+                color: "transparent"
+                border.width: 2
+                border.color: "white"
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: root.selectedColor
+                    border.width: 1
+                    border.color: "#80000000"
                 }
             }
         }
