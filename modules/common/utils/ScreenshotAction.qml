@@ -62,6 +62,17 @@ Singleton {
                                      Config.options.regionSelector.annotation.useSatty);
     }
 
+    /**
+     * Whether a snip action opens the in-shell annotation editor instead of
+     * an external app. A plain snip (Copy) is included: the point of the
+     * native editor is to draw on the selection first and copy or save from
+     * inside it. Search, OCR, QR and recording keep their direct paths.
+     */
+    function usesNativeEditor(action, backend) {
+        return backend === "native"
+            && (action === ScreenshotAction.Action.Copy || action === ScreenshotAction.Action.Edit);
+    }
+
     function getCommand(x, y, width, height, screenshotPath, action, saveDir = "", systemAudio = false, microphone = false, recordingRegion = "") {
         // Set command for action
         const rx = Math.round(x);

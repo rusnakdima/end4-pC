@@ -161,8 +161,7 @@ PanelWindow {
                 }
                 const screenshotDir = Config.options.screenSnip.savePath !== "" ? Config.options.screenSnip.savePath : "";
                 const screenshotAction = root.getScreenshotAction();
-                if (screenshotAction === ScreenshotAction.Action.Edit
-                        && ScreenshotAction.currentAnnotationBackend() === "native") {
+                if (ScreenshotAction.usesNativeEditor(screenshotAction, ScreenshotAction.currentAnnotationBackend())) {
                     const crop = ScreenshotEditor.cropRect(dragArea.selectionX, dragArea.selectionY,
                         dragArea.selectionWidth, dragArea.selectionHeight, root.monitorScale);
                     ScreenshotEditor.openFromSnip(root.screenshotPath,

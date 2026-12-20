@@ -302,9 +302,9 @@ PanelWindow {
             Config.options.screenSnip.savePath : "";
         var screenshotAction = root.getScreenshotAction();
         // The native editor draws on the snip itself instead of handing it to
-        // an external annotation app.
-        if (screenshotAction === ScreenshotAction.Action.Edit
-                && ScreenshotAction.currentAnnotationBackend() === "native") {
+        // an external annotation app. A plain snip opens it too, so the user
+        // can draw first and copy/save from inside the editor.
+        if (ScreenshotAction.usesNativeEditor(screenshotAction, ScreenshotAction.currentAnnotationBackend())) {
             const crop = ScreenshotEditor.cropRect(root.regionX, root.regionY,
                 root.regionWidth, root.regionHeight, root.monitorScale);
             ScreenshotEditor.openFromSnip(root.screenshotPath,

@@ -39,6 +39,13 @@ TestCase {
         compare(ScreenshotAction.effectiveBackend(undefined, false), "native");
     }
 
+    function test_native_editor_is_used_for_plain_snips() {
+        verify(ScreenshotAction.usesNativeEditor(ScreenshotAction.Action.Copy, "native"));
+        verify(ScreenshotAction.usesNativeEditor(ScreenshotAction.Action.Edit, "native"));
+        verify(!ScreenshotAction.usesNativeEditor(ScreenshotAction.Action.Search, "native"));
+        verify(!ScreenshotAction.usesNativeEditor(ScreenshotAction.Action.Copy, "satty"));
+    }
+
     function test_history_undo_redo() {
         ScreenshotEditor.addStroke({ tool: "pen", color: "#ff0000", width: 4, points: [{x: 0, y: 0}, {x: 10, y: 10}] });
         ScreenshotEditor.addStroke({ tool: "pen", color: "#00ff00", width: 4, points: [{x: 5, y: 5}] });
