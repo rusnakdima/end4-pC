@@ -112,4 +112,35 @@ TestCase {
         verify(rows.length > 0,
             "available networks must paint the full WifiNetworkItem delegate");
     }
+
+    function test_filter_networks_matches_ssids_case_insensitively() {
+        const list = [{ ssid: "Home WiFi" }, { ssid: "Cafe" }, { ssid: "Home 5G" }];
+        compare(testCase.page.filterNetworks(list, "").length, 3,
+            "an empty query must keep every network");
+        compare(testCase.page.filterNetworks(list, "home").length, 2);
+        compare(testCase.page.filterNetworks(list, "HOME").length, 2,
+            "matching must ignore case");
+        compare(testCase.page.filterNetworks(list, "  cafe ").length, 1,
+            "surrounding spaces must not break the match");
+        compare(testCase.page.filterNetworks(list, "zzz").length, 0);
+    }
+
+    function test_saved_search_filters_the_saved_rows() {
+        testCase.page.savedNetworks = ["Home WiFi", "Cafe", "Office"];
+        testCase.page.savedSearchItem.text = "ca";
+        compare(testCase.page.filteredSavedNetworks.length, 1);
+        compare(testCase.page.filteredSavedNetworks[0], "Cafe");
+        testCase.page.savedSearchItem.text = "";
+        compare(testCase.page.filteredSavedNetworks.length, 3,
+            "clearing the field must bring every saved network back");
+    }
+
+    function test_search_rows_follow_the_record_count() {
+        // The field only earns its space once a list is long; the binding is
+        // checked against the live counts so it holds for any environment.
+        compare(testCase.page.availableSearchItem.visible,
+            testCase.page.availableNetworks.length > testCase.page.searchThreshold);
+        compare(testCase.page.savedSearchItem.visible,
+            testCase.page.savedNetworks.length > testCase.page.searchThreshold);
+    }
 }

@@ -19,6 +19,29 @@ ContentPage {
     readonly property var enabledSwitchItem: enabledSwitch
     readonly property var emptyStateItem: emptyState
     readonly property var errorLabelItem: errorLabel
+    readonly property var pairedSearchItem: pairedSearch
+    readonly property var nearbySearchItem: nearbySearch
+
+    // Search state lives in the fields; the page only reads it. A search row
+    // only earns its space once a list is actually long.
+    readonly property string pairedFilter: pairedSearch.text
+    readonly property string nearbyFilter: nearbySearch.text
+    readonly property int searchThreshold: 4
+
+    readonly property var allPairedDevices: [...page.connectedDevices, ...page.pairedDevices]
+    readonly property var filteredPairedDevices: filterDevices(allPairedDevices, pairedFilter)
+    readonly property var filteredNearbyDevices: filterDevices(nearbyDevices, nearbyFilter)
+
+    // Pure: case-insensitive substring match over a device name or address.
+    // An empty query keeps the list untouched.
+    function filterDevices(list, query) {
+        const q = String(query ?? "").trim().toLowerCase();
+        if (q === "") return list ?? [];
+        return (list ?? []).filter(device => {
+            const label = `${device?.name ?? ""} ${device?.address ?? ""}`.toLowerCase();
+            return label.includes(q);
+        });
+    }
 
     // Writable so the hosted tests can exercise the empty/error states without
     // talking to a real adapter. Defaults follow the service in production.
@@ -122,20 +145,30 @@ ContentPage {
                     font.pixelSize: Appearance.font.pixelSize.small
                 }
 
+                InlineFilterField {
+                    id: pairedSearch
+                    objectName: "bluetoothPairedSearch"
+                    Layout.fillWidth: true
+                    visible: page.allPairedDevices.length > page.searchThreshold
+                    placeholderText: Translation.tr("Search devices")
+                }
+
                 StyledText {
                     id: emptyState
                     objectName: "bluetoothEmptyState"
                     Layout.fillWidth: true
-                    visible: page.connectedDevices.length + page.pairedDevices.length === 0
-                    text: BluetoothStatus.enabled
-                        ? Translation.tr("No paired devices. Discover devices to pair one.")
-                        : Translation.tr("Bluetooth is off. Turn it on to see devices.")
+                    visible: page.filteredPairedDevices.length === 0
+                    text: page.pairedFilter.trim() !== "" && page.allPairedDevices.length > 0
+                        ? Translation.tr("No matching devices")
+                        : BluetoothStatus.enabled
+                            ? Translation.tr("No paired devices. Discover devices to pair one.")
+                            : Translation.tr("Bluetooth is off. Turn it on to see devices.")
                     color: Appearance.colors.colOnSurfaceVariant
                     font.pixelSize: Appearance.font.pixelSize.small
                 }
 
                 Repeater {
-                    model: [...page.connectedDevices, ...page.pairedDevices]
+                    model: page.filteredPairedDevices
                     delegate: RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
@@ -232,16 +265,26 @@ ContentPage {
                 Layout.fillWidth: true
                 spacing: 6
 
+                InlineFilterField {
+                    id: nearbySearch
+                    objectName: "bluetoothNearbySearch"
+                    Layout.fillWidth: true
+                    visible: page.nearbyDevices.length > page.searchThreshold
+                    placeholderText: Translation.tr("Search devices")
+                }
+
                 StyledText {
                     Layout.fillWidth: true
-                    visible: page.nearbyDevices.length === 0
-                    text: Translation.tr("No nearby devices found")
+                    visible: page.filteredNearbyDevices.length === 0
+                    text: page.nearbyFilter.trim() !== "" && page.nearbyDevices.length > 0
+                        ? Translation.tr("No matching devices")
+                        : Translation.tr("No nearby devices found")
                     color: Appearance.colors.colOnSurfaceVariant
                     font.pixelSize: Appearance.font.pixelSize.small
                 }
 
                 Repeater {
-                    model: page.nearbyDevices
+                    model: page.filteredNearbyDevices
                     delegate: RowLayout {
                         Layout.fillWidth: true
                         spacing: 8

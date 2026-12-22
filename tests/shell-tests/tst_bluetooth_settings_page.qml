@@ -135,4 +135,51 @@ TestCase {
             "an explicit action failure must be surfaced");
         BluetoothStatus.lastActionError = saved;
     }
+
+    function test_filter_devices_matches_name_and_address() {
+        const list = [
+            { name: "Headset", address: "AA:BB" },
+            { name: "", address: "CC:DD" },
+            { name: "Phone", address: "EE:FF" }
+        ];
+        compare(testCase.page.filterDevices(list, "").length, 3,
+            "an empty query must keep every device");
+        compare(testCase.page.filterDevices(list, "head").length, 1);
+        compare(testCase.page.filterDevices(list, "HEAD").length, 1,
+            "matching must ignore case");
+        compare(testCase.page.filterDevices(list, "cc:dd").length, 1,
+            "an unnamed device must still be findable by address");
+        compare(testCase.page.filterDevices(list, "zz").length, 0);
+    }
+
+    function test_paired_search_filters_the_rows() {
+        testCase.page.connectedDevices = [];
+        testCase.page.pairedDevices = [
+            { address: "AA:BB", name: "Headset", icon: "", paired: true, connected: false },
+            { address: "CC:DD", name: "Phone", icon: "", paired: true, connected: false }
+        ];
+        testCase.page.pairedSearchItem.text = "phone";
+        compare(testCase.page.filteredPairedDevices.length, 1);
+        compare(testCase.page.filteredPairedDevices[0].address, "CC:DD");
+        verify(!testCase.page.emptyStateItem.visible,
+            "a matching paired device must hide the empty state");
+        testCase.page.pairedSearchItem.text = "zzz";
+        compare(testCase.page.filteredPairedDevices.length, 0);
+        verify(testCase.page.emptyStateItem.visible,
+            "a filtered-out paired list must show the empty state");
+        testCase.page.pairedSearchItem.text = "";
+        compare(testCase.page.filteredPairedDevices.length, 2,
+            "clearing the field must bring every paired device back");
+    }
+
+    function test_nearby_search_filters_the_rows() {
+        testCase.page.nearbyDevices = [
+            { address: "AA:BB", name: "Speaker", icon: "", paired: false, connected: false },
+            { address: "CC:DD", name: "Keyboard", icon: "", paired: false, connected: false }
+        ];
+        testCase.page.nearbySearchItem.text = "key";
+        compare(testCase.page.filteredNearbyDevices.length, 1);
+        compare(testCase.page.filteredNearbyDevices[0].name, "Keyboard");
+        testCase.page.nearbySearchItem.text = "";
+    }
 }
