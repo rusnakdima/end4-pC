@@ -24,8 +24,9 @@
 #   HYPERSIST_CONFIG       path to hypr-persist.toml
 #   END4PC_LOCK_MARKER     lock-state marker file (default: runtime dir)
 #   END4PC_LOCKED          force locked (1) / unlocked (0) detection, tests
+#   END4PC_PROC_ROOT       process table scanned before relaunching (default /proc)
 #   SESSIONCTL_LOCK_WAIT_SEC / SESSIONCTL_RECONCILE_PASSES / delays, tests
-#   SYSTEMCTL_BIN / SYSTEMD_RUN_BIN  inhibitor plumbing, tests
+#   SYSTEMCTL_BIN / SYSTEMD_RUN_BIN / PKILL_BIN  inhibitor and daemon plumbing, tests
 #
 set -uo pipefail
 
@@ -104,6 +105,7 @@ RECONCILE_PASSES="${SESSIONCTL_RECONCILE_PASSES:-3}"
 RECONCILE_DELAY_SEC="${SESSIONCTL_RECONCILE_DELAY_SEC:-5}"
 SYSTEMCTL_BIN="${SYSTEMCTL_BIN:-systemctl}"
 SYSTEMD_RUN_BIN="${SYSTEMD_RUN_BIN:-systemd-run}"
+PKILL_BIN="${PKILL_BIN:-pkill}"
 INHIBIT_UNIT="${SESSIONCTL_INHIBIT_UNIT:-end4pc-restore-inhibit}"
 INHIBIT_MAXSEC="${SESSIONCTL_INHIBIT_MAXSEC:-900}"
 
@@ -218,7 +220,8 @@ PY
 
         # The periodic terminal sidecar only belongs to the unnamed
         # session; a named restore must not gain today's kitty windows.
-        missing_args=(missing --session "$session" --clients-json "$clients")
+        missing_args=(missing --session "$session" --clients-json "$clients"
+            --proc-root "${END4PC_PROC_ROOT:-/proc}")
         if [[ "$session" == "$SESSION_DIR/last.toml" && -f "$TERMINAL_SIDECAR" ]]; then
             missing_args+=(--extra-session "$TERMINAL_SIDECAR")
         fi
@@ -375,6 +378,13 @@ case "${1:-}" in
                 save_err=$("$BIN" save 2>&1 >/dev/null) || save_rc=$?
                 if [[ $save_rc -eq 0 ]]; then
                     saved=true
+                    # The daemon autosaves every save_interval and again on
+                    # SIGTERM, which the session teardown sends while windows
+                    # are still closing. Either save can overwrite this
+                    # snapshot with a partial session. Once the authoritative
+                    # pre-exit snapshot exists, stop the daemon (SIGTERM would
+                    # make it save; only SIGKILL prevents that).
+                    "$PKILL_BIN" -KILL -x hypr-persist >/dev/null 2>&1 || true
                     # The daemon just saved without kitty (excluded there);
                     # record open terminals before anything overwrites it.
                     inject_terminal "$SESSION_DIR/last.toml"

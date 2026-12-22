@@ -10,6 +10,7 @@ get from `hyprctl`.
 import argparse
 import collections
 import json
+import shlex
 import tomllib
 from pathlib import Path
 
@@ -184,13 +185,113 @@ def write_terminal_snapshot(path: Path, clients_json: str,
     return len(windows)
 
 
+def merge_windows(base: list[dict[str, str]],
+                  extra: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Union two window lists by multiset over (app_id, workspace).
+
+    `last.toml` and the terminal sidecar can describe the same kitty window
+    (prepare-exit injects it into the session; the periodic snapshot has it
+    too). Concatenating them would count it twice and reconcile would then
+    relaunch an extra terminal, so duplicates collapse to the larger count.
+    """
+    counts = collections.Counter(
+        (w.get("app_id", ""), w.get("workspace", "")) for w in base)
+    merged = list(base)
+    for window in extra:
+        key = (window.get("app_id", ""), window.get("workspace", ""))
+        if counts[key] > 0:
+            counts[key] -= 1
+            continue
+        merged.append(window)
+    return merged
+
+
+# Commands that only wrap the real app. Matching a shell's basename would
+# mark every wrapped entry as running, so they are never used as a match.
+WRAPPER_BINARIES = {"sh", "bash", "dash", "zsh", "ksh", "fish", "env", "sudo", "doas"}
+
+# A name that short is too likely to be a prefix of something unrelated.
+MIN_PREFIX_MATCH = 5
+
+
+def _basename(token: str) -> str:
+    token = token.strip()
+    return token.rsplit("/", 1)[-1] if token else ""
+
+
+def running_executables(proc_root: Path) -> set[str]:
+    """Basenames of the executables of every live process under `proc_root`.
+
+    argv[0] and absolute-path arguments are collected so launcher-style
+    entries (a JVM whose argv[0] is `java` but whose argument is the app
+    launcher) still match. Unreadable processes are skipped.
+    """
+    names: set[str] = set()
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError:
+        return names
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            raw = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        argv = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+        for index, arg in enumerate(argv):
+            if index == 0 or arg.startswith("/"):
+                name = _basename(arg)
+                if name:
+                    names.add(name)
+    return names
+
+
+def _matches_running(name: str, running: set[str]) -> bool:
+    if len(name) < 4:
+        return False
+    for other in running:
+        if len(other) < 4:
+            continue
+        if name == other:
+            return True
+        if min(len(name), len(other)) >= MIN_PREFIX_MATCH \
+                and (name.startswith(other) or other.startswith(name)):
+            return True
+    return False
+
+
+def command_running(launch_cmd: str, running: set[str]) -> bool:
+    """True when a process for this launch command is already alive.
+
+    Used to leave a window alone while the app is still starting: the
+    hypr-persist daemon restores windows one by one, waiting up to 15 s for
+    each, so a reconcile pass seconds after login sees many windows that are
+    launched but not mapped yet. Relaunching those is what opened apps twice.
+    """
+    try:
+        argv = shlex.split(launch_cmd)
+    except ValueError:
+        argv = launch_cmd.split()
+    if not argv:
+        return False
+    first = _basename(argv[0])
+    if not first or first in WRAPPER_BINARIES:
+        return False
+    if _matches_running(first, running):
+        return True
+    return any(_matches_running(_basename(token), running)
+               for token in argv[1:] if token.startswith("/"))
+
+
 def missing_windows(windows: list[dict[str, str]], clients_json: str,
-                    live: list[str]) -> list[dict[str, str]]:
+                    live: list[str], running: set[str] | None = None) -> list[dict[str, str]]:
     """Return saved windows not present in the live client list.
 
     Both `hyprctl -j clients` objects and explicit `CLASS:WS` entries count as
     live windows. Matching is by multiset so two windows of the same class on
-    different workspaces stay distinct.
+    different workspaces stay distinct. When `running` is given, a window whose
+    app process is alive but has no client yet counts as pending, not missing.
     """
     present = collections.Counter()
     for entry in live:
@@ -211,11 +312,14 @@ def missing_windows(windows: list[dict[str, str]], clients_json: str,
 
     missing = []
     for window in windows:
-        if not window.get("launch_cmd", "").strip():
+        cmd = window.get("launch_cmd", "").strip()
+        if not cmd:
             continue
         key = (window.get("app_id", ""), window.get("workspace", ""))
         if present[key]:
             present[key] -= 1
+            continue
+        if running is not None and command_running(cmd, running):
             continue
         missing.append(window)
     return missing
@@ -240,6 +344,8 @@ def main() -> None:
                          help="also consider this file's windows (terminal sidecar)")
     missing.add_argument("--clients-json", default="[]")
     missing.add_argument("--live", action="append", default=[])
+    missing.add_argument("--proc-root", type=Path, default=None,
+                         help="treat apps with a live process here as pending (e.g. /proc)")
 
     inject = sub.add_parser("inject-terminal", help="record open kitty windows in a session file")
     inject.add_argument("--session", required=True, type=Path)
@@ -263,7 +369,7 @@ def main() -> None:
     windows = read_windows(args.session)
     if args.command == "missing" and args.extra_session is not None \
             and args.extra_session.exists():
-        windows = windows + read_windows(args.extra_session)
+        windows = merge_windows(windows, read_windows(args.extra_session))
 
     if args.command == "rules":
         try:
@@ -284,7 +390,8 @@ def main() -> None:
         args.file.write_text(render_file(existing, build_rules(windows, monitors)),
                              encoding="utf-8")
     elif args.command == "missing":
-        print(json.dumps(missing_windows(windows, args.clients_json, args.live)))
+        running = running_executables(args.proc_root) if args.proc_root else None
+        print(json.dumps(missing_windows(windows, args.clients_json, args.live, running)))
 
 
 if __name__ == "__main__":

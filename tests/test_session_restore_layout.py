@@ -170,6 +170,72 @@ class SessionLayoutTests(unittest.TestCase):
         clients = json.dumps([])
         self.assertEqual(layout.missing_windows(windows, clients, []), [])
 
+    def test_merge_windows_collapses_the_shared_terminal_entry(self):
+        base = [
+            {"app_id": "kitty", "launch_cmd": "kitty", "workspace": "2", "monitor": "eDP-1"},
+            {"app_id": "zen", "launch_cmd": "/opt/zen/zen", "workspace": "11", "monitor": "DP-2"},
+        ]
+        extra = [
+            {"app_id": "kitty", "launch_cmd": "kitty", "workspace": "2", "monitor": "eDP-1"},
+        ]
+        merged = layout.merge_windows(base, extra)
+        self.assertEqual([w["app_id"] for w in merged], ["kitty", "zen"])
+        # The terminal is live: after merging, nothing is missing. Concatenating
+        # the lists would have relaunched a second kitty.
+        clients = json.dumps([{"class": "kitty", "workspace": {"name": "2"}}])
+        missing = layout.missing_windows(merged, clients, [])
+        self.assertNotIn("kitty", [w["app_id"] for w in missing])
+
+    def test_merge_windows_keeps_a_sidecar_only_terminal(self):
+        base = [
+            {"app_id": "zen", "launch_cmd": "/opt/zen/zen", "workspace": "11", "monitor": "DP-2"},
+        ]
+        extra = [
+            {"app_id": "kitty", "launch_cmd": "kitty", "workspace": "5", "monitor": "eDP-1"},
+        ]
+        merged = layout.merge_windows(base, extra)
+        self.assertEqual([w["app_id"] for w in merged], ["zen", "kitty"])
+
+    def fake_proc(self, *cmdlines):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for index, argv in enumerate(cmdlines):
+            entry = root / str(100 + index)
+            entry.mkdir()
+            (entry / "cmdline").write_bytes(b"\0".join(a.encode() for a in argv) + b"\0")
+        return root
+
+    def test_running_executables_reads_argv0_and_absolute_paths(self):
+        proc = self.fake_proc(
+            ["/opt/zen-browser-bin/zen-bin", "--new-window"],
+            ["java", "/opt/rustrover/bin/rustrover"],
+        )
+        running = layout.running_executables(proc)
+        self.assertIn("zen-bin", running)
+        self.assertIn("rustrover", running)
+
+    def test_missing_windows_treats_a_running_app_as_pending(self):
+        windows = [
+            {"app_id": "zen", "launch_cmd": "/opt/zen-browser-bin/zen-bin",
+             "workspace": "11", "monitor": "DP-2"},
+            {"app_id": "foo", "launch_cmd": "foo-launcher", "workspace": "3", "monitor": "eDP-1"},
+        ]
+        proc = self.fake_proc(["/opt/zen-browser-bin/zen-bin"])
+        running = layout.running_executables(proc)
+        missing = layout.missing_windows(windows, "[]", [], running)
+        self.assertEqual([w["app_id"] for w in missing], ["foo"])
+
+    def test_command_running_matches_a_wrapper_binary_by_prefix(self):
+        running = {"t3code", "bash"}
+        self.assertTrue(layout.command_running("t3code-nightly", running))
+        # A shell wrapper says nothing about the app it starts.
+        self.assertFalse(layout.command_running("sh -c 'cd /x && exec kitty'", running))
+
+    def test_command_running_ignores_a_too_short_prefix(self):
+        running = {"zen-bin"}
+        self.assertFalse(layout.command_running("zen", running))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -58,8 +58,11 @@ The checkbox is the `restore_on_start` key in
 file, including keys added by hand.
 
 The daemon also saves periodically (`save_interval`, 60 s by default) and on
-exit, but it skips a final save when no windows are tracked, so the explicit
-pre-exit snapshot cannot be overwritten by an empty one.
+exit, so once the explicit pre-exit snapshot is written the helper stops the
+daemon (SIGKILL: SIGTERM would make it save). Its periodic or teardown save
+can otherwise overwrite the fresh snapshot with a partial session while the
+windows are being closed. If the snapshot fails, the daemon is left running as
+the fallback.
 
 There is no session-restore control in either bar. The shell still exposes an
 IPC target for scripts and keybinds:
@@ -108,6 +111,13 @@ monitors (now that windows exist) and silently relaunches any saved window that
 did not appear, using `workspace <n> silent`. Focus stealing is suppressed for
 that pass. A monitor that is no longer connected is skipped; its workspaces use
 Hyprland's default placement rather than an invented monitor name.
+
+Because the daemon restores windows one at a time (waiting up to 15 s for each),
+the reconcile pass runs while many apps are launched but not mapped yet. It
+therefore never relaunches a window whose app process is already alive (it
+scans `/proc`), which is what used to open apps twice right after login. The
+terminal sidecar is merged with the snapshot by multiset, so a terminal that is
+both in `last.toml` and the sidecar is only counted once.
 
 ## Lock screen during restore
 

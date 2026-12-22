@@ -36,6 +36,8 @@ class SessionCtlTests(unittest.TestCase):
         self.inhibit_log = self.root / "inhibit.log"
         self.env["SYSTEMCTL_BIN"] = str(self._fake_tool("systemctl"))
         self.env["SYSTEMD_RUN_BIN"] = str(self._fake_tool("systemd-run"))
+        # Never signal the real session daemon from a unit test.
+        self.env["PKILL_BIN"] = str(self._fake_tool("pkill"))
         if not HELPER.exists():
             self.fail("session helper is missing: %s" % HELPER)
 
@@ -118,6 +120,8 @@ class SessionCtlTests(unittest.TestCase):
         self.assertIs(payload["saved"], True)
         self.assertEqual(log.read_text(), "save\n")
         self.assertIn("restore_on_start = true", self.config.read_text())
+        # The daemon's periodic/final save must not overwrite the snapshot.
+        self.assertIn("pkill -KILL -x hypr-persist", self.inhibit_log.read_text())
 
     def test_prepare_exit_off_does_not_call_binary_and_sets_false(self):
         binary, log = self.fake_binary()
@@ -130,6 +134,21 @@ class SessionCtlTests(unittest.TestCase):
         self.assertIs(payload["saved"], False)
         self.assertFalse(log.exists(), "unchecked exit must not save")
         self.assertIn("restore_on_start = false", self.config.read_text())
+        self.assertFalse(self.inhibit_log.exists(),
+                         "unchecked exit must leave the daemon alone")
+
+    def test_prepare_exit_failed_save_leaves_the_daemon_running(self):
+        path = self.root / "hypr-persist"
+        path.write_text("#!/usr/bin/env bash\nexit 1\n")
+        path.chmod(0o755)
+        self.write_config(True)
+        result = self.run_helper("prepare-exit", "on", binary=path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertIs(payload["saved"], False)
+        # The daemon's own autosave is the only remaining fallback.
+        self.assertFalse(self.inhibit_log.exists(),
+                         "a failed save must not stop the daemon")
 
     def test_prepare_exit_on_with_missing_binary_still_succeeds_with_saved_false(self):
         self.write_config(False)
@@ -258,6 +277,12 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.inhibit_log = self.root / "inhibit.log"
         self.env["SYSTEMCTL_BIN"] = str(self._fake_tool("systemctl"))
         self.env["SYSTEMD_RUN_BIN"] = str(self._fake_tool("systemd-run"))
+        self.env["PKILL_BIN"] = str(self._fake_tool("pkill"))
+        # Hermetic process table: the real one has a kitty and a zen running,
+        # which would randomly silence the relaunch assertions below.
+        self.proc = self.root / "proc"
+        self.proc.mkdir()
+        self.env["END4PC_PROC_ROOT"] = str(self.proc)
         helper = REPO / "scripts/hypr-session-restore/sessionctl.sh"
         self.helper = helper
 
@@ -529,6 +554,35 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertEqual(calls.count('hl.exec_cmd("kitty", { workspace = "1 silent" })'), 1)
         self.assertEqual(
             calls.count('hl.exec_cmd("/opt/zen/zen", { workspace = "11 silent" })'), 1)
+
+    def test_reconcile_skips_a_window_whose_app_is_already_starting(self):
+        # hypr-persist restores windows one by one, waiting up to 15 s for
+        # each. Relaunching an app whose process is already alive is what
+        # opened apps twice shortly after login.
+        (self.sessions / "last.toml").write_text(
+            "[[window]]\n"
+            'app_id = "zen"\n'
+            'launch_cmd = "/opt/zen-browser-bin/zen-bin"\n'
+            'workspace = "11"\n'
+            'monitor = "DP-2"\n'
+            "\n"
+            "[[window]]\n"
+            'app_id = "foo"\n'
+            'launch_cmd = "foo-launcher"\n'
+            'workspace = "3"\n'
+            'monitor = "eDP-1"\n'
+        )
+        entry = self.proc / "100"
+        entry.mkdir()
+        (entry / "cmdline").write_bytes(b"/opt/zen-browser-bin/zen-bin\0")
+        binary = self.fake_binary()
+        hyprctl, log = self.fake_hyprctl(clients="[]")
+        result = self.run_helper("reconcile", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = log.read_text()
+        self.assertNotIn("zen-bin", calls,
+                         "a starting app must not be launched a second time")
+        self.assertIn('hl.exec_cmd("foo-launcher", { workspace = "3 silent" })', calls)
 
     def test_restore_failure_reports_stderr_and_releases_inhibitor(self):
         (self.sessions / "last.toml").write_text(self.SESSION)
