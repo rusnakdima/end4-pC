@@ -361,25 +361,62 @@ Singleton {
                 const ins = parsed.sources.filter(root.volumeCapable).map(s => s.name);
                 if (ins.join("\n") !== root.inputNames.join("\n")) root.inputNames = ins;
             }
+            // Self-heal: a default that is no longer in the freshly parsed
+            // list can only be stale (the device was removed or renamed and
+            // its event was missed). Ask pactl for the current defaults
+            // instead of keeping a device that no longer exists.
+            if (kinds.includes("sinks") && root.defaultSinkName !== ""
+                    && !parsed.sinks.some(s => s.name === root.defaultSinkName)) {
+                root.requestRefresh("defaults");
+            }
+            if (kinds.includes("sources") && root.defaultSourceName !== ""
+                    && !parsed.sources.some(s => s.name === root.defaultSourceName)) {
+                root.requestRefresh("defaults");
+            }
             root.ready = true;
         }
     }
 
     Process {
         id: subscribeProc
-        running: true
+        running: false
         command: ["pactl", "subscribe"]
         stdout: SplitParser {
             onRead: (line) => {
+                // A default switch (pactl set-default-*, WirePlumber moving
+                // to a Bluetooth headset on connect or falling back when it
+                // disconnects) is reported as a server event. Without this
+                // the default names went stale: the mixer listed the old
+                // device while PipeWire already played on the new one.
+                if (line.includes("on server #")) {
+                    root.requestRefresh("defaults");
+                    return;
+                }
                 // Only refresh the object class that actually changed:
                 // "Event 'change' on sink #57" → sinks (sink-input would not
                 // match: the regex requires the "#" right after the class).
-                const m = line.match(/on (sink|source|card) #/);
-                if (m) root.requestRefresh(m[1] + "s");
-                else if (line.includes("settings")) root.requestRefresh("defaults");
+                const m = line.match(/Event '(new|remove|change)' on (sink|source|card) #/);
+                if (!m) return;
+                root.requestRefresh(m[2] + "s");
+                // Add/remove and card profile changes can move the default
+                // (Bluetooth disconnect, USB unplug); a plain sink/source
+                // change (volume, mute, port) cannot.
+                if (m[1] !== "change" || m[2] === "card") root.requestRefresh("defaults");
             }
         }
         onExited: restartProc.restart()
+    }
+
+    // A hot-reload orphans the previous engine's subscribe process, so it
+    // is swept before ours starts. Doing the sweep in a blocking process
+    // (instead of execDetached) matters: the detached pkill used to race
+    // our own just-started subscribe and kill it, leaving the shell deaf
+    // for the restart interval - a default change in that window was lost.
+    Process {
+        id: subscribeSweep
+        running: true
+        command: ["bash", "-c", "pkill -f 'pact[l] subscribe' || true"]
+        onExited: subscribeProc.running = true
     }
 
     Timer {
@@ -403,11 +440,6 @@ Singleton {
     }
 
     Component.onCompleted: {
-        // A hot-reload orphans the previous engine's subscribe process;
-        // sweep stale ones (the bracket pattern avoids matching this very
-        // command). If the sweep races our own subscribe, onExited →
-        // restartProc brings it back within 1.5 s.
-        Quickshell.execDetached(["bash", "-c", "pkill -f 'pact[l] subscribe' || true"]);
         root.requestRefresh("all");
     }
 }

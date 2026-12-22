@@ -14,9 +14,23 @@ ContentPage {
     // regardless of this assignment.
     readonly property var wheelDeviceOptions: {
         const options = [{ displayName: Translation.tr("Follow default"), value: "" }];
+        const seen = {};
         for (const sink of AudioDevices.sinks) {
             if (!AudioDevices.volumeCapable(sink)) continue;
             options.push({ displayName: sink.description || sink.name, value: sink.name });
+            seen[sink.name] = true;
+        }
+        // An assignment to a device that is only temporarily gone (headset
+        // switched off) stays visible and selectable as unavailable instead
+        // of silently reading "Follow default" while the stored assignment
+        // will re-apply when the device returns.
+        for (const entry of (Persistent.states?.audio?.wheelDeviceByScreen ?? [])) {
+            if (!entry?.device || seen[entry.device]) continue;
+            seen[entry.device] = true;
+            options.push({
+                displayName: entry.device + ` (${Translation.tr("unavailable")})`,
+                value: entry.device
+            });
         }
         return options;
     }

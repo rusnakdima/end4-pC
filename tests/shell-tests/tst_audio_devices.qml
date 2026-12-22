@@ -118,4 +118,81 @@ TestCase {
         compare(parsed.sinks[0].mute, true);
         compare(parsed.sinks[0].activePort, "analog-output-speaker");
     }
+
+    // ------------------------------------------------- main output handover
+    // When a Bluetooth headset goes away, the main (non-Bluetooth) output is
+    // restored as default. The choice is pure so it is testable without audio.
+
+    function test_main_output_prefers_the_remembered_channel() {
+        const sinks = [
+            { name: "alsa_output.pci.hdmi-stereo" },
+            { name: "alsa_output.pci.analog-stereo" },
+            { name: "bluez_output.aa_bb.1" }
+        ];
+        compare(Audio.mainOutputFor(sinks, "alsa_output.pci.analog-stereo"),
+            "alsa_output.pci.analog-stereo");
+    }
+
+    function test_main_output_skips_a_remembered_device_that_is_gone() {
+        const sinks = [
+            { name: "alsa_output.pci.hdmi-stereo" },
+            { name: "bluez_output.aa_bb.1" }
+        ];
+        compare(Audio.mainOutputFor(sinks, "alsa_output.pci.analog-stereo"),
+            "alsa_output.pci.hdmi-stereo");
+    }
+
+    function test_main_output_never_prefers_bluetooth() {
+        const sinks = [
+            { name: "bluez_output.aa_bb.1" },
+            { name: "alsa_output.pci.analog-stereo" }
+        ];
+        compare(Audio.mainOutputFor(sinks, "bluez_output.aa_bb.1"),
+            "alsa_output.pci.analog-stereo");
+    }
+
+    function test_main_output_falls_back_to_bluetooth_when_it_is_all_there_is() {
+        const sinks = [{ name: "bluez_output.aa_bb.1" }];
+        compare(Audio.mainOutputFor(sinks, ""), "bluez_output.aa_bb.1");
+    }
+
+    function test_main_output_of_no_outputs_is_empty() {
+        compare(Audio.mainOutputFor([], "alsa_output.pci.analog-stereo"), "");
+    }
+
+    function test_handover_waits_while_the_bluetooth_output_still_exists() {
+        const sinks = [
+            { name: "bluez_output.aa_bb.1" },
+            { name: "alsa_output.pci.analog-stereo" }
+        ];
+        compare(Audio.handoverSinkFor("bluez_output.aa_bb.1", sinks,
+            "alsa_output.pci.analog-stereo", "bluez_output.aa_bb.1"), "");
+    }
+
+    function test_handover_restores_the_main_channel_when_bluetooth_goes_away() {
+        const sinks = [
+            { name: "alsa_output.pci.hdmi-stereo" },
+            { name: "alsa_output.pci.analog-stereo" }
+        ];
+        // The runtime default is still the vanished headset.
+        compare(Audio.handoverSinkFor("bluez_output.aa_bb.1", sinks,
+            "alsa_output.pci.analog-stereo", "bluez_output.aa_bb.1"),
+            "alsa_output.pci.analog-stereo");
+    }
+
+    function test_handover_keeps_the_output_wireplumber_already_fell_back_to() {
+        const sinks = [
+            { name: "alsa_output.pci.hdmi-stereo" },
+            { name: "alsa_output.pci.analog-stereo" }
+        ];
+        compare(Audio.handoverSinkFor("bluez_output.aa_bb.1", sinks,
+            "alsa_output.pci.analog-stereo", "alsa_output.pci.hdmi-stereo"),
+            "alsa_output.pci.hdmi-stereo");
+    }
+
+    function test_handover_without_a_bluetooth_default_does_nothing() {
+        const sinks = [{ name: "alsa_output.pci.analog-stereo" }];
+        compare(Audio.handoverSinkFor("", sinks,
+            "alsa_output.pci.analog-stereo", "alsa_output.pci.analog-stereo"), "");
+    }
 }

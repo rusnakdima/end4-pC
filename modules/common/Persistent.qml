@@ -152,6 +152,9 @@ Singleton {
             // system default". The wheel only changes that device's volume.
             property JsonObject audio: JsonObject {
                 property list<var> wheelDeviceByScreen: []
+                // Last output used without Bluetooth: restored as default
+                // when a Bluetooth output that was default disappears.
+                property string mainSinkName: ""
             }
 
             // Addresses of the windows services/WindowMode.qml floated

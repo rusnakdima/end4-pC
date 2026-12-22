@@ -177,9 +177,15 @@ Singleton {
     // AudioDevices is the same one the Devices panel uses and really applies.
     function deviceName(isSink): string {
         const fromPactl = isSink ? AudioDevices.defaultSinkName : AudioDevices.defaultSourceName;
-        if (fromPactl) return fromPactl;
+        // Never write to a pactl default that is no longer in the device
+        // list: the pactl mirror can briefly lag behind a device removal and
+        // the write would go to a dead name. The live PipeWire default is
+        // the safer target in that window.
+        const pactlKnown = fromPactl !== ""
+            && (isSink ? AudioDevices.sink(fromPactl) : AudioDevices.source(fromPactl));
+        if (pactlKnown) return fromPactl;
         const node = isSink ? root.sink : root.source;
-        return node ? String(node.name ?? "") : "";
+        return node ? String(node.name ?? "") : fromPactl;
     }
     function outputVolume(): real {
         const dev = AudioDevices.sink(AudioDevices.defaultSinkName);
@@ -241,6 +247,88 @@ Singleton {
         const assigned = root.wheelDeviceAssignment(screenName);
         if (assigned && AudioDevices.sink(assigned)) return assigned;
         return root.defaultSinkOrFirst();
+    }
+
+    // ------------------------------------------------ main output handover
+    // The output used last without Bluetooth. A Bluetooth output comes and
+    // goes with the headset, and WirePlumber keeps the vanished headset as
+    // the *configured* default: it falls back to another sink at runtime but
+    // silently reclaims the output the moment the headset reconnects (see
+    // find-selected-default-node.lua, which gives the configured node
+    // priority 30000). The shell treats the last non-Bluetooth output as the
+    // main channel: when the Bluetooth output that was default disappears,
+    // the main output is written back as default - pactl updates the
+    // configured default as well. Explicitly selecting the headset later
+    // sets it as default again.
+    readonly property string mainSinkName: Persistent.states?.audio?.mainSinkName ?? ""
+    property string bluetoothDefaultSinkName: ""
+
+    function isBluetoothOutput(name): bool {
+        if (!name) return false;
+        // pactl names a Bluetooth sink bluez_output.<mac>.<n>; a bound
+        // PipeWire node of the same device carries device.api = bluez5.
+        if (String(name).startsWith("bluez_output.")) return true;
+        return root.nodeByName(name, true)?.properties?.["device.api"] === "bluez5";
+    }
+
+    // Pure decision: which output to fall back to. remembered is the last
+    // non-Bluetooth default, sinks the pactl sink list. Never picks a
+    // Bluetooth output while a wired one exists.
+    function mainOutputFor(sinks, remembered): string {
+        const list = sinks ?? [];
+        const bluetooth = (name) => String(name ?? "").startsWith("bluez_");
+        if (remembered && !bluetooth(remembered) && list.some(s => s.name === remembered))
+            return remembered;
+        for (const sink of list) if (!bluetooth(sink.name)) return sink.name;
+        return list.length > 0 ? list[0].name : "";
+    }
+
+    function rememberMainSink(): void {
+        const name = AudioDevices.defaultSinkName;
+        if (!name || root.isBluetoothOutput(name) || !AudioDevices.sink(name)) return;
+        if (root.mainSinkName !== name) Persistent.states.audio.mainSinkName = name;
+    }
+
+    function trackDefaultSink(): void {
+        const name = AudioDevices.defaultSinkName;
+        if (!name) return;
+        // Never cleared here: a defaults refresh can arrive before the sink
+        // list refresh that proves the device is gone, and clearing early
+        // would skip repairing the configured default.
+        if (root.isBluetoothOutput(name)) root.bluetoothDefaultSinkName = name;
+        else root.rememberMainSink();
+    }
+
+    function restoreMainSink(): void {
+        const target = root.handoverSinkFor(root.bluetoothDefaultSinkName,
+            AudioDevices.sinks, root.mainSinkName, AudioDevices.defaultSinkName);
+        if (root.bluetoothDefaultSinkName !== ""
+                && !AudioDevices.sink(root.bluetoothDefaultSinkName)) {
+            root.bluetoothDefaultSinkName = "";
+        }
+        // Write even when the runtime default already equals target:
+        // WirePlumber's *configured* default still points at the gone
+        // headset and would reclaim it on reconnect. pactl updates both.
+        if (target) AudioDevices.setDefaultSink(target);
+    }
+
+    // Pure: the sink to write as default after a Bluetooth handover, or ""
+    // when nothing should change. bluetoothDefault is the Bluetooth output
+    // that was default, sinks the pactl list, remembered the last
+    // non-Bluetooth default, currentDefault the pactl default right now.
+    function handoverSinkFor(bluetoothDefault, sinks, remembered, currentDefault): string {
+        if (!bluetoothDefault) return "";
+        const list = sinks ?? [];
+        if (list.some(sink => sink.name === bluetoothDefault)) return "";
+        // WirePlumber usually fell back to a real output by itself: keep it
+        // (it is what the system is already playing on) and only repair the
+        // configured default. If the runtime default is still the vanished
+        // headset or empty, use the remembered main output.
+        const currentKnown = currentDefault
+            && list.some(sink => sink.name === currentDefault)
+            && !String(currentDefault).startsWith("bluez_");
+        if (currentKnown) return currentDefault;
+        return root.mainOutputFor(list, remembered);
     }
 
     function stepSinkVolume(name, delta, screenName): void {
@@ -467,10 +555,12 @@ Singleton {
         target: AudioDevices
         function onDefaultSinkNameChanged(): void {
             root.bindDefaultNodes()
+            root.trackDefaultSink()
         }
         function onDefaultSourceNameChanged(): void { root.bindDefaultNodes() }
         function onSinksChanged(): void {
             root.prunePendingStepVolumes()
+            root.restoreMainSink()
         }
     }
     Timer {
@@ -541,5 +631,6 @@ Singleton {
     Component.onCompleted: {
         AudioDevices.ready
         root.bindDefaultNodes()
+        root.trackDefaultSink()
     }
 }
