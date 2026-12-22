@@ -56,17 +56,40 @@ if [[ -z "$signature" ]]; then
 fi
 export HYPRLAND_INSTANCE_SIGNATURE="$signature"
 
-display="${WAYLAND_DISPLAY:-}"
-if [[ -z "$display" || ! -S "$runtime_dir/$display" ]]; then
-    for sock in "$runtime_dir"/wayland-*; do
-        if [[ -S "$sock" ]]; then
-            display="$(basename "$sock")"
-            break
+# The compositor creates its Wayland socket during startup. Launching before
+# it exists made Qt abort with "no Qt platform plugin could be initialized"
+# (observed 2026-12-22: first login after boot dropped straight back to SDDM).
+wait_for_wayland_display() {
+    local d sock
+    for _ in $(seq 1 40); do
+        d="${WAYLAND_DISPLAY:-}"
+        if [[ -n "$d" && -S "$runtime_dir/$d" ]]; then
+            printf '%s\n' "$d"
+            return 0
         fi
+        for sock in "$runtime_dir"/wayland-*; do
+            if [[ -S "$sock" ]]; then
+                printf '%s\n' "${sock##*/}"
+                return 0
+            fi
+        done
+        sleep 0.5
     done
+    return 1
+}
+
+if ! display="$(wait_for_wayland_display)"; then
+    echo "quickshell-launch: no Wayland socket under $runtime_dir" >&2
+    exit 1
 fi
-export WAYLAND_DISPLAY="${display:-wayland-1}"
-export DISPLAY="${DISPLAY:-:0}"
+export WAYLAND_DISPLAY="$display"
+# Do not hand Qt a stale X display as its xcb fallback: a dead :1 makes the
+# platform-plugin init abort instead of failing back cleanly.
+if [[ -n "${DISPLAY:-}" ]]; then
+    xnum="${DISPLAY#:}"
+    xnum="${xnum%%.*}"
+    [[ -S "/tmp/.X11-unix/X$xnum" ]] || unset DISPLAY
+fi
 
 shell_pattern='(^|/)qs .*(-c end4-pC|-p [^[:space:]]*/end4-pC)( |$)'
 shell_pids() {
@@ -102,4 +125,19 @@ if [[ -n "$existing" && "$restart" -eq 1 ]]; then
     sleep 1
 fi
 
-exec qs -n -p "$config_path"
+# Qt aborts (it does not fail cleanly) when the platform plugin cannot
+# initialize, so retry a couple of times before giving up: a transient
+# compositor or GPU hiccup at login must not end the whole session.
+attempt=0
+while :; do
+    qs -n -p "$config_path"
+    status=$?
+    (( status == 0 )) && exit 0
+    attempt=$((attempt + 1))
+    if (( attempt >= 3 )); then
+        echo "quickshell-launch: shell exited with status $status" >&2
+        exit "$status"
+    fi
+    echo "quickshell-launch: shell exited with status $status; retrying ($attempt/3)" >&2
+    sleep 1
+done
