@@ -142,6 +142,7 @@ def search_browser_history(query: str, limit: int = 6) -> list[dict]:
         return []
 
     patterns = [
+        os.path.expanduser("~/.zen/*/places.sqlite"),
         os.path.expanduser("~/.config/zen/*/places.sqlite"),
         os.path.expanduser("~/.mozilla/firefox/*/places.sqlite"),
         os.path.expanduser("~/.config/mozilla/firefox/*/places.sqlite"),
