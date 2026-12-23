@@ -10,7 +10,9 @@ import Quickshell.Io
  * Simple polled resource usage service with RAM, Swap, Zram, CPU, Disk and
  * GPU usage. Swap figures exclude zram devices so the two are reported
  * separately. GPUs are listed individually (see scripts/diagnostics/gpu-usage.sh)
- * with the bar-facing aggregates taking the busiest card.
+ * with the bar-facing aggregates taking the busiest card. Disks are listed
+ * individually too, one entry per mounted block device, with the bar-facing
+ * aggregate taken from the root filesystem.
  */
 Singleton {
     id: root
@@ -52,6 +54,17 @@ Singleton {
     property real diskUsedPercentage: diskTotal > 0 ? diskUsed / diskTotal : 0
     property list<real> diskUsageHistory: []
     property string maxAvailableDiskString: kbToGbString(diskTotal)
+
+    // One entry per mounted block-device filesystem:
+    // { source, mount, total, used, free }, sizes in KiB. Network and
+    // pseudo filesystems are left out.
+    property var disks: []
+
+    // One entry per physical drive: { name, size, used }, sizes in KiB.
+    // size is the raw device size; used sums the drive's mounted
+    // filesystems, minus /boot.
+    property var drives: []
+    property var driveInfo: []
 
     property string thermalPath: ""
 
@@ -108,20 +121,87 @@ Singleton {
 
     Process {
         id: diskProc
-        command: ["df", "-k", "/"]
+        // -P keeps one filesystem per line even for long device names; the
+        // excluded types are pseudo or read-only images, not disks.
+        command: ["df", "-kP", "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs", "-x", "overlay", "-x", "efivarfs"]
         stdout: StdioCollector {
             onStreamFinished: {
-                const lines = text.trim().split("\n");
-                if (lines.length >= 2) {
-                    const parts = lines[1].trim().split(/\s+/).map(Number);
-                    if (parts.length >= 4) {
-                        root.diskTotal = parts[1];
-                        root.diskUsed  = parts[2];
-                        root.diskFree  = parts[3];
-                    }
+                const parsed = []
+                const lines = text.trim().split("\n").slice(1)
+                for (const line of lines) {
+                    const fields = line.trim().split(/\s+/)
+                    if (fields.length < 6) continue
+                    const source = fields[0]
+                    if (!source.startsWith("/dev/") || source.startsWith("/dev/loop")) continue
+                    parsed.push({
+                        source,
+                        mount: fields.slice(5).join(" "),
+                        total: Number(fields[1]) || 0,
+                        used: Number(fields[2]) || 0,
+                        free: Number(fields[3]) || 0
+                    })
                 }
+                root.disks = parsed
+                const rootDisk = parsed.find(disk => disk.mount === "/") ?? parsed[0]
+                if (rootDisk) {
+                    root.diskTotal = rootDisk.total
+                    root.diskUsed  = rootDisk.used
+                    root.diskFree  = rootDisk.free
+                }
+                root.updateDrives()
             }
         }
+    }
+
+    Process {
+        id: lsblkProc
+        command: ["lsblk", "-b", "-J", "-o", "NAME,SIZE,TYPE,MOUNTPOINTS"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.driveInfo = root.parseLsblkOutput(text)
+                root.updateDrives()
+            }
+        }
+    }
+
+    function collectMounts(node) {
+        const mounts = []
+        for (const mount of node.mountpoints ?? [])
+            if (mount) mounts.push(mount)
+        for (const child of node.children ?? [])
+            for (const mount of collectMounts(child)) mounts.push(mount)
+        return mounts
+    }
+
+    function parseLsblkOutput(stream) {
+        const parsed = []
+        let tree = []
+        try {
+            tree = JSON.parse(stream ?? "{}").blockdevices ?? []
+        } catch (error) {
+            return parsed
+        }
+        for (const disk of tree) {
+            if (disk.type !== "disk") continue
+            parsed.push({
+                name: disk.name,
+                size: (Number(disk.size) || 0) / 1024,
+                mounts: collectMounts(disk)
+            })
+        }
+        return parsed
+    }
+
+    function updateDrives() {
+        drives = driveInfo.map(drive => ({
+            name: drive.name,
+            size: drive.size,
+            used: drive.mounts.reduce((sum, mount) => {
+                if (mount === "/boot") return sum
+                const filesystem = disks.find(disk => disk.mount === mount)
+                return sum + (filesystem?.used ?? 0)
+            }, 0)
+        }))
     }
 
     Process {
@@ -232,6 +312,8 @@ Singleton {
             if (root.diskTick % 10 === 0) {
                 diskProc.running = false
                 diskProc.running = true
+                lsblkProc.running = false
+                lsblkProc.running = true
             }
             root.diskTick++
 

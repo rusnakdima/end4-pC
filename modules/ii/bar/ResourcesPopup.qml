@@ -57,14 +57,6 @@ StyledPopup {
                 value: ResourceUsage.zramUsedPercentage
                 sublabel: root.formatKB(ResourceUsage.zramUsed) + " / " + root.formatKB(ResourceUsage.zramTotal)
             }
-
-            ResourceCard {
-                label: "Disk"
-                iconText: "hard_drive"
-                iconShape: MaterialShape.Shape.Circle
-                value: ResourceUsage.diskUsedPercentage
-                sublabel: root.formatKB(ResourceUsage.diskUsed) + " / " + root.formatKB(ResourceUsage.diskTotal)
-            }
         }
 
         Column {
@@ -90,6 +82,41 @@ StyledPopup {
                     sublabelColor: modelData.temperature > 80 ? Appearance.colors.colError
                         : modelData.temperature > 60 ? Appearance.m3colors.m3tertiary
                         : Appearance.colors.colOnLayer1
+                }
+            }
+        }
+
+        Column {
+            spacing: 5
+            visible: ResourceUsage.drives.length > 0 || ResourceUsage.disks.length > 0
+
+            Grid {
+                columns: 2
+                rowSpacing: 5
+                columnSpacing: 5
+
+                Repeater {
+                    model: ResourceUsage.drives
+                    delegate: ResourceCard {
+                        required property var modelData
+                        label: modelData.name
+                        iconText: "storage"
+                        iconShape: MaterialShape.Shape.Gem
+                        value: modelData.size > 0 ? modelData.used / modelData.size : 0
+                        sublabel: root.formatKB(modelData.used) + " / " + root.formatKB(modelData.size)
+                    }
+                }
+
+                Repeater {
+                    model: ResourceUsage.disks.filter(disk => disk.mount !== "/boot")
+                    delegate: ResourceCard {
+                        required property var modelData
+                        label: modelData.mount
+                        iconText: "hard_drive"
+                        iconShape: MaterialShape.Shape.Circle
+                        value: modelData.total > 0 ? modelData.used / modelData.total : 0
+                        sublabel: root.formatKB(modelData.used) + " / " + root.formatKB(modelData.total)
+                    }
                 }
             }
         }
