@@ -8,6 +8,20 @@ TestCase {
     name: "SearchKeyboard"
     when: true
 
+    // The widget is hosted under a parentless Item instead of the TestCase:
+    // Item.visible reads effective visibility, and the harness' windowless
+    // TestCase item is itself effectively invisible, which would make every
+    // emptyState.visible assertion read false no matter what the widget
+    // decides. The host is kept in a property because a parentless QML object
+    // is garbage collected once no QObject property holds it - a local JS
+    // variable does not survive the waits inside a test.
+    Component {
+        id: hostComponent
+        Item {}
+    }
+
+    property var widgetHost: null
+
     function reset() {
         GlobalStates.overviewOpen = true;
         LauncherSearch.query = "";
@@ -19,9 +33,15 @@ TestCase {
         // A local import gives SearchWidget its sibling types (SearchBar,
         // ClipboardPopover, ...); a bare file path does not.
         const dir = Qt.resolvedUrl("modules/ii/overview").toString();
+        if (testCase.widgetHost !== null) {
+            testCase.widgetHost.destroy();
+            testCase.widgetHost = null;
+        }
+        testCase.widgetHost = hostComponent.createObject(null);
+        verify(testCase.widgetHost !== null);
         const widget = Qt.createQmlObject(
             'import QtQuick\nimport "' + dir + '"\nSearchWidget {}',
-            testCase,
+            testCase.widgetHost,
             "searchwidget.qml"
         );
         verify(widget !== null);
@@ -115,6 +135,30 @@ TestCase {
         // Selected, so the first keystroke replaces the request like in a
         // text editor instead of appending to it.
         compare(widget.searchBar.searchInput.selectedText, "remmina");
+        widget.destroy();
+        reset();
+    }
+
+    function test_empty_results_show_empty_state() {
+        reset();
+        const widget = createWidget();
+        LauncherSearch.query = "zzzzzznotfound";
+        // No flash while the query debounce is still pending.
+        compare(widget.emptyState.visible, false);
+        tryCompare(LauncherSearch, "resultQuery", "zzzzzznotfound", 1000);
+        tryVerify(() => widget.emptyState.visible, 3000, "empty state never appeared");
+        compare(widget.resultsView.count, 0);
+        widget.destroy();
+        reset();
+    }
+
+    function test_results_hide_empty_state() {
+        reset();
+        const widget = createWidget();
+        LauncherSearch.query = "idea";
+        tryCompare(LauncherSearch, "resultQuery", "idea", 1000);
+        tryVerify(() => widget.resultsView.count > 0, 3000);
+        compare(widget.emptyState.visible, false);
         widget.destroy();
         reset();
     }

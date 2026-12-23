@@ -21,6 +21,10 @@ Item { // Wrapper
 
     property string searchingText: LauncherSearch.query
     property bool showResults: searchingText != ""
+    // The engine debounces the query and the list debounces the model, so the
+    // empty row waits for both: otherwise it flashes on every keystroke.
+    readonly property bool resultsSettled: LauncherSearch.resultQuery === LauncherSearch.query
+        && !debounceTimer.running
     implicitWidth: searchWidgetContent.implicitWidth + Appearance.sizes.elevationMargin * 2
     implicitHeight: searchWidgetContent.implicitHeight + searchBar.verticalPadding * 2 + Appearance.sizes.elevationMargin * 2
 
@@ -28,6 +32,7 @@ Item { // Wrapper
     property alias clipboardPopover: clipboardPopover
     property alias searchBar: searchBar
     property alias resultsView: appResults
+    property alias emptyState: emptyResults
     property alias tabs: categoryTabs
     property real previewAnchorY: 0
     property real previewMinY: 8
@@ -367,12 +372,39 @@ Item { // Wrapper
                 Layout.fillWidth: true
                 implicitWidth: appResults.implicitWidth
                 visible: root.showResults
-                implicitHeight: Math.min(600, appResults.contentHeight + appResults.topMargin + appResults.bottomMargin)
+                implicitHeight: emptyResults.visible
+                    ? emptyResults.implicitHeight + appResults.topMargin + appResults.bottomMargin
+                    : Math.min(600, appResults.contentHeight + appResults.topMargin + appResults.bottomMargin)
+
+                Item {
+                    id: emptyResults
+                    anchors.fill: parent
+                    visible: root.showResults && appResults.count === 0 && root.resultsSettled
+                    implicitHeight: emptyColumn.implicitHeight + 32
+
+                    Column {
+                        id: emptyColumn
+                        anchors.centerIn: parent
+                        spacing: 8
+                        MaterialSymbol {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            iconSize: 28
+                            text: "search_off"
+                            color: Appearance.colors.colOnSurfaceVariant
+                        }
+                        StyledText {
+                            text: Translation.tr("No results found")
+                            color: Appearance.colors.colOnSurfaceVariant
+                            font.pixelSize: Appearance.font.pixelSize.small
+                        }
+                    }
+                }
 
                 ListView { // App results
                 id: appResults
                 anchors.fill: parent
                 clip: true
+                visible: appResults.count > 0
                 topMargin: 10
                 bottomMargin: 10
                 spacing: 2
