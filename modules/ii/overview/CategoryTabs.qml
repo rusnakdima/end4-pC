@@ -33,8 +33,15 @@ RowLayout {
         return total + Math.max(0, ids.length - 1) * root.spacing;
     }
 
+    // The strip's own width shrinks to icon pills once labels hide, so
+    // deciding from it would latch: the labels could never come back. The
+    // window width does not depend on this row. The popup is content sized,
+    // so a strip that fits may still widen it; when it does not fit, the
+    // icon-only pills keep it narrow. 64 is the popup's horizontal padding.
+    property real availableWidth: (root.Window?.width ?? 0) - 64
+
     // All labels or none: a truncated "Com..." is worse than a bare icon.
-    readonly property bool labelsFit: root.width >= root.labeledTotalWidth
+    readonly property bool labelsFit: root.availableWidth >= root.labeledTotalWidth
 
     function tabIds() {
         const ids = ["all"];
@@ -111,7 +118,7 @@ RowLayout {
                                         : Appearance.colors.colOnSurfaceVariant
                 }
                 Text {
-                    id: label
+                    objectName: "tabLabel"
                     visible: root.labelsFit
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.labelFor(tab.modelData)
@@ -123,6 +130,9 @@ RowLayout {
 
             MouseArea {
                 anchors.fill: parent
+                // Icon-only pills still need a spoken name for screen readers.
+                Accessible.role: Accessible.Button
+                Accessible.name: root.labelFor(tab.modelData)
                 onClicked: {
                     LauncherSearch.activateCategory(tab.modelData);
                     root.activated();
