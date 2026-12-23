@@ -48,8 +48,8 @@ Item {
             if (w <= 0 || h <= 0) return;
             let seed = 7;
             const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
-            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+            ctx.lineWidth = 1;
             ctx.lineCap = "round";
 
             // One three-armed crystal: a main needle inward from (x, y)
@@ -78,11 +78,11 @@ Item {
             ];
 
             // Icy glow pooling in the corners, under the crystals.
-            const glowRadius = Math.max(18, Math.min(w, h) * 0.3);
+            const glowRadius = Math.max(14, Math.min(w, h) * 0.22);
             for (const corner of corners) {
                 const glow = ctx.createRadialGradient(corner.x, corner.y, 0,
                                                      corner.x, corner.y, glowRadius);
-                glow.addColorStop(0, "rgba(235, 245, 255, 0.22)");
+                glow.addColorStop(0, "rgba(235, 245, 255, 0.12)");
                 glow.addColorStop(1, "rgba(235, 245, 255, 0)");
                 ctx.fillStyle = glow;
                 ctx.fillRect(0, 0, w, h);
@@ -93,13 +93,15 @@ Item {
                 const sy = corner.y === 0 ? 1 : -1;
                 for (const horizontal of [true, false]) {
                     const edgeLen = horizontal ? w : h;
-                    const span = Math.max(12, Math.min(edgeLen * 0.45, Math.min(w, h) * 0.5));
-                    for (let i = 0; i < 8; ++i) {
+                    // Stay inside the corner zone: a pill's whole edge must
+                    // not fill up with needles, or the frost reads as noise.
+                    const span = Math.max(9, Math.min(edgeLen * 0.3, Math.min(w, h) * 0.32));
+                    for (let i = 0; i < 5; ++i) {
                         // Biased toward the corner, so the frost is densest
                         // there and thins out along the edge.
-                        const d = Math.pow(rand(), 1.6) * span;
+                        const d = Math.pow(rand(), 2.2) * span;
                         const strength = 1 - d / span;
-                        const len = 2.5 + strength * (7 + rand() * 11);
+                        const len = 2 + strength * (6 + rand() * 8);
                         if (horizontal) crystal(corner.x + sx * d, corner.y, 0, sy, len);
                         else crystal(corner.x, corner.y + sy * d, sx, 0, len);
                     }
