@@ -30,6 +30,18 @@ class WinterFrostTest(unittest.TestCase):
         self.assertIn("Canvas", text)
         self.assertIn("ctx.stroke()", text)
 
+    def test_crystals_grow_from_the_corners(self):
+        text = self.frost()
+        self.assertIn("const crystal = (", text)
+        self.assertIn("for (const corner of corners)", text)
+
+
+class BarWinterDressingTest(unittest.TestCase):
+    def test_bar_gets_the_frost_while_winter_is_on(self):
+        text = source("modules/ii/bar/BarContent.qml")
+        self.assertIn("WinterFrost", text)
+        self.assertIn("visible: Persistent.states.winter.enable", text)
+
 
 class SnowDriftTest(unittest.TestCase):
     def drift(self):

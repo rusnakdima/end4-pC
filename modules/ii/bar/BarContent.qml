@@ -97,6 +97,13 @@ Item {
         radius: Config.options.bar.cornerStyle === 1 ? Appearance.rounding.windowRounding : 0
         border.width: (!centerOnly && Config.options.bar.cornerStyle === 1) ? 1 : 0
         border.color: Config.options.bar.cornerStyle === 1 && !Config.options.bar.showBackground ? "transparent" : ColorUtils.transparentize(Appearance.colors.colLayer0Border, 0.8) 
+
+        // Winter mode: icy film with crystals pooled in the corners.
+        WinterFrost {
+            anchors.fill: parent
+            visible: Persistent.states.winter.enable && Config.options.bar.showBackground
+            cornerRadius: barBackground.radius
+        }
     }
 
     // center-only

@@ -34,8 +34,9 @@ Item {
         }
     }
 
-    // Deterministic pseudo-random crystal needles along the four edges.
-    // Painted once per size change; a fixed seed keeps the pattern stable.
+    // Crystal needles grow from the four corners and taper toward the middle
+    // of each edge, the way frost forms on a window. Painted once per size
+    // change; a fixed seed keeps the pattern stable.
     Canvas {
         anchors.fill: parent
         opacity: 0.7 * root.intensity
@@ -50,15 +51,10 @@ Item {
             ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
             ctx.lineWidth = 1;
             ctx.lineCap = "round";
-            const count = Math.max(8, Math.round((w + h) / 26));
-            for (let i = 0; i < count; ++i) {
-                const edge = i % 4;
-                let x, y, nx, ny; // position and inward normal
-                if (edge === 0) { x = rand() * w; y = 0; nx = 0; ny = 1; }
-                else if (edge === 1) { x = rand() * w; y = h; nx = 0; ny = -1; }
-                else if (edge === 2) { x = 0; y = rand() * h; nx = 1; ny = 0; }
-                else { x = w; y = rand() * h; nx = -1; ny = 0; }
-                const len = 3 + rand() * 7;
+
+            // One three-armed crystal: a main needle inward from (x, y)
+            // with a perpendicular normal (nx, ny), plus two side branches.
+            const crystal = (x, y, nx, ny, len) => {
                 const px = -ny;
                 const py = nx;
                 ctx.beginPath();
@@ -72,6 +68,30 @@ Item {
                 ctx.moveTo(bx, by);
                 ctx.lineTo(bx - px * branch + nx * branch, by - py * branch + ny * branch);
                 ctx.stroke();
+            };
+
+            const corners = [
+                { x: 0, y: 0 },
+                { x: w, y: 0 },
+                { x: 0, y: h },
+                { x: w, y: h }
+            ];
+            for (const corner of corners) {
+                const sx = corner.x === 0 ? 1 : -1;
+                const sy = corner.y === 0 ? 1 : -1;
+                for (const horizontal of [true, false]) {
+                    const edgeLen = horizontal ? w : h;
+                    const span = Math.max(12, Math.min(edgeLen * 0.45, Math.min(w, h) * 0.5));
+                    for (let i = 0; i < 6; ++i) {
+                        // Biased toward the corner, so the frost is densest
+                        // there and thins out along the edge.
+                        const d = Math.pow(rand(), 1.6) * span;
+                        const strength = 1 - d / span;
+                        const len = 2 + strength * (5 + rand() * 9);
+                        if (horizontal) crystal(corner.x + sx * d, corner.y, 0, sy, len);
+                        else crystal(corner.x, corner.y + sy * d, sx, 0, len);
+                    }
+                }
             }
         }
         onWidthChanged: requestPaint()
