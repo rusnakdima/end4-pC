@@ -108,12 +108,11 @@ Scope {
     readonly property var displayEntries: WindowSearch.filterEntries(root.entries, root.searchQuery)
 
     onLockedChanged: {
-        if (root.locked) {
-            searchField.forceActiveFocus();
-        } else {
+        if (!root.locked)
             searchField.text = "";
-            stage.forceActiveFocus();
-        }
+        // The deck keeps the keyboard after pinning, so G/M/+/- stay live.
+        // Ctrl+K is the explicit way into the search field.
+        stage.forceActiveFocus();
     }
 
     // Overview Windows reuses this exact deck, narrowed to windows whose class
@@ -683,7 +682,20 @@ Scope {
 
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Escape) {
-                    root.cancel();
+                    // The 2026-12-14 contract: Esc clears a query first, a
+                    // second Esc closes. The query can exist while the deck,
+                    // not the field, has focus.
+                    if (root.searchQuery !== "")
+                        searchField.text = "";
+                    else
+                        root.cancel();
+                    event.accepted = true;
+                } else if (root.locked && event.key === Qt.Key_K
+                           && (event.modifiers & Qt.ControlModifier)) {
+                    searchField.forceActiveFocus();
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                    // Focus is not a second search entry: Ctrl+K is.
                     event.accepted = true;
                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                     root.commit();
@@ -761,7 +773,11 @@ Scope {
             Timer {
                 id: focusRetry
                 interval: 40
-                onTriggered: root.locked ? searchField.forceActiveFocus() : stage.forceActiveFocus()
+                onTriggered: {
+                    // An explicit Ctrl+K may already have moved focus.
+                    if (!searchField.activeFocus)
+                        stage.forceActiveFocus();
+                }
             }
 
             Behavior on opacity {
@@ -971,6 +987,10 @@ Scope {
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Right) {
                                 root.step(1);
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_K
+                                       && (event.modifiers & Qt.ControlModifier)) {
+                                stage.forceActiveFocus();
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
                                 // Cycling stays the compositor's job; accepting
@@ -1259,7 +1279,7 @@ Scope {
                                 color: Appearance.colors.colOnSurfaceVariant
                             }
                             Item { visible: root.locked; anchors.verticalCenter: parent.verticalCenter; width: 10; height: 1 }
-                            KeyCap { visible: root.locked; label: "Type" }
+                            KeyCap { visible: root.locked; label: "Ctrl K" }
                             StyledText {
                                 visible: root.locked
                                 anchors.verticalCenter: parent.verticalCenter
