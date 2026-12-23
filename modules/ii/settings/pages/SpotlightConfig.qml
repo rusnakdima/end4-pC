@@ -77,6 +77,24 @@ ContentPage {
                     onCheckedChanged: page.setCategoryEnabled("commands", checked)
                 }
                 ConfigSwitch {
+                    buttonIcon: "add_reaction"
+                    text: Translation.tr("Emojis")
+                    checked: Config.options.search.tabs.enabledCategories.includes("emojis")
+                    onCheckedChanged: page.setCategoryEnabled("emojis", checked)
+                }
+                ConfigSwitch {
+                    buttonIcon: "content_paste_search"
+                    text: Translation.tr("Clipboard")
+                    checked: Config.options.search.tabs.enabledCategories.includes("clipboard")
+                    onCheckedChanged: page.setCategoryEnabled("clipboard", checked)
+                }
+                ConfigSwitch {
+                    buttonIcon: "settings"
+                    text: Translation.tr("Settings")
+                    checked: Config.options.search.tabs.enabledCategories.includes("settings")
+                    onCheckedChanged: page.setCategoryEnabled("settings", checked)
+                }
+                ConfigSwitch {
                     buttonIcon: "folder"
                     text: Translation.tr("Folders")
                     checked: Config.options.search.tabs.enabledCategories.includes("folders")

@@ -39,6 +39,11 @@ class TabConfigTests(unittest.TestCase):
         ):
             self.assertIn(flag, text)
 
+    def test_settings_toggles_new_categories(self):
+        text = source("modules/ii/settings/pages/SpotlightConfig.qml")
+        for category in ("emojis", "clipboard", "settings"):
+            self.assertIn(f'setCategoryEnabled("{category}", checked)', text)
+
 
 if __name__ == "__main__":
     unittest.main()
