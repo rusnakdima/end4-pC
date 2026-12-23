@@ -35,7 +35,8 @@ TestCase {
             }
         }
         verify(repeater !== null);
-        compare(repeater.count, 6);
+        // All + every enabled category: the strip mirrors the config list.
+        compare(repeater.count, 1 + Config.options.search.tabs.enabledCategories.length);
         compare(repeater.itemAt(0).modelData, "all");
         tabs.destroy();
     }

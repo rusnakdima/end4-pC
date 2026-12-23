@@ -46,7 +46,8 @@ Singleton {
     property var categoryCaps: ({
         // Leave room for Settings/command hits; apps alone used to consume
         // the whole All-tab slice, which hid every Settings result.
-        apps: 8, commands: 4, folders: 3, media: 3, math: 1,
+        apps: 8, commands: 4, settings: 3, emojis: 2, clipboard: 2,
+        folders: 3, media: 3, math: 1,
         links: Config.options.search.tabs.linksInAll ? 2 : 0
     })
 
@@ -60,6 +61,24 @@ Singleton {
             return false;
         root.activeCategory = id;
         return true;
+    }
+
+    readonly property bool emojiTabActive: root.tabbedSearchActive && root.activeCategory === "emojis"
+    readonly property bool clipboardTabActive: root.tabbedSearchActive && root.activeCategory === "clipboard"
+
+    // A prefix tab writes its prefix into the field, so the strip and the
+    // search bar agree about what is searched. prefixConsumed is what pushes
+    // the text into the TextField (the Synchronizer only reads the other
+    // way). Keyboard tab cycling (moveSelection) never rewrites text.
+    function activateCategory(category) {
+        const id = String(category ?? "all");
+        if (id === "emojis" || id === "clipboard") {
+            root.ensurePrefix(id === "emojis"
+                ? Config.options.search.prefix.emojis
+                : Config.options.search.prefix.clipboard);
+            root.prefixConsumed(root.query);
+        }
+        return root.setActiveCategory(id);
     }
 
     function setTabbedSearchActive(active) {
@@ -171,6 +190,16 @@ Singleton {
             root.internalPrefixUpdate = false;
             root.prefixConsumed(parsed.query);
             return;
+        }
+        // The character prefixes (; : ) select their tab the same way word
+        // prefixes do, but without consuming the text: the engine still needs
+        // the prefix to pick the source.
+        if (root.tabbedSearchActive && !root.internalPrefixUpdate) {
+            const charTab = root.hasPrefix(root.query, Config.options.search.prefix.emojis) ? "emojis"
+                : root.hasPrefix(root.query, Config.options.search.prefix.clipboard) ? "clipboard" : "";
+            if (charTab !== "" && root.activeCategory !== charTab
+                    && LauncherTabs.isCategoryEnabled(Config.options.search.tabs.enabledCategories, charTab))
+                root.activeCategory = charTab;
         }
         if (!root.internalCompletionUpdate) {
             root.resetCompletion();
@@ -765,9 +794,11 @@ Singleton {
             return [];
 
         ///////////// Special cases ///////////////
-        if (root.hasPrefix(root.resultQuery, Config.options.search.prefix.clipboard)) {
+        if (root.hasPrefix(root.resultQuery, Config.options.search.prefix.clipboard) || root.clipboardTabActive) {
             // Clipboard
-            const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.clipboard);
+            const searchString = root.hasPrefix(root.resultQuery, Config.options.search.prefix.clipboard)
+                ? StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.clipboard)
+                : root.resultQuery;
             const clipboardEntries = Cliphist.fuzzyQuery(searchString);
             root.ensureClipboardClassification(clipboardEntries.map(entry => StringUtils.cleanCliphistEntry(entry).trim()));
             const clipboardResults = clipboardEntries.map((entry, index, array) => {
@@ -847,10 +878,12 @@ Singleton {
                     }
                 })]
             }));
-            return tagCategory([...lostPins, ...clipboardResults.filter(result => result.pinned), ...clipboardResults.filter(result => !result.pinned)], "commands", true);
-        } else if (root.hasPrefix(root.resultQuery, Config.options.search.prefix.emojis)) {
+            return tagCategory([...lostPins, ...clipboardResults.filter(result => result.pinned), ...clipboardResults.filter(result => !result.pinned)], "clipboard", true);
+        } else if (root.hasPrefix(root.resultQuery, Config.options.search.prefix.emojis) || root.emojiTabActive) {
             // Emojis
-            const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.emojis);
+            const searchString = root.hasPrefix(root.resultQuery, Config.options.search.prefix.emojis)
+                ? StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.emojis)
+                : root.resultQuery;
             return tagCategory(Emojis.fuzzyQuery(searchString).map(entry => {
                 const emoji = entry.match(/^\s*(\S+)/)?.[1] || "";
                 return () => resultComp.createObject(null, {
@@ -864,7 +897,7 @@ Singleton {
                         Quickshell.clipboardText = entry.match(/^\s*(\S+)/)?.[1];
                     }
                 });
-            }).filter(Boolean), "commands", true);
+            }).filter(Boolean), "emojis", true);
         } else if (root.hasPrefix(root.resultQuery, Config.options.search.prefix.keybinds ?? "<")) {
             // Keybinds
             const searchString = StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.keybinds ?? "<");

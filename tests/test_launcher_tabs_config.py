@@ -17,7 +17,7 @@ class TabConfigTests(unittest.TestCase):
         for needle in (
             "property JsonObject tabs",
             'property string defaultCategory: "all"',
-            'property list<string> enabledCategories: ["apps", "links", "commands", "folders", "media"]',
+            'property list<string> enabledCategories: ["apps", "links", "commands", "emojis", "clipboard", "folders", "media", "settings"]',
             "property bool linksInAll: false",
             "property list<string> folders: []",
         ):

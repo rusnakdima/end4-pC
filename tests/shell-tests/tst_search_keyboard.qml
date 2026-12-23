@@ -97,6 +97,15 @@ TestCase {
         reset();
     }
 
+    function test_activate_category_updates_field_text() {
+        reset();
+        const widget = createWidget();
+        LauncherSearch.activateCategory("emojis");
+        tryCompare(widget.searchBar.searchInput, "text", Config.options.search.prefix.emojis);
+        widget.destroy();
+        reset();
+    }
+
     function test_reopen_restores_query_selected() {
         reset();
         const widget = createWidget();

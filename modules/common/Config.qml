@@ -1401,7 +1401,7 @@ Singleton {
                 }
                 property JsonObject tabs: JsonObject {
                     property string defaultCategory: "all"
-                    property list<string> enabledCategories: ["apps", "links", "commands", "folders", "media"]
+                    property list<string> enabledCategories: ["apps", "links", "commands", "emojis", "clipboard", "folders", "media", "settings"]
                     property bool linksInAll: false
                     property JsonObject media: JsonObject {
                         property list<string> folders: []

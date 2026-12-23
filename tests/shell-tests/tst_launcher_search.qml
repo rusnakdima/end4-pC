@@ -293,7 +293,7 @@ TestCase {
         wait(100);
         verify(LauncherSearch.tabResults.length > 0);
         for (const entry of LauncherSearch.tabResults)
-            verify(["apps", "links", "commands", "folders", "media", "math"].includes(entry.category),
+            verify(["apps", "links", "commands", "settings", "folders", "media", "math"].includes(entry.category),
                 "unexpected category on instantiated result: " + entry.category);
         resetTabs();
     }
@@ -368,6 +368,9 @@ TestCase {
 
     function test_all_tab_includes_settings_hits() {
         resetTabs();
+        const enabled = Array.from(Config.options.search.tabs.enabledCategories);
+        if (!enabled.includes("settings"))
+            Config.options.search.tabs.enabledCategories = enabled.concat(["settings"]);
         LauncherSearch.tabbedSearchActive = true;
         LauncherSearch.query = "transparency";
         tryCompare(LauncherSearch, "resultQuery", "transparency", 1000);
@@ -378,6 +381,55 @@ TestCase {
             "All tab must include settings hits: " + JSON.stringify(LauncherSearch.tabResults.map(e => e.type)));
         verify(hits.some(entry => entry.control !== null),
             "settings hits must keep at least one inline control");
+        Config.options.search.tabs.enabledCategories = enabled;
+        resetTabs();
+    }
+
+    function test_clipboard_tab_works_without_prefix() {
+        resetTabs();
+        const saved = Cliphist.entries;
+        // The hosted suite reads the user's layered config: force the
+        // category on, then restore it.
+        const enabled = Array.from(Config.options.search.tabs.enabledCategories);
+        if (!enabled.includes("clipboard"))
+            Config.options.search.tabs.enabledCategories = enabled.concat(["clipboard"]);
+        Cliphist.entries = ["12\ttab clipboard note"];
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.activeCategory = "clipboard";
+        LauncherSearch.query = "tab clipboard";
+        tryCompare(LauncherSearch, "resultQuery", "tab clipboard", 1000);
+        tryVerify(() => LauncherSearch.tabResults.some(
+            entry => entry.clipboard && entry.name === "tab clipboard note"), 2000,
+            "clipboard tab must show entries without the ; prefix");
+        Cliphist.entries = saved;
+        Config.options.search.tabs.enabledCategories = enabled;
+        resetTabs();
+    }
+
+    function test_typing_char_prefix_switches_tab() {
+        resetTabs();
+        const enabled = Array.from(Config.options.search.tabs.enabledCategories);
+        const wanted = enabled.concat(["clipboard", "emojis"].filter(id => !enabled.includes(id)));
+        Config.options.search.tabs.enabledCategories = wanted;
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.activeCategory = "apps";
+        LauncherSearch.query = ";anything";
+        compare(LauncherSearch.activeCategory, "clipboard");
+        LauncherSearch.query = ":face";
+        compare(LauncherSearch.activeCategory, "emojis");
+        // The text is not consumed, unlike the word prefixes.
+        compare(LauncherSearch.query, ":face");
+        Config.options.search.tabs.enabledCategories = enabled;
+        resetTabs();
+    }
+
+    function test_activate_category_ensures_prefix() {
+        resetTabs();
+        LauncherSearch.activateCategory("emojis");
+        verify(LauncherSearch.query.startsWith(Config.options.search.prefix.emojis));
+        LauncherSearch.activateCategory("clipboard");
+        verify(LauncherSearch.query.startsWith(Config.options.search.prefix.clipboard));
+        verify(!LauncherSearch.query.startsWith(Config.options.search.prefix.emojis));
         resetTabs();
     }
 

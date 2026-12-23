@@ -893,8 +893,11 @@
         "apps",
         "links",
         "commands",
+        "emojis",
+        "clipboard",
         "folders",
-        "media"
+        "media",
+        "settings"
       ],
       "linksInAll": false
     },
