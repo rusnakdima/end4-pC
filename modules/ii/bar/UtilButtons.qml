@@ -461,5 +461,39 @@ Item {
                 }
             }
         }
+
+        Loader {
+            active: Config.options.bar.utilButtons.showWinterToggle || Persistent.states.winter.enable
+            visible: active
+            sourceComponent: isMaterial ? winterM3 : legacyWinter
+        }
+        Component {
+            id: winterM3
+            UtilButton {
+                iconText: "ac_unit"
+                forceHovered: Persistent.states.winter.enable
+                onClicked: Persistent.states.winter.enable = !Persistent.states.winter.enable
+            }
+        }
+        Component {
+            id: legacyWinter
+            CircleUtilButton {
+                colBackground: Persistent.states.winter.enable ? Appearance.colors.colPrimaryContainer : "transparent"
+                buttonRadius: Persistent.states.winter.enable ? Appearance.rounding.normal : implicitHeight / 2
+                onClicked: Persistent.states.winter.enable = !Persistent.states.winter.enable
+
+                Behavior on colBackground { ColorAnimation { duration: 200 } }
+                Behavior on buttonRadius { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+                MaterialSymbol {
+                    horizontalAlignment: Qt.AlignHCenter
+                    fill: Persistent.states.winter.enable ? 1 : 0
+                    text: "ac_unit"
+                    iconSize: Appearance.font.pixelSize.large
+                    color: Persistent.states.winter.enable ? Appearance.colors.colPrimary : root.contentColor
+                    Behavior on color { ColorAnimation { duration: 200 } }
+                }
+            }
+        }
     }
 }

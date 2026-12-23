@@ -66,5 +66,22 @@ class WinterConfigTest(unittest.TestCase):
         self.assertIn('"Winter mode": "Winter mode"', source("translations/en_US.json"))
 
 
+class WinterToggleTest(unittest.TestCase):
+    def buttons(self):
+        return source("modules/ii/bar/UtilButtons.qml")
+
+    def test_button_toggles_the_persistent_state(self):
+        text = self.buttons()
+        self.assertIn("Persistent.states.winter.enable = !Persistent.states.winter.enable", text)
+        self.assertIn('iconText: "ac_unit"', text)
+
+    def test_button_stays_visible_while_winter_is_on(self):
+        self.assertIn("Config.options.bar.utilButtons.showWinterToggle || Persistent.states.winter.enable",
+                      self.buttons())
+
+    def test_legacy_variant_exists(self):
+        self.assertIn("legacyWinter", self.buttons())
+
+
 if __name__ == "__main__":
     unittest.main()
