@@ -35,6 +35,14 @@ class WinterFrostTest(unittest.TestCase):
         self.assertIn("const crystal = (", text)
         self.assertIn("for (const corner of corners)", text)
 
+    def test_crystals_follow_the_rounded_outline(self):
+        # The visible shape of a pill is its rounded outline, not the
+        # bounding box: crystals must start on the arc, and nothing may
+        # paint outside the shape.
+        text = self.frost()
+        self.assertIn("ctx.clip()", text)
+        self.assertIn("ctx.arc(", text)
+
 
 class BarWinterDressingTest(unittest.TestCase):
     def test_bar_gets_the_frost_while_winter_is_on(self):

@@ -48,6 +48,29 @@ Item {
             if (w <= 0 || h <= 0) return;
             let seed = 7;
             const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+            // Effective per-corner radii, clamped like a Rectangle clamps them.
+            const limit = Math.min(w, h) / 2;
+            const rtl = Math.min(root.topLeftRadius, limit);
+            const rtr = Math.min(root.topRightRadius, limit);
+            const rbr = Math.min(root.bottomRightRadius, limit);
+            const rbl = Math.min(root.bottomLeftRadius, limit);
+
+            // Clip to the actual rounded outline: frost on a pill must not
+            // paint into the transparent area outside the capsule.
+            ctx.beginPath();
+            ctx.moveTo(rtl, 0);
+            ctx.lineTo(w - rtr, 0);
+            ctx.arc(w - rtr, rtr, rtr, -Math.PI / 2, 0);
+            ctx.lineTo(w, h - rbr);
+            ctx.arc(w - rbr, h - rbr, rbr, 0, Math.PI / 2);
+            ctx.lineTo(rbl, h);
+            ctx.arc(rbl, h - rbl, rbl, Math.PI / 2, Math.PI);
+            ctx.lineTo(0, rtl);
+            ctx.arc(rtl, rtl, rtl, Math.PI, Math.PI * 1.5);
+            ctx.closePath();
+            ctx.clip();
+
             ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
             ctx.lineWidth = 1;
             ctx.lineCap = "round";
@@ -70,18 +93,20 @@ Item {
                 ctx.stroke();
             };
 
+            // One corner: the arc centre, its radius, and the arc's angle
+            // range (canvas angles: 0 = +x, PI/2 = +y).
             const corners = [
-                { x: 0, y: 0 },
-                { x: w, y: 0 },
-                { x: 0, y: h },
-                { x: w, y: h }
+                { cx: rtl, cy: rtl, r: rtl, a0: Math.PI, a1: Math.PI * 1.5 },
+                { cx: w - rtr, cy: rtr, r: rtr, a0: Math.PI * 1.5, a1: Math.PI * 2 },
+                { cx: w - rbr, cy: h - rbr, r: rbr, a0: 0, a1: Math.PI * 0.5 },
+                { cx: rbl, cy: h - rbl, r: rbl, a0: Math.PI * 0.5, a1: Math.PI }
             ];
 
             // Icy glow pooling in the corners, under the crystals.
-            const glowRadius = Math.max(14, Math.min(w, h) * 0.22);
             for (const corner of corners) {
-                const glow = ctx.createRadialGradient(corner.x, corner.y, 0,
-                                                     corner.x, corner.y, glowRadius);
+                const glowRadius = Math.max(14, corner.r + Math.min(w, h) * 0.2);
+                const glow = ctx.createRadialGradient(corner.cx, corner.cy, 0,
+                                                     corner.cx, corner.cy, glowRadius);
                 glow.addColorStop(0, "rgba(235, 245, 255, 0.12)");
                 glow.addColorStop(1, "rgba(235, 245, 255, 0)");
                 ctx.fillStyle = glow;
@@ -89,22 +114,28 @@ Item {
             }
 
             for (const corner of corners) {
-                const sx = corner.x === 0 ? 1 : -1;
-                const sy = corner.y === 0 ? 1 : -1;
-                for (const horizontal of [true, false]) {
-                    const edgeLen = horizontal ? w : h;
-                    // Stay inside the corner zone: a pill's whole edge must
-                    // not fill up with needles, or the frost reads as noise.
-                    const span = Math.max(9, Math.min(edgeLen * 0.3, Math.min(w, h) * 0.32));
-                    for (let i = 0; i < 5; ++i) {
-                        // Biased toward the corner, so the frost is densest
-                        // there and thins out along the edge.
-                        const d = Math.pow(rand(), 2.2) * span;
-                        const strength = 1 - d / span;
-                        const len = 2 + strength * (6 + rand() * 8);
-                        if (horizontal) crystal(corner.x + sx * d, corner.y, 0, sy, len);
-                        else crystal(corner.x, corner.y + sy * d, sx, 0, len);
-                    }
+                if (corner.r <= 0) {
+                    // Square corner: needles from the corner point, one per
+                    // direction, like before.
+                    const sx = corner.cx === 0 ? 1 : -1;
+                    const sy = corner.cy === 0 ? 1 : -1;
+                    crystal(corner.cx, corner.cy, 0, sy, 4 + rand() * 8);
+                    crystal(corner.cx, corner.cy, sx, 0, 4 + rand() * 8);
+                    continue;
+                }
+                // Follow the arc: needles sit on the visible outline and
+                // grow inward, longest near the corner's diagonal.
+                const steps = 6;
+                for (let i = 0; i < steps; ++i) {
+                    const t = (i + 0.5) / steps;
+                    const angle = corner.a0 + (corner.a1 - corner.a0) * t;
+                    const x = corner.cx + corner.r * Math.cos(angle);
+                    const y = corner.cy + corner.r * Math.sin(angle);
+                    const nx = -Math.cos(angle);
+                    const ny = -Math.sin(angle);
+                    const strength = Math.sin(t * Math.PI);
+                    const len = 2 + strength * (6 + rand() * 8);
+                    crystal(x, y, nx, ny, len);
                 }
             }
         }
