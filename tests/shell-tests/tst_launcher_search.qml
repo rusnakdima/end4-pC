@@ -433,6 +433,43 @@ TestCase {
         resetTabs();
     }
 
+    function test_commands_tab_offers_run_row() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.activeCategory = "commands";
+        LauncherSearch.query = "echo hello";
+        tryCompare(LauncherSearch, "resultQuery", "echo hello", 1000);
+        tryVerify(() => LauncherSearch.tabResults.some(
+            entry => entry.type === Translation.tr("Command") && entry.name === "echo hello"), 2000,
+            "commands tab must offer to run the typed text");
+        resetTabs();
+    }
+
+    function test_commands_tab_does_not_list_settings() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.activeCategory = "commands";
+        LauncherSearch.query = "transparency";
+        tryCompare(LauncherSearch, "resultQuery", "transparency", 1000);
+        wait(150);
+        for (const entry of LauncherSearch.tabResults)
+            verify(!String(entry.type).startsWith(Translation.tr("Settings")),
+                "settings belong to their own tab now: " + entry.type);
+        resetTabs();
+    }
+
+    function test_run_row_is_not_offered_for_empty_query() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.activeCategory = "commands";
+        LauncherSearch.query = "";
+        tryCompare(LauncherSearch, "resultQuery", "", 1000);
+        wait(150);
+        for (const entry of LauncherSearch.tabResults)
+            verify(entry.type !== Translation.tr("Command"), "empty Run row must not appear");
+        resetTabs();
+    }
+
     function test_empty_clipboard_prefix_does_not_capture_every_query() {
         resetTabs();
         const savedPrefix = Config.options.search.prefix.clipboard;

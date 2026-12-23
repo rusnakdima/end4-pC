@@ -1180,7 +1180,7 @@ Singleton {
                 }
             });
         });
-        tagCategory(settingsFactories, "commands");
+        tagCategory(settingsFactories, "settings");
         const commandFactory = () => resultComp.createObject(null, {
             name: StringUtils.cleanPrefix(root.resultQuery, Config.options.search.prefix.shellCommand).replace("file://", ""),
             verb: Translation.tr("Run"),
@@ -1387,9 +1387,11 @@ Singleton {
         const startsWithMathPrefix = root.hasPrefix(root.resultQuery, Config.options.search.prefix.math);
         const startsWithShellCommandPrefix = root.hasPrefix(root.resultQuery, Config.options.search.prefix.shellCommand);
         const startsWithWebSearchPrefix = root.hasPrefix(root.resultQuery, Config.options.search.prefix.webSearch);
+        const commandsTabWantsRun = root.tabbedSearchActive
+            && root.activeCategory === "commands" && root.resultQuery.trim() !== "";
         if (startsWithNumber || startsWithMathPrefix) {
             result.push(mathFactory);
-        } else if (startsWithShellCommandPrefix || root.completionActive) {
+        } else if (startsWithShellCommandPrefix || root.completionActive || commandsTabWantsRun) {
             result.push(commandFactory);
         } else if (startsWithWebSearchPrefix) {
             result.push(webSearchFactory);
