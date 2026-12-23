@@ -225,6 +225,17 @@ Scope {
                                 cardRadius: parent?.radius ?? 0
                                 tint: parent?.color ?? 'transparent'
                             }
+
+                            // Winter mode: icy film over the surface, matching
+                            // the dock's per-corner rounding.
+                            WinterFrost {
+                                anchors.fill: parent
+                                visible: Persistent.states.winter.enable && Config.options.dock.showBackground
+                                topLeftRadius: dockVisualBackground.topLeftRadius
+                                topRightRadius: dockVisualBackground.topRightRadius
+                                bottomLeftRadius: dockVisualBackground.bottomLeftRadius
+                                bottomRightRadius: dockVisualBackground.bottomRightRadius
+                            }
                             anchors.fill: parent
                             anchors.topMargin: dockRoot.position === "bottom" ? dockRoot.shadowMargin : 0
                             anchors.bottomMargin: dockRoot.position === "bottom" ? dockRoot.gap : 0
@@ -263,6 +274,26 @@ Scope {
                             corner: dockRoot.position === "left" ? RoundCorner.CornerEnum.TopLeft
                                 : dockRoot.position === "right" ? RoundCorner.CornerEnum.TopRight
                                 : RoundCorner.CornerEnum.BottomLeft
+                        }
+
+                        // Winter mode: snow piled on the dock's exposed edge.
+                        // The flat side of the drift touches the dock, so it
+                        // is rotated with the dock position and centred on
+                        // the edge it sits on.
+                        SnowDrift {
+                            id: snowDrift
+                            visible: Persistent.states.winter.enable
+                            readonly property string side: dockRoot.position
+                            width: dockRoot.vertical ? dockVisualBackground.height : dockVisualBackground.width
+                            height: 14
+                            rotation: side === "top" ? 180 : side === "right" ? 90 : side === "left" ? 270 : 0
+                            transformOrigin: Item.Center
+                            x: side === "left" ? dockVisualBackground.x + dockVisualBackground.width + height / 2 - width / 2
+                                : side === "right" ? dockVisualBackground.x - height / 2 - width / 2
+                                : dockVisualBackground.x
+                            y: side === "top" ? dockVisualBackground.y + dockVisualBackground.height
+                                : (side === "left" || side === "right") ? dockVisualBackground.y + dockVisualBackground.height / 2 - height / 2
+                                : dockVisualBackground.y - height
                         }
 
                         DockContextMenu {
