@@ -973,8 +973,9 @@ Scope {
                         colBackground: root.pillColor
                         onTextChanged: root.setSearchQuery(text)
 
-                        // The field owns the keyboard while pinned, so the
-                        // deck's navigation keys are forwarded explicitly.
+                        // The deck owns the keyboard; Ctrl+K is the round-trip
+                        // into this field, so the keys it does not consume
+                        // (navigation, Ctrl+K back) are forwarded explicitly.
                         Keys.onPressed: event => {
                             if (event.key === Qt.Key_Up) {
                                 root.viewMode === "grid" ? root.stepRows(-1) : root.step(-1);
