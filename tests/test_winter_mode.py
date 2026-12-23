@@ -43,6 +43,13 @@ class WinterOverlayTest(unittest.TestCase):
     def test_overlay_uses_the_snowflake_asset(self):
         self.assertIn("assets/icons/snowflake-symbolic.svg", self.overlay())
 
+    def test_flakes_fade_with_the_builtin_effect(self):
+        # The custom affector computed progress from the particle's birth
+        # time, which emptied the screen after one lifespan.
+        text = self.overlay()
+        self.assertIn("entryEffect: ImageParticle.Fade", text)
+        self.assertNotIn("onAffectParticles", text)
+
     def test_both_families_load_the_overlay(self):
         for family in ("panelFamilies/IllogicalImpulseFamily.qml",
                        "panelFamilies/WaffleFamily.qml"):
