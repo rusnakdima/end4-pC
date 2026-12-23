@@ -311,6 +311,13 @@ Singleton {
         }
     }
 
+    IpcHandler {
+        target: "winter"
+        function toggle(): void {
+            Persistent.states.winter.enable = !Persistent.states.winter.enable
+        }
+    }
+
      CompositorGlobalShortcut {
         name: "centeredWallpaperToggle"
         description: "Toggles centered wallpaper"

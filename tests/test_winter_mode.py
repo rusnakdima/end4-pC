@@ -83,5 +83,14 @@ class WinterToggleTest(unittest.TestCase):
         self.assertIn("legacyWinter", self.buttons())
 
 
+class WinterIpcTest(unittest.TestCase):
+    def test_ipc_toggle_exists(self):
+        text = source("GlobalStates.qml")
+        block = re.search(r'target: "winter"(.*?\n    \})', text, re.S)
+        self.assertIsNotNone(block)
+        self.assertIn("Persistent.states.winter.enable = !Persistent.states.winter.enable",
+                      block.group(1))
+
+
 if __name__ == "__main__":
     unittest.main()
