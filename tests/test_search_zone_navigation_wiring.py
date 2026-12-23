@@ -68,12 +68,16 @@ class SearchNavigationTests(unittest.TestCase):
         self.assertIn("onTabKey", WIDGET)
 
     def test_field_forwards_arrows_while_it_has_focus(self):
-        # The TextField consumes arrow keys itself; without forwarding, Left
-        # would only move the caret and never change the selected tab.
+        # The TextField consumes arrow keys itself. Up/Down always navigate
+        # results; Left/Right only with Alt, so plain arrows keep moving the
+        # caret.
         self.assertIn("signal arrowKey(int key)", BAR)
-        for key in ("Qt.Key_Left", "Qt.Key_Right", "Qt.Key_Up", "Qt.Key_Down"):
-            self.assertIn(key, BAR)
         self.assertIn("onArrowKey", WIDGET)
+        self.assertIsNotNone(re.search(
+            r"event\.key === Qt\.Key_Up \|\| event\.key === Qt\.Key_Down", BAR))
+        self.assertIsNotNone(re.search(
+            r"\(event\.key === Qt\.Key_Left \|\| event\.key === Qt\.Key_Right\)\s*"
+            r"&& \(event\.modifiers & Qt\.AltModifier\)", BAR))
 
     def test_wrappers_keep_search_width(self):
         self.assertIn("implicitWidth: Math.max(searchBar.implicitWidth, categoryTabs.implicitWidth)", WIDGET)
