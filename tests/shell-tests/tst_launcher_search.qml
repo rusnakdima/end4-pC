@@ -445,6 +445,32 @@ TestCase {
         resetTabs();
     }
 
+    function test_commands_tab_offers_run_for_numeric_query() {
+        resetTabs();
+        LauncherSearch.tabbedSearchActive = true;
+        LauncherSearch.activeCategory = "commands";
+        LauncherSearch.query = "42";
+        tryCompare(LauncherSearch, "resultQuery", "42", 1000);
+        // A number normally wins the Run row for the math result, but math is
+        // filtered out of the Commands tab, so the tab must still offer Run.
+        tryVerify(() => LauncherSearch.tabResults.some(
+            entry => entry.type === Translation.tr("Command") && entry.name === "42"), 2000,
+            "commands tab must offer Run for a numeric query");
+        resetTabs();
+    }
+
+    function test_activate_category_rejects_disabled_tab_without_rewriting() {
+        resetTabs();
+        const enabled = Array.from(Config.options.search.tabs.enabledCategories);
+        Config.options.search.tabs.enabledCategories = ["apps"];
+        LauncherSearch.query = "fire";
+        compare(LauncherSearch.activateCategory("emojis"), false);
+        compare(LauncherSearch.query, "fire");
+        compare(testCase.lastPrefix, "");
+        Config.options.search.tabs.enabledCategories = enabled;
+        resetTabs();
+    }
+
     function test_commands_tab_does_not_list_settings() {
         resetTabs();
         LauncherSearch.tabbedSearchActive = true;

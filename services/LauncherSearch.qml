@@ -44,9 +44,12 @@ Singleton {
     property var mediaSearchResults: []
     property string lastMediaQuery: ""
     property var categoryCaps: ({
+        // Emojis and clipboard have no cap: their results are tagged
+        // explicitPrefix, and LauncherTabs.selectTabResults lets those bypass
+        // the cap anyway.
         // Leave room for Settings/command hits; apps alone used to consume
         // the whole All-tab slice, which hid every Settings result.
-        apps: 8, commands: 4, settings: 3, emojis: 2, clipboard: 2,
+        apps: 8, commands: 4, settings: 3,
         folders: 3, media: 3, math: 1,
         links: Config.options.search.tabs.linksInAll ? 2 : 0
     })
@@ -72,13 +75,17 @@ Singleton {
     // way). Keyboard tab cycling (moveSelection) never rewrites text.
     function activateCategory(category) {
         const id = String(category ?? "all");
+        // Validate first: an unknown or disabled tab must not rewrite the
+        // query or emit prefixConsumed.
+        if (!root.setActiveCategory(id))
+            return false;
         if (id === "emojis" || id === "clipboard") {
             root.ensurePrefix(id === "emojis"
                 ? Config.options.search.prefix.emojis
                 : Config.options.search.prefix.clipboard);
             root.prefixConsumed(root.query);
         }
-        return root.setActiveCategory(id);
+        return true;
     }
 
     function setTabbedSearchActive(active) {
@@ -193,10 +200,11 @@ Singleton {
         }
         // The character prefixes (; : ) select their tab the same way word
         // prefixes do, but without consuming the text: the engine still needs
-        // the prefix to pick the source.
+        // the prefix to pick the source. Clipboard is checked first, the same
+        // order computeAllResults uses to pick its source.
         if (root.tabbedSearchActive && !root.internalPrefixUpdate) {
-            const charTab = root.hasPrefix(root.query, Config.options.search.prefix.emojis) ? "emojis"
-                : root.hasPrefix(root.query, Config.options.search.prefix.clipboard) ? "clipboard" : "";
+            const charTab = root.hasPrefix(root.query, Config.options.search.prefix.clipboard) ? "clipboard"
+                : root.hasPrefix(root.query, Config.options.search.prefix.emojis) ? "emojis" : "";
             if (charTab !== "" && root.activeCategory !== charTab
                     && LauncherTabs.isCategoryEnabled(Config.options.search.tabs.enabledCategories, charTab))
                 root.activeCategory = charTab;
@@ -1389,9 +1397,15 @@ Singleton {
         const startsWithWebSearchPrefix = root.hasPrefix(root.resultQuery, Config.options.search.prefix.webSearch);
         const commandsTabWantsRun = root.tabbedSearchActive
             && root.activeCategory === "commands" && root.resultQuery.trim() !== "";
-        if (startsWithNumber || startsWithMathPrefix) {
+        // The Commands tab first: a numeric or math-looking query still has to
+        // offer Run there, and the math row is filtered out of that tab anyway.
+        // All-tab behaviour is unchanged because commandsTabWantsRun is false
+        // outside the Commands tab.
+        if (commandsTabWantsRun) {
+            result.push(commandFactory);
+        } else if (startsWithNumber || startsWithMathPrefix) {
             result.push(mathFactory);
-        } else if (startsWithShellCommandPrefix || root.completionActive || commandsTabWantsRun) {
+        } else if (startsWithShellCommandPrefix || root.completionActive) {
             result.push(commandFactory);
         } else if (startsWithWebSearchPrefix) {
             result.push(webSearchFactory);
