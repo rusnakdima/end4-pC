@@ -153,6 +153,17 @@ Item {
             bottomRightRadius: parent && parent.bottomRightRadius >= 0 ? parent.bottomRightRadius : cardRadius
             tint: parent?.fill ?? 'transparent'
         }
+
+        // Winter mode: frozen corners on every bar element, following the
+        // pill's own per-corner rounding.
+        WinterFrost {
+            anchors.fill: parent
+            visible: Persistent.states.winter.enable && background.fill.a > 0
+            topLeftRadius: background.topLeftRadius
+            topRightRadius: background.topRightRadius
+            bottomLeftRadius: background.bottomLeftRadius
+            bottomRightRadius: background.bottomRightRadius
+        }
         anchors {
             fill: parent
             topMargin: root.vertical ? 0 : 4

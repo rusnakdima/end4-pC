@@ -42,6 +42,13 @@ class BarWinterDressingTest(unittest.TestCase):
         self.assertIn("WinterFrost", text)
         self.assertIn("visible: Persistent.states.winter.enable", text)
 
+    def test_every_bar_widget_pill_gets_the_frost(self):
+        # BarGroup draws the pill behind every bar widget: one frost there
+        # covers each element with its own corner radii.
+        text = source("modules/ii/bar/BarGroup.qml")
+        self.assertIn("WinterFrost {", text)
+        self.assertIn("visible: Persistent.states.winter.enable", text)
+
 
 class SnowDriftTest(unittest.TestCase):
     def drift(self):

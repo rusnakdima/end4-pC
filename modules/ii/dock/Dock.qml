@@ -285,7 +285,7 @@ Scope {
                             visible: Persistent.states.winter.enable
                             readonly property string side: dockRoot.position
                             width: dockRoot.vertical ? dockVisualBackground.height : dockVisualBackground.width
-                            height: 14
+                            height: 18
                             rotation: side === "top" ? 180 : side === "right" ? 90 : side === "left" ? 270 : 0
                             transformOrigin: Item.Center
                             x: side === "left" ? dockVisualBackground.x + dockVisualBackground.width + height / 2 - width / 2
