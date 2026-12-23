@@ -76,18 +76,35 @@ Scope {
                 }
 
                 ImageParticle {
+                    id: flakePainter
                     system: snow
                     source: Quickshell.shellPath("assets/icons/snowflake-symbolic.svg")
                     // Snow stays white in both light and dark mode.
                     color: "#ffffff"
-                    opacity: 0.85
-                    opacityVariation: 0.35
+                    alpha: 0.85
+                    alphaVariation: 0.35
                     autoRotation: true
                     rotationVariation: 180
                     rotationVelocityVariation: 20
-                    // Fade in, hold, fade out over the particle's life.
-                    opacityTable: [0, 1, 1, 0]
-                    sizeTable: [0.5, 1, 1]
+                }
+
+                // Fade each flake in at birth and out near the end of its life.
+                // opacityTable/sizeTable cannot do this here: this Qt build
+                // exposes them as QUrl properties, so every list assignment is
+                // rejected at runtime.
+                Affector {
+                    system: snow
+                    width: parent.width
+                    height: parent.height
+                    onAffectParticles: (particles, dt) => {
+                        for (let i = 0; i < particles.length; i++) {
+                            const p = particles[i];
+                            const progress = p.lifeSpan > 0 ? p.t / p.lifeSpan : 1;
+                            p.alpha = progress < 0.1 ? progress * 10
+                                : progress > 0.85 ? Math.max(0, (1 - progress) / 0.15)
+                                : 1;
+                        }
+                    }
                 }
             }
         }
