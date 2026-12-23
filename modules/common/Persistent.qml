@@ -201,6 +201,12 @@ Singleton {
                 property bool enable: false
             }
 
+            // Winter mode (falling-snow overlay). Kept in the session state
+            // so a shell reload or restart does not stop the snow.
+            property JsonObject winter: JsonObject {
+                property bool enable: false
+            }
+
             property JsonObject overlay: JsonObject {
                 property list<string> open: ["crosshair", "recorder", "volumeMixer", "resources"]
                 property JsonObject crosshair: JsonObject {
