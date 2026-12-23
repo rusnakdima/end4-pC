@@ -9,15 +9,16 @@ SOURCE = (REPO / "modules/ii/overview/CategoryTabs.qml").read_text(encoding="utf
 
 
 class TabFitTests(unittest.TestCase):
-    def test_tabs_have_fixed_width(self):
-        self.assertIn("Layout.preferredWidth: 72", SOURCE)
-        self.assertIn("Layout.fillWidth: false", SOURCE)
-        self.assertIn("implicitWidth: root.tabIds().length * 72", SOURCE)
+    def test_tabs_carry_icons(self):
+        self.assertIn("MaterialSymbol", SOURCE)
+        self.assertIn("function iconFor(", SOURCE)
+        for icon in ("add_reaction", "content_paste_search", "terminal", "travel_explore"):
+            self.assertIn(icon, SOURCE)
 
-    def test_label_is_constrained(self):
-        self.assertIn("width: parent.width - 12", SOURCE)
-        self.assertIn("horizontalAlignment: Text.AlignHCenter", SOURCE)
-        self.assertIn("elide: Text.ElideRight", SOURCE)
+    def test_labels_are_all_or_nothing(self):
+        self.assertIn("readonly property bool labelsFit", SOURCE)
+        self.assertIn("visible: root.labelsFit", SOURCE)
+        self.assertNotIn("elide: Text.ElideRight", SOURCE)
 
     def test_selected_pill_is_subtle(self):
         self.assertIn("Appearance.colors.colTertiaryContainer", SOURCE)

@@ -17,7 +17,8 @@ class SearchTabsWiringTests(unittest.TestCase):
         strip = source("modules/ii/overview/CategoryTabs.qml")
         self.assertIn("CategoryTabs", widget)
         self.assertIn("categoryTabs", widget)
-        self.assertIn("LauncherSearch.setActiveCategory(", strip)
+        self.assertIn("LauncherSearch.setActiveCategory(", strip)  # moveSelection
+        self.assertIn("LauncherSearch.activateCategory(", strip)   # click writes the prefix
         self.assertIn("LauncherSearch.activeCategory", strip)
 
     def test_results_bound_to_tab_results(self):

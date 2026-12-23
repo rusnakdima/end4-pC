@@ -19,6 +19,13 @@ TestCase {
         compare(tabs.labelFor("commands"), Translation.tr("Commands"));
         compare(tabs.labelFor("folders"), Translation.tr("Folders"));
         compare(tabs.labelFor("media"), Translation.tr("Media"));
+        compare(tabs.labelFor("emojis"), Translation.tr("Emojis"));
+        compare(tabs.labelFor("clipboard"), Translation.tr("Clipboard"));
+        compare(tabs.labelFor("settings"), Translation.tr("Settings"));
+        compare(tabs.iconFor("apps"), "apps");
+        compare(tabs.iconFor("emojis"), "add_reaction");
+        compare(tabs.iconFor("clipboard"), "content_paste_search");
+        compare(tabs.iconFor("settings"), "settings");
         tabs.destroy();
     }
 
@@ -36,7 +43,7 @@ TestCase {
         }
         verify(repeater !== null);
         // All + every enabled category: the strip mirrors the config list.
-        compare(repeater.count, 1 + Config.options.search.tabs.enabledCategories.length);
+        compare(repeater.count, tabs.tabIds().length);
         compare(repeater.itemAt(0).modelData, "all");
         tabs.destroy();
     }
