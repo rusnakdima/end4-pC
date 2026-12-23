@@ -6,12 +6,12 @@ TestCase {
     name: "LauncherTabs"
     when: true
 
-    readonly property var allCategories: ["apps", "links", "commands", "folders", "media"]
+    readonly property var allCategories: ["apps", "links", "commands", "emojis", "clipboard", "folders", "media", "settings"]
     readonly property var caps: ({ apps: 6, commands: 3, folders: 3, media: 3, links: 2 })
 
     property var fixture: {
         const entries = [];
-        for (const id of ["apps", "commands", "folders", "media", "links"]) {
+        for (const id of [...allCategories, "math"]) {
             for (let i = 0; i < 8; i++)
                 entries.push({ category: id, name: id + "-" + i });
         }
@@ -33,7 +33,7 @@ TestCase {
         compare(LauncherTabs.parsePrefix("web:rust").category, "links");
         compare(LauncherTabs.parsePrefix("files:Download").category, "folders");
         compare(LauncherTabs.parsePrefix("commands:ls").category, "commands");
-        compare(LauncherTabs.parsePrefix("settings:theme").category, "commands");
+        compare(LauncherTabs.parsePrefix("settings:theme").category, "settings");
     }
 
     function test_no_prefix() {
@@ -81,6 +81,20 @@ TestCase {
         verify(!LauncherTabs.isValidCategory("nope"));
         verify(LauncherTabs.isValidCategory("media"));
         verify(LauncherTabs.isValidCategory("all"));
+    }
+
+    function test_new_categories_are_valid() {
+        for (const id of ["emojis", "clipboard", "settings"])
+            verify(LauncherTabs.isValidCategory(id), id + " must be a tab category");
+    }
+
+    function test_new_categories_have_dedicated_tabs() {
+        const capsWithNew = Object.assign({}, caps, { settings: 2, emojis: 2, clipboard: 2 });
+        for (const id of ["emojis", "clipboard", "settings"]) {
+            const results = LauncherTabs.selectTabResults(fixture, id, capsWithNew, allCategories, 15);
+            verify(results.length > 0, id + " tab must return its own results");
+            verify(results.every(entry => entry.category === id));
+        }
     }
 
     function toArrayLike(items) {

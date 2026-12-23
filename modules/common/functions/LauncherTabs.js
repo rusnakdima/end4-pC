@@ -1,6 +1,6 @@
 // Pure helpers for the global search tab strip. No QML dependencies.
 
-var categoryOrder = ["apps", "commands", "folders", "media", "math", "links"];
+var categoryOrder = ["apps", "commands", "settings", "emojis", "clipboard", "folders", "media", "math", "links"];
 
 var prefixCategories = {
     apps: "apps",
@@ -9,7 +9,7 @@ var prefixCategories = {
     cmd: "commands",
     command: "commands",
     commands: "commands",
-    settings: "commands",
+    settings: "settings",
     folders: "folders",
     files: "folders",
     media: "media"
