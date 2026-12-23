@@ -545,6 +545,7 @@
       "showWallpaperToggle": true,
       "showDarkModeToggle": false,
       "showPerformanceProfileToggle": false,
+      "showWinterToggle": true,
       "showScreenRecord": false,
       "showSttToggle": false,
       "showVoiceAssistantToggle": true

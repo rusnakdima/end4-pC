@@ -474,6 +474,13 @@ ContentPage {
                         checked: barOptions.utilButtons.showWallpaperToggle
                         onCheckedChanged: { barOptions.utilButtons.showWallpaperToggle = checked }
                     }
+                    ConfigSwitch {
+                        Layout.fillWidth: true
+                        buttonIcon: "ac_unit"
+                        text: Translation.tr("Winter mode")
+                        checked: barOptions.utilButtons.showWinterToggle
+                        onCheckedChanged: { barOptions.utilButtons.showWinterToggle = checked }
+                    }
                 }
             }
         }

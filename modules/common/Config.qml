@@ -1003,6 +1003,7 @@ Singleton {
                     property bool showWallpaperToggle: true
                     property bool showDarkModeToggle: false
                     property bool showPerformanceProfileToggle: false
+                    property bool showWinterToggle: true
                     property bool showScreenRecord: false
                     property bool showSttToggle: false
                     property bool showVoiceAssistantToggle: true

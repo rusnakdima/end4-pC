@@ -733,6 +733,7 @@ Singleton {
         { kind: "option", path: "", label: "Speech to Text", pageId: "tools", section: "Utility buttons", subsection: "", icon: "speech_to_text", type: "switch", controlKey: "tools:Speech to Text", searchTerms: "speech to text utility buttons" },
         { kind: "option", path: "", label: "Voice Assistant", pageId: "tools", section: "Utility buttons", subsection: "", icon: "auto_awesome", type: "switch", controlKey: "", searchTerms: "voice assistant utility buttons" },
         { kind: "option", path: "", label: "Wallpapers Toggle", pageId: "tools", section: "Utility buttons", subsection: "", icon: "imagesmode", type: "switch", controlKey: "tools:Wallpapers Toggle", searchTerms: "wallpapers toggle utility buttons" },
+        { kind: "option", path: "", label: "Winter mode", pageId: "tools", section: "Utility buttons", subsection: "", icon: "ac_unit", type: "switch", controlKey: "tools:Winter mode", searchTerms: "winter mode utility buttons" },
         { kind: "section", path: "", label: "VNC", pageId: "vnc", section: "VNC", subsection: "", icon: "screen_share", type: "", controlKey: "", searchTerms: "vnc vnc" },
         { kind: "option", path: "", label: "Start at login", pageId: "vnc", section: "VNC", subsection: "", icon: "autorenew", type: "switch", controlKey: "", searchTerms: "start at login vnc" },
         { kind: "section", path: "", label: "Display", pageId: "vnc", section: "Display", subsection: "", icon: "desktop_windows", type: "", controlKey: "", searchTerms: "display display" },

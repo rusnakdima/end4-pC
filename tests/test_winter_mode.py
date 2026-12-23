@@ -49,5 +49,22 @@ class WinterOverlayTest(unittest.TestCase):
             self.assertIn("PanelLoader { component: WinterSnow", source(family))
 
 
+class WinterConfigTest(unittest.TestCase):
+    def test_config_and_defaults_share_the_option(self):
+        import json
+        self.assertIn("property bool showWinterToggle: true", source("modules/common/Config.qml"))
+        self.assertIs(json.loads(source("defaults/system-config.json"))
+                      ["bar"]["utilButtons"]["showWinterToggle"], True)
+
+    def test_every_settings_surface_exposes_the_option(self):
+        self.assertIn("barOptions.utilButtons.showWinterToggle",
+                      source("modules/ii/settings/pages/ToolsConfig.qml"))
+        self.assertIn('"tools:Winter mode": root.optionSwitch("bar.utilButtons.showWinterToggle")',
+                      source("services/SettingsQuickControls.qml"))
+
+    def test_label_is_translated(self):
+        self.assertIn('"Winter mode": "Winter mode"', source("translations/en_US.json"))
+
+
 if __name__ == "__main__":
     unittest.main()

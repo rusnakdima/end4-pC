@@ -374,6 +374,7 @@ Singleton {
         "tools:Record Screen": root.optionSwitch("bar.utilButtons.showScreenRecord"),
         "tools:Speech to Text": root.optionSwitch("bar.utilButtons.showSttToggle"),
         "tools:Wallpapers Toggle": root.optionSwitch("bar.utilButtons.showWallpaperToggle"),
+        "tools:Winter mode": root.optionSwitch("bar.utilButtons.showWinterToggle"),
         "bar:Always show numbers": root.optionSwitch("bar.workspaces.alwaysShowNumbers"),
         "bar:Show app icons": root.optionSwitch("bar.workspaces.showAppIcons"),
         "bar:CPU": root.optionSwitch("bar.resources.alwaysShowCpu"),
