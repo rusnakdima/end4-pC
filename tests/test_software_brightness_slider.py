@@ -40,15 +40,15 @@ class SoftwareBrightnessSliderTest(unittest.TestCase):
                         declaration + " must be at root scope (4 spaces), got "
                         + repr(line))
 
-    def test_software_brightness_splits_dim_then_gamma(self):
-        # The corner wheel and the keyboard/IPC steps run the dim layer down
-        # first and only then lower gamma. The slider must read and write the
-        # same order or it stops tracking the zones.
-        self.assertIn("Hyprsunset.gammaLowerLimit", SLIDER)
-        self.assertIn("Hyprsunset.setGamma(100)", SLIDER)
-        self.assertIn("value >= 0.5", SLIDER)
-        self.assertIn("0.5 + Math.min(1, dim) * 0.5", SLIDER)
-        self.assertIn("(value - 0.5) / 0.5", SLIDER)
+    def test_software_brightness_is_linear_and_leaves_gamma_alone(self):
+        # The slider reads and writes the monitor's own brightness level for
+        # both native and software backends. The old half-range gamma mapping
+        # drove the dim layer to 99% opaque below the split (a black screen)
+        # and made the OSD disagree with the slider; gamma stays independent.
+        self.assertIn("monitor.brightness ?? 1", SLIDER)
+        self.assertIn("root.brightnessMonitor?.setBrightness(value)", SLIDER)
+        self.assertNotIn("Hyprsunset.setGamma", SLIDER)
+        self.assertNotIn("gammaLowerLimit", SLIDER)
 
     def test_slider_value_is_a_plain_0_to_1_brightness(self):
         self.assertIn("value: root.displayBrightness", SLIDER)

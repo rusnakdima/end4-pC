@@ -22,44 +22,27 @@ Rectangle {
     property var brightnessMonitor: Brightness.getMonitorForScreen(screen)
 
     // One plain 0..1 brightness value for every kind of monitor. A screen
-    // with DDC/CI or a sysfs backlight uses its native control. A screen with
-    // neither uses its software dim layer first (1 -> 0.5), then gamma below
-    // that (0.5 -> 0). That is the same order Brightness.increaseBrightness /
-    // decreaseBrightness use for the corner wheel and the keyboard/IPC steps,
-    // so the slider and the zones always move the same screen by the same
-    // amount instead of disagreeing once dimming starts. These live on the
-    // root Rectangle: the Loader below reads them as `root.displayBrightness`,
-    // and a property declared on the Column is not visible there.
+    // with DDC/CI or a sysfs backlight uses its native control; a screen with
+    // neither uses its software dim layer. Both read and write the monitor's
+    // own brightness directly, so the slider (and the OSD) always show the
+    // real displayed level. Gamma is an independent control and is never
+    // touched by the brightness slider. These live on the root Rectangle: the
+    // Loader below reads them as `root.displayBrightness`, and a property
+    // declared on the Column is not visible there.
     property real displayBrightness: {
         const monitor = root.brightnessMonitor;
         if (!monitor) return 1;
-        if (!monitor.isSoftware) return monitor.brightness;
-        const lower = Hyprsunset.gammaLowerLimit;
-        const dim = monitor.brightness ?? 1;
-        // Once the dim layer is exhausted the remaining range is gamma.
-        if (dim <= 0)
-            return Math.max(0, Math.min(0.5,
-                (Hyprsunset.gamma - lower) / (100 - lower) * 0.5));
-        return 0.5 + Math.min(1, dim) * 0.5;
+        return Math.max(0, Math.min(1, monitor.brightness ?? 1));
     }
 
     function setNativeBrightness(value): void {
-        // Hardware level only. Gamma is an independent control (keys
-        // raise it first below 100); resetting it here destroyed the
-        // user's gamma whenever the slider merely moved.
+        value = Math.max(0, Math.min(1, value));
         root.brightnessMonitor?.setBrightness(value);
     }
 
     function setSoftwareBrightness(value): void {
         value = Math.max(0, Math.min(1, value));
-        const lower = Hyprsunset.gammaLowerLimit;
-        if (value >= 0.5) {
-            if (Hyprsunset.gamma !== 100) Hyprsunset.setGamma(100);
-            root.brightnessMonitor?.setBrightness((value - 0.5) / 0.5);
-        } else {
-            root.brightnessMonitor?.setBrightness(0);
-            Hyprsunset.setGamma(lower + (value / 0.5) * (100 - lower));
-        }
+        root.brightnessMonitor?.setBrightness(value);
     }
 
     implicitWidth: contentItem.implicitWidth + root.horizontalPadding * 2
@@ -111,7 +94,6 @@ Rectangle {
             active: Config.options.sidebar.quickSliders.showBrightness
             sourceComponent: QuickSlider {
                 materialSymbol: "brightness_medium"
-                secondaryMaterialSymbol: "wb_twilight"
                 value: root.displayBrightness
                 tooltipContent: `${Math.round(root.displayBrightness * 100)}%`
                     + (root.brightnessMonitor?.isSoftware ? " · " + Translation.tr("Software") : "")

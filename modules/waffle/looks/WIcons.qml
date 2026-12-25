@@ -53,8 +53,8 @@ Singleton {
     }
 
     property string volumeIcon: {
-        const muted = Audio.sink?.audio.muted ?? false;
-        const volume = Audio.sink?.audio.volume ?? 0;
+        const muted = Audio.outputMuted ?? false;
+        const volume = Audio.value ?? 0;
         if (muted)
             return "speaker-mute";
         if (volume == 0)

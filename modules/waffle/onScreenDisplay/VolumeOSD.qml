@@ -9,16 +9,16 @@ OSDValue {
     iconName: hasOverride
         ? (GlobalStates.osdVolumeMutedOverride ? "speaker-mute" : "speaker")
         : WIcons.volumeIcon
-    value: hasOverride ? GlobalStates.osdVolumeOverride : (Audio.sink?.audio.volume ?? 0)
+    value: hasOverride ? GlobalStates.osdVolumeOverride : Audio.value
 
     Connections {
-        // Listen to volume changes
-        target: Audio.sink?.audio ?? null
-        function onVolumeChanged() {
+        // Listen to the pactl-backed volume state, matching the sliders.
+        target: Audio
+        function onValueChanged() {
             if (Audio.ready)
                 root.timer.restart();
         }
-        function onMutedChanged() {
+        function onOutputMutedChanged() {
             if (Audio.ready)
                 root.timer.restart();
         }

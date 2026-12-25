@@ -51,7 +51,7 @@ Item {
                     MaterialSymbol {
                         Layout.alignment: Qt.AlignVCenter
                         text: {
-                            if (Audio.sink?.audio?.muted) return "volume_off"
+                            if (Audio.outputMuted) return "volume_off"
                             return "volume_up";
                         }
                         iconSize: Appearance.font.pixelSize.larger
@@ -64,7 +64,7 @@ Item {
                         font.pixelSize: Appearance.font.pixelSize.small
                         font.features: { "tnum": 1 }
                         color: root.iconColor
-                        text: `${Math.round((Audio.sink?.audio?.volume ?? 0) * 100)}`
+                        text: `${Math.round((Audio.value ?? 0) * 100)}`
                     }
                 }
 
@@ -77,7 +77,7 @@ Item {
                     MaterialSymbol {
                         Layout.alignment: Qt.AlignHCenter
                         text: {
-                            if (Audio.sink?.audio?.muted) return "volume_off";
+                            if (Audio.outputMuted) return "volume_off";
                             return "volume_up";
                         }
                         iconSize: Appearance.font.pixelSize.larger
@@ -90,7 +90,7 @@ Item {
                         font.pixelSize: Appearance.font.pixelSize.smallest
                         font.features: { "tnum": 1 }
                         color: root.iconColor
-                        text: `${Math.round((Audio.sink?.audio?.volume ?? 0) * 100)}`
+                        text: `${Math.round((Audio.value ?? 0) * 100)}`
                     }
                 }
 

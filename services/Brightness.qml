@@ -97,13 +97,12 @@ Singleton {
         return Translation.tr("Backlight");
     }
 
+    // Brightness only drives the monitor's own level: the hardware backlight/
+    // DDC/CI control, or the software dim layer for screens without one.
+    // Gamma is an independent control (NightLight dialog); brightness steps
+    // never touch it, so they cannot drive the screen to full black via the
+    // gamma floor.
     function increaseBrightness(screen): void {
-        // if gamma is not yet 100, first increase gamma
-        if (Hyprsunset.gamma !== 100) {
-            Hyprsunset.setGamma(Hyprsunset.gamma + root.valueScrollStepPercent);
-            return;
-        }
-
         const monitor = getMonitorForScreen(screen ?? WM.focusedScreen);
         if (monitor)
             monitor.setBrightness(monitor.brightness + root.valueScrollStepFraction);
@@ -111,11 +110,8 @@ Singleton {
 
     function decreaseBrightness(screen): void {
         const monitor = getMonitorForScreen(screen ?? WM.focusedScreen);
-        if (monitor && monitor.brightness > 0)
+        if (monitor)
             monitor.setBrightness(monitor.brightness - root.valueScrollStepFraction);
-        // if brightness is 0, then decrease gamma
-        else
-            Hyprsunset.setGamma(Hyprsunset.gamma - root.valueScrollStepPercent);
     }
 
     function increaseKeyboardBrightness(): void {
@@ -1061,7 +1057,13 @@ Singleton {
             visible: dimWindow.monitor?.ready === true && dimWindow.dimOpacity > 0.001
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Top
-            WlrLayershell.namespace: "quickshell:brightness-dim"
+            // Deliberately outside the "quickshell:" namespace: dots-hyprland's
+            // layer rules enable blur + xray + ignore_alpha 0.79 on
+            // "quickshell:.*". Once this full-screen dim layer's alpha passes
+            // 0.79 (brightness below ~20%) the blur turns on and xray samples
+            // only the wallpaper, replacing every window behind it (the screen
+            // content vanishes) with a blurred wallpaper.
+            WlrLayershell.namespace: "end4:brightness-dim"
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             anchors {
                 top: true

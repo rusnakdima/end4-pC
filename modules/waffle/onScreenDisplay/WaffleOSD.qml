@@ -48,17 +48,17 @@ Scope {
         }
     }
 
-    // Listen to volume changes
+    // Listen to the pactl-backed volume state the sliders use
     Connections {
-        target: Audio.sink?.audio ?? null
-        function onVolumeChanged() {
+        target: Audio
+        function onValueChanged() {
             if (!Audio.ready) return;
             GlobalStates.osdScreenName = "";
             GlobalStates.osdVolumeOverride = -1;
             GlobalStates.osdVolumeDeviceName = "";
             root.triggerVolumeOSD();
         }
-        function onMutedChanged() {
+        function onOutputMutedChanged() {
             if (!Audio.ready) return;
             GlobalStates.osdScreenName = "";
             GlobalStates.osdVolumeOverride = -1;

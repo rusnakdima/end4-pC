@@ -77,9 +77,10 @@ Scope {
     }
 
     Connections {
-        // Listen to volume changes
-        target: Audio.sink?.audio ?? null
-        function onVolumeChanged() {
+        // Listen to the pactl-backed volume state the sliders show and write,
+        // not the laggy PipeWire PwNode copy.
+        target: Audio
+        function onValueChanged() {
             if (!Audio.ready)
                 return;
             GlobalStates.osdScreenName = "";
@@ -89,7 +90,7 @@ Scope {
             root.currentIndicator = "volume";
             root.triggerOsd();
         }
-        function onMutedChanged() {
+        function onOutputMutedChanged() {
             if (!Audio.ready)
                 return;
             GlobalStates.osdScreenName = "";

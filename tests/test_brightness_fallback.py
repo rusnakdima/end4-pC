@@ -30,11 +30,19 @@ class BrightnessFallbackTest(unittest.TestCase):
             "WlrLayershell.layer",
             "WlrLayershell.keyboardFocus",
             "mask: Region",
-            "quickshell:brightness-dim",
+            "end4:brightness-dim",
             "exclusionMode: ExclusionMode.Ignore",
         ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, BRIGHTNESS)
+
+    def test_dim_layer_stays_out_of_the_quickshell_blur_namespace(self):
+        # dots-hyprland enables blur + xray + ignore_alpha 0.79 on
+        # "quickshell:.*". The full-screen dim layer's alpha passes 0.79 below
+        # ~20% brightness, at which point blur+xray replaces every window
+        # behind it with the blurred wallpaper (the screen content vanishes).
+        self.assertNotIn('WlrLayershell.namespace: "quickshell:brightness-dim"', BRIGHTNESS)
+        self.assertNotIn('namespace: "quickshell:brightness', BRIGHTNESS)
 
     def test_dim_layer_waits_for_the_backend_before_painting(self):
         # During a theme reload the monitor object exists before its DDC/sysfs
