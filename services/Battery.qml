@@ -60,21 +60,59 @@ Singleton {
     property real timeToEmpty: UPower.displayDevice.timeToEmpty
     property real timeToFull: UPower.displayDevice.timeToFull
 
-    // Full UPower readout for the Battery settings pane. Values are zero/empty
-    // when the device or field is unavailable rather than pretending a value.
-    readonly property var device: UPower.displayDevice
+    // Keep the system-wide display device for power policy and the graph. The
+    // settings details belong to a physical pack, not the combined reading.
+    readonly property var device: UPower.devices.values.find(dev => dev.isLaptopBattery && dev.isPresent)
+        ?? UPower.displayDevice
     readonly property real energy: device?.energy ?? 0
-    readonly property real energyFull: device?.energyFull ?? 0
-    readonly property real energyFullDesign: device?.energyFullDesign ?? 0
-    readonly property real voltage: device?.voltage ?? 0
-    readonly property real temperature: device?.temperature ?? 0
-    readonly property real capacity: device?.capacity ?? 0
-    readonly property int technology: device?.technology ?? 0
-    readonly property string model: device?.model ?? ""
-    readonly property string serial: device?.serial ?? ""
-    readonly property string vendor: device?.vendor ?? ""
+    readonly property real energyFull: device?.energyCapacity ?? device?.energyFull ?? 0
+    readonly property real energyFullDesign: device?.energyFullDesign || packInfo.details.energyFullDesign || 0
+    readonly property real voltage: device?.voltage || packInfo.details.voltage || 0
+    readonly property real temperature: device?.temperature || packInfo.details.temperature || 0
+    readonly property real capacity: energyFullDesign > 0 ? energyFull / energyFullDesign : health / 100
+    readonly property int technology: device?.technology || packInfo.details.technology || 0
+    readonly property string model: device?.model || packInfo.details.model || ""
+    readonly property string serial: device?.serial || packInfo.details.serial || ""
+    readonly property string vendor: device?.vendor || packInfo.details.vendor || ""
     readonly property bool isPresent: device?.isPresent ?? false
     readonly property bool online: device?.online ?? false
+    readonly property int chargeCycles: device?.chargeCycles > 0 ? device.chargeCycles : (packInfo.details.chargeCycles ?? -1)
+
+    // Quickshell exposes only part of UPower's device metadata. Linux provides
+    // the missing fields together in one snapshot, without a helper process.
+    function parseBatteryDetails(text) {
+        const fields = {};
+        for (const line of text.split("\n")) {
+            const split = line.indexOf("=");
+            if (split > 0) fields[line.slice(0, split)] = line.slice(split + 1).trim();
+        }
+        const technologies = { "Li-ion": 1, "Li-poly": 2, "LiFe": 3, "Pb": 4, "NiCd": 5, "NiMH": 6 };
+        // Some packs report µAh instead of µWh. Use nominal µV, never the
+        // fluctuating terminal voltage, to convert their design rating to Wh.
+        return {
+            energyFullDesign: fields.POWER_SUPPLY_ENERGY_FULL_DESIGN / 1e6
+                || fields.POWER_SUPPLY_CHARGE_FULL_DESIGN * fields.POWER_SUPPLY_VOLTAGE_MIN_DESIGN / 1e12 || 0,
+            voltage: fields.POWER_SUPPLY_VOLTAGE_NOW / 1e6 || 0,
+            temperature: fields.POWER_SUPPLY_TEMP / 10 || 0,
+            chargeCycles: Number(fields.POWER_SUPPLY_CYCLE_COUNT) > 0 ? Number(fields.POWER_SUPPLY_CYCLE_COUNT) : -1,
+            technology: technologies[fields.POWER_SUPPLY_TECHNOLOGY] ?? 0,
+            model: fields.POWER_SUPPLY_MODEL_NAME ?? "",
+            serial: fields.POWER_SUPPLY_SERIAL_NUMBER ?? "",
+            vendor: fields.POWER_SUPPLY_MANUFACTURER ?? ""
+        };
+    }
+
+    FileView {
+        id: packInfo
+        property var details: ({})
+        readonly property string name: root.device?.nativePath ?? ""
+        path: root.device !== UPower.displayDevice && /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name)
+            ? `/sys/class/power_supply/${name}/uevent` : ""
+        printErrors: false
+        onPathChanged: details = ({})
+        onLoaded: details = root.parseBatteryDetails(text())
+        onLoadFailed: details = ({})
+    }
 
     // A small in-shell history so the Battery pane can show a usage/charge
     // graph like Android's battery screen. One sample per minute, capped at
@@ -101,7 +139,10 @@ Singleton {
         interval: 60000
         repeat: true
         running: root.available
-        onTriggered: root.recordHistory()
+        onTriggered: {
+            root.recordHistory();
+            if (packInfo.path) packInfo.reload();
+        }
     }
 
     property real health: (function() {
@@ -120,17 +161,6 @@ Singleton {
             }
         }
         return 0;
-    })()
-
-    property int chargeCycles: (function() {
-        const devList = UPower.devices.values;
-        for (let i = 0; i < devList.length; ++i) {
-            const dev = devList[i];
-            if (dev.isLaptopBattery) {
-                return dev.chargeCycles ?? -1
-            }
-        }
-        return -1
     })()
 
     onIsLowAndNotChargingChanged: {

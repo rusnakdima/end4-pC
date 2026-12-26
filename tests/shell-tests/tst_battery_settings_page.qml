@@ -137,6 +137,36 @@ TestCase {
         compare(testCase.page.percentageLabelItem.text, Math.round(Battery.percentage * 100) + "%");
     }
 
+    function test_charge_based_battery_details() {
+        verify(typeof Battery.parseBatteryDetails === "function", "physical battery details missing");
+        const info = Battery.parseBatteryDetails([
+            "POWER_SUPPLY_TECHNOLOGY=Li-ion", "POWER_SUPPLY_MODEL_NAME=Notebook battery",
+            "POWER_SUPPLY_MANUFACTURER=OEM", "POWER_SUPPLY_SERIAL_NUMBER=A=123",
+            "POWER_SUPPLY_CHARGE_FULL_DESIGN=5200000", "POWER_SUPPLY_VOLTAGE_MIN_DESIGN=11550000",
+            "POWER_SUPPLY_VOLTAGE_NOW=12361000", "POWER_SUPPLY_CYCLE_COUNT=0"
+        ].join("\n"));
+        fuzzyCompare(info.energyFullDesign, 60.06, 0.001);
+        fuzzyCompare(info.voltage, 12.361, 0.001);
+        compare(info.technology, 1);
+        compare(info.model, "Notebook battery");
+        compare(info.vendor, "OEM");
+        compare(info.serial, "A=123");
+        compare(info.temperature, 0);
+        compare(info.chargeCycles, -1);
+    }
+
+    function test_energy_based_battery_details() {
+        verify(typeof Battery.parseBatteryDetails === "function", "physical battery details missing");
+        const info = Battery.parseBatteryDetails("POWER_SUPPLY_ENERGY_FULL_DESIGN=68000000\n"
+            + "POWER_SUPPLY_TEMP=327\nPOWER_SUPPLY_CYCLE_COUNT=132\n");
+        compare(info.energyFullDesign, 68);
+        compare(info.temperature, 32.7);
+        compare(info.chargeCycles, 132);
+        compare(info.voltage, 0);
+        compare(info.serial, "");
+        compare(Battery.parseBatteryDetails("POWER_SUPPLY_CHARGE_FULL_DESIGN=5200000").energyFullDesign, 0);
+    }
+
     function test_battery_section_is_hidden_when_no_battery_exists() {
         compare(testCase.page.batterySectionItem.visible, true);
         compare(testCase.page.stateLabelItem.text.length > 0, true);
