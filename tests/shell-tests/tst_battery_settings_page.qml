@@ -1,8 +1,10 @@
 import QtQuick
 import QtTest
+import Quickshell
 import qs
 import qs.services
 import qs.modules.common
+import qs.modules.common.functions
 
 TestCase {
     id: testCase
@@ -10,8 +12,21 @@ TestCase {
     when: true
 
     property var page: null
+    property var savedHistory
+    readonly property real noon: new Date(2026, 0, 7, 12).getTime()
+    readonly property bool uiEnabled: Quickshell.env("BATTERY_GRAPH_UI_TEST") === "1"
+
+    Window {
+        id: win
+        // The hosted TestCase itself has no window to parent this one.
+        transientParent: null
+        visible: testCase.uiEnabled
+        width: 960
+        height: 720
+    }
 
     function init() {
+        savedHistory = Battery.history;
         const component = Qt.createComponent("modules/ii/settings/pages/BatteryConfig.qml");
         compare(component.status, Component.Ready,
             "Battery page failed to load: " + component.errorString());
@@ -22,6 +37,92 @@ TestCase {
     function cleanup() {
         if (testCase.page !== null) testCase.page.destroy();
         testCase.page = null;
+        if (Battery.history !== savedHistory) Battery.history = savedHistory;
+    }
+
+    function setupChart(width) {
+        Battery.history = [
+            {t: noon, p: 0.5}, {t: noon + 1800000, p: 0.8}, {t: noon + 7200000, p: 0.5}
+        ];
+        page.usageSectionItem.visible = true;
+        const chart = page.usageChartItem;
+        if (uiEnabled) {
+            page.parent = win.contentItem;
+            page.width = win.width;
+            page.height = win.height;
+            page.baseWidth = width + 2 * page.usageSectionItem.cardPadding;
+            tryCompare(chart, "width", width);
+            verify(waitForRendering(chart));
+        } else {
+            chart.width = width;
+        }
+        return chart;
+    }
+
+    function test_axis_uses_clock_hours_not_sample_indices() {
+        const chart = setupChart(860);
+        const axis = findChild(chart, "batteryTimeAxis");
+        verify(axis && axis.visible, "missing clock axis under battery history");
+        compare(axis.tickTimes, [noon, noon + 3600000, noon + 7200000]);
+        fuzzyCompare(chart.xForTime(noon + 1800000), 217, 0.5);
+
+        Battery.history = Battery.history.slice(0, 2);
+        compare(axis.tickTimes, [noon, noon + 1800000]);
+        Battery.history = [];
+        verify(!axis.visible);
+    }
+
+    function test_clock_rollback_keeps_latest_reading() {
+        const chart = setupChart(860);
+        // The clock was set back after the 14:00 reading.
+        Battery.history = Battery.history.concat([{t: noon + 3600000, p: 0.63}]);
+        for (const point of page.chartPoints)
+            verify(chart.xForTime(point.t) <= chart.width, "a future reading extends beyond the graph");
+        compare(page.chartPoints.map(point => point.p), [0.5, 0.8, 0.63]);
+    }
+
+    function test_pointer_tracks_curve_data() {
+        return [{tag: "narrow", width: 320}, {tag: "wide", width: 860}];
+    }
+
+    function test_pointer_tracks_curve(data) {
+        if (!uiEnabled) skip("Set BATTERY_GRAPH_UI_TEST=1 on an isolated display");
+        const chart = setupChart(data.width);
+        const axis = findChild(chart, "batteryTimeAxis");
+        const guide = findChild(chart, "batteryTimeGuide");
+        const dot = findChild(chart, "batteryTimeDot");
+        const readout = findChild(chart, "batteryTimeReadout");
+        verify(guide && dot && readout, "missing battery chart hover indicators");
+        const format = StringUtils.removeSecondsFromFormat(DateTime.timeFormat);
+        const hours = axis.children.filter(child => child.text !== undefined);
+        compare(hours.length, 3);
+        compare(hours[1].text, Qt.formatTime(new Date(noon + 3600000), format));
+        for (const [x, minutes, percent] of [[1, 0, 50], [chart.width / 2, 60, 70], [chart.width - 1, 120, 50]]) {
+            mouseMove(chart, x, 50);
+            tryCompare(readout, "visible", true);
+            compare(readout.text, Qt.formatTime(new Date(noon + minutes * 60000), format) + " · " + percent + "%");
+            verify(guide.visible && dot.visible);
+            fuzzyCompare(guide.x + guide.width / 2, Math.max(4, Math.min(chart.width - 4, x)), 0.5);
+            fuzzyCompare(dot.y + dot.height / 2, chart.yForCharge(percent / 100), 0.5);
+            verify(readout.x >= 0 && readout.x + readout.width <= chart.width);
+        }
+        mouseMove(chart, chart.width / 2, axis.y + 8);
+        verify(!guide.visible && !dot.visible && !readout.visible && axis.visible,
+            "the hover marker should leave the hour labels clear");
+        mouseMove(chart, chart.width / 2, 50);
+        verify(guide.visible);
+        mouseMove(page, 2, 2);
+        tryCompare(guide, "visible", false);
+        verify(!dot.visible && !readout.visible && axis.visible);
+
+        Battery.history = Battery.history.slice(0, 2);
+        const labels = axis.children.filter(child => child.text !== undefined);
+        compare(labels.length, 2);
+        verify(labels[0].x + labels[0].width <= labels[1].x);
+        mouseMove(chart, 30, 50);
+        tryCompare(guide, "visible", true);
+        Battery.history = Battery.history.slice(0, 1);
+        verify(!axis.visible && !guide.visible && !dot.visible && !readout.visible);
     }
 
     function test_page_exposes_live_battery_info() {

@@ -42,7 +42,13 @@ ContentPage {
     readonly property var chartPoints: {
         const history = Battery.history ?? [];
         const start = Math.max(0, history.length - 180);
-        return history.slice(start);
+        const points = [];
+        for (let i = start; i < history.length; ++i) {
+            // If the system clock went back, newer readings supersede the overlap.
+            while (points.length && points[points.length - 1].t >= history[i].t) points.pop();
+            points.push(history[i]);
+        }
+        return points;
     }
     readonly property bool chartReady: page.chartPoints.length >= 2
     readonly property real usagePercent: {
@@ -211,30 +217,39 @@ ContentPage {
                 Canvas {
                     id: usageChart
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 118
+                    Layout.preferredHeight: 108 + (page.chartReady ? timeAxis.height : 10)
                     property color lineColor: Battery.isLow
                         ? Appearance.colors.colError
                         : Appearance.colors.colPrimary
+                    readonly property real padX: 4
+                    readonly property real padY: 10
+                    readonly property real plotWidth: Math.max(1, width - 2 * padX)
+                    readonly property real startTime: page.chartReady ? page.chartPoints[0].t : 0
+                    readonly property real endTime: page.chartReady ? page.chartPoints[page.chartPoints.length - 1].t : 0
+                    readonly property real duration: Math.max(1, endTime - startTime)
+                    readonly property string timeFormat: StringUtils.removeSecondsFromFormat(DateTime.timeFormat)
+                    readonly property var chargeRange: {
+                        if (!page.chartReady) return { min: 0, span: 1 };
+                        const charges = page.chartPoints.map(point => point.p);
+                        const min = Math.max(0, Math.min(...charges) - 0.02);
+                        const max = Math.min(1, Math.max(...charges) + 0.02);
+                        return { min, span: Math.max(0.02, max - min) };
+                    }
+
+                    // Readings can be farther apart than a minute after suspend.
+                    function xForTime(t) {
+                        return padX + (t - startTime) / duration * plotWidth;
+                    }
+
+                    function yForCharge(p) {
+                        return timeAxis.y - (p - chargeRange.min) / chargeRange.span * (timeAxis.y - padY);
+                    }
 
                     onPaint: {
                         const ctx = getContext("2d");
                         ctx.clearRect(0, 0, width, height);
+                        if (!page.chartReady) return;
                         const points = page.chartPoints;
-                        if (points.length < 2) return;
-
-                        const padX = 4;
-                        const padY = 10;
-                        const w = Math.max(1, width - padX * 2);
-                        const h = Math.max(1, height - padY * 2);
-                        let minValue = 1;
-                        let maxValue = 0;
-                        for (let i = 0; i < points.length; i++) {
-                            minValue = Math.min(minValue, points[i].p);
-                            maxValue = Math.max(maxValue, points[i].p);
-                        }
-                        const minP = Math.max(0, minValue - 0.02);
-                        const maxP = Math.min(1, maxValue + 0.02);
-                        const span = Math.max(0.02, maxP - minP);
 
                         ctx.lineWidth = 3;
                         ctx.strokeStyle = usageChart.lineColor;
@@ -242,18 +257,18 @@ ContentPage {
                         ctx.lineCap = "round";
                         ctx.beginPath();
                         for (let i = 0; i < points.length; i++) {
-                            const x = padX + (i / (points.length - 1)) * w;
-                            const y = padY + (1 - (points[i].p - minP) / span) * h;
+                            const x = xForTime(points[i].t);
+                            const y = yForCharge(points[i].p);
                             if (i === 0) ctx.moveTo(x, y);
                             else ctx.lineTo(x, y);
                         }
                         ctx.stroke();
 
-                        const grad = ctx.createLinearGradient(0, padY, 0, padY + h);
+                        const grad = ctx.createLinearGradient(0, padY, 0, timeAxis.y);
                         grad.addColorStop(0, ColorUtils.transparentize(usageChart.lineColor, 0.65));
                         grad.addColorStop(1, ColorUtils.transparentize(usageChart.lineColor, 1));
-                        ctx.lineTo(padX + w, padY + h);
-                        ctx.lineTo(padX, padY + h);
+                        ctx.lineTo(padX + plotWidth, timeAxis.y);
+                        ctx.lineTo(padX, timeAxis.y);
                         ctx.closePath();
                         ctx.fillStyle = grad;
                         ctx.fill();
@@ -261,10 +276,125 @@ ContentPage {
 
                     onWidthChanged: requestPaint()
                     onHeightChanged: requestPaint()
+                    onLineColorChanged: requestPaint()
 
                     Connections {
                         target: Battery
                         function onHistoryChanged() { usageChart.requestPaint(); }
+                    }
+
+                    Item {
+                        id: timeAxis
+                        objectName: "batteryTimeAxis"
+                        visible: page.chartReady
+                        width: parent.width
+                        height: Appearance.font.pixelSize.smaller + 13
+                        anchors.bottom: parent.bottom
+
+                        readonly property var tickTimes: {
+                            if (!page.chartReady) return [];
+                            const start = usageChart.startTime;
+                            const end = usageChart.endTime;
+                            const hour = 3600000;
+                            // Reserve room for the clock label, including AM/PM.
+                            const gap = usageChart.duration * (8 * Appearance.font.pixelSize.smaller) / usageChart.plotWidth;
+                            if (gap > usageChart.duration / 2) return [end];
+                            if (usageChart.duration < hour) return [start, end];
+
+                            const first = new Date(start);
+                            first.setMinutes(0, 0, 0);
+                            const firstHour = first.getTime() < start ? first.getTime() + hour : start;
+                            const step = Math.max(1, Math.ceil(gap / hour)) * hour;
+                            const ticks = [];
+                            if (firstHour - start >= gap) ticks.push(start);
+                            for (let t = firstHour; t <= end; t += step) ticks.push(t);
+                            if (end - ticks[ticks.length - 1] >= gap) ticks.push(end);
+                            return ticks;
+                        }
+
+                        Rectangle {
+                            x: usageChart.padX
+                            width: usageChart.plotWidth
+                            height: 1
+                            color: Appearance.colors.colOutlineVariant
+                        }
+
+                        Repeater {
+                            model: timeAxis.tickTimes
+                            delegate: StyledText {
+                                required property real modelData
+                                readonly property real tickX: usageChart.xForTime(modelData)
+                                x: Math.max(0, Math.min(tickX - width / 2, timeAxis.width - width))
+                                y: 7
+                                text: Qt.formatTime(new Date(modelData), usageChart.timeFormat)
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                                color: Appearance.colors.colOnSurfaceVariant
+
+                                Rectangle {
+                                    x: Math.round(parent.tickX - parent.x)
+                                    y: -7
+                                    width: 1
+                                    height: 4
+                                    color: Appearance.colors.colOutline
+                                }
+                            }
+                        }
+                    }
+
+                    HoverHandler {
+                        id: chartHover
+                        enabled: page.chartReady
+                    }
+
+                    Item {
+                        id: marker
+                        width: parent.width
+                        height: timeAxis.y
+                        visible: page.chartReady && chartHover.hovered && chartHover.point.position.y < timeAxis.y
+                        readonly property real cursorX: Math.max(usageChart.padX,
+                            Math.min(width - usageChart.padX, chartHover.point.position.x))
+                        readonly property real time: usageChart.startTime
+                            + (cursorX - usageChart.padX) / usageChart.plotWidth * usageChart.duration
+                        readonly property real charge: {
+                            if (!visible) return 0;
+                            // Interpolate the same straight segment as the Canvas, even with only two readings.
+                            const points = page.chartPoints;
+                            let i = 1;
+                            while (i < points.length - 1 && points[i].t < time) ++i;
+                            const a = points[i - 1], b = points[i];
+                            return a.p + (b.p - a.p) * (time - a.t) / Math.max(1, b.t - a.t);
+                        }
+
+                        Rectangle {
+                            objectName: "batteryTimeGuide"
+                            x: marker.cursorX - width / 2
+                            width: 1
+                            height: parent.height
+                            color: usageChart.lineColor
+                            opacity: 0.7
+                        }
+
+                        Rectangle {
+                            id: dot
+                            objectName: "batteryTimeDot"
+                            x: marker.cursorX - width / 2
+                            y: usageChart.yForCharge(marker.charge) - height / 2
+                            width: 8
+                            height: width
+                            radius: width / 2
+                            color: usageChart.lineColor
+                            border.width: 1
+                            border.color: Battery.isLow ? Appearance.colors.colOnError : Appearance.colors.colOnPrimary
+                        }
+
+                        StyledToolTipContent {
+                            objectName: "batteryTimeReadout"
+                            shown: marker.visible
+                            x: Math.max(0, Math.min(marker.cursorX - width / 2, marker.width - width))
+                            y: dot.y >= height + 6 ? dot.y - height - 6 : dot.y + dot.height + 6
+                            text: Qt.formatTime(new Date(marker.time), usageChart.timeFormat)
+                                + " · " + Math.round(marker.charge * 100) + "%"
+                        }
                     }
                 }
 
