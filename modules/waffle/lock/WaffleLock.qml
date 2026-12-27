@@ -39,21 +39,45 @@ LockScreen {
             interactables.switchToFocusedView();
         }
 
-        StyledImage {
+        Item {
             id: bg
             z: 0
             width: parent.width
             height: parent.height
-            onStatusChanged: {
-                if (status === Image.Ready) {
-                    print("Lock wallpaper loaded");
-                    print(lockSurfaceItem.height);
-                    y = -lockSurfaceItem.height;
-                    openAnim.restart();
+            y: 0
+            readonly property string lockWallpaperPath: Config.options.background.lockWall !== ""
+                ? Config.options.background.lockWall
+                : Config.options.background.wallpaperPath
+            readonly property bool isVideo: Images.isVideoPath(lockWallpaperPath)
+
+            StyledImage {
+                id: bgImage
+                anchors.fill: parent
+                source: bg.isVideo
+                    ? (Wallpapers.videoStillFor(bg.lockWallpaperPath)
+                        || Wallpapers.displayPathFor(bg.lockWallpaperPath))
+                    : Wallpapers.displayPathFor(bg.lockWallpaperPath)
+                fillMode: Image.PreserveAspectCrop
+                onStatusChanged: {
+                    if (status === Image.Ready) {
+                        print("Lock wallpaper loaded");
+                        print(lockSurfaceItem.height);
+                        bg.y = -lockSurfaceItem.height;
+                        openAnim.restart();
+                    }
                 }
             }
-            source: Wallpapers.displayPathFor(Config.options.background.wallpaperPath)
-            fillMode: Image.PreserveAspectCrop
+
+            WallpaperMedia {
+                anchors.fill: parent
+                visible: bg.isVideo
+                source: bg.isVideo ? bg.lockWallpaperPath : ""
+                syncGroup: GlobalStates.screenLocked && !WallpaperVideo.lockSharesDesktop ? "lock" : "desktop"
+                showStill: false
+                fillMode: Image.PreserveAspectCrop
+                playing: !(LiveWallpaper.manualPaused || LiveWallpaper.powerPaused
+                    || LiveWallpaper.vncPaused)
+            }
 
             PropertyAnimation {
                 id: openAnim
@@ -64,6 +88,15 @@ LockScreen {
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Looks.transition.easing.bezierCurve.easeIn
             }
+
+            Component.onCompleted: {
+                // A video may not have a generated still on disk yet. Slide in
+                // immediately and let the decoder paint the first frame.
+                if (isVideo) {
+                    bg.y = -lockSurfaceItem.height;
+                    openAnim.restart();
+                }
+            }
         }
 
         GaussianBlur {
@@ -73,7 +106,7 @@ LockScreen {
             radius: 100
             samples: radius * 2 + 1
             scale: root.passwordView ? 1.1 : 1
-            opacity: root.passwordView ? 1 : 0
+            opacity: (root.passwordView && !bg.isVideo) ? 1 : 0
 
             Behavior on opacity {
                 animation: Looks.transition.opacity.createObject(this)

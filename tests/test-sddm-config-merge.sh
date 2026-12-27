@@ -30,8 +30,8 @@ grep -q '^MaxUid=1000$' "$tmp/sddm.conf" || fail 'lost custom MaxUid'
 grep -q '^Cursor=theme$' "$tmp/sddm.conf" || fail 'lost custom Cursor'
 grep -q '^Current=ii-sddm-theme$' "$tmp/sddm.conf" || fail 'did not set Current'
 grep -q '^InputMethod=qtvirtualkeyboard$' "$tmp/sddm.conf" || fail 'did not set InputMethod'
-grep -q '^GreeterEnvironment=QML2_IMPORT_PATH=/usr/share/sddm/themes/ii-sddm-theme/Components/,QML_XHR_ALLOW_FILE_READ=1$' "$tmp/sddm.conf" ||
-    fail 'did not set QML2_IMPORT_PATH and QML_XHR_ALLOW_FILE_READ'
+grep -q '^GreeterEnvironment=QML2_IMPORT_PATH=/usr/share/sddm/themes/ii-sddm-theme/Components/,QML_XHR_ALLOW_FILE_READ=1,QT_LOGGING_RULES=qt.multimedia\*=false$' "$tmp/sddm.conf" ||
+    fail 'did not set QML2_IMPORT_PATH, QML_XHR_ALLOW_FILE_READ and QT_LOGGING_RULES'
 if grep -qE 'InputMethod=old|Current=other|OLD=1' "$tmp/sddm.conf"; then
     fail 'old managed values were left behind'
 fi

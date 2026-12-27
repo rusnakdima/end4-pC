@@ -120,11 +120,9 @@ Variants {
 
         // The decoded desktop clip only covers the screen once it really has
         // a frame; until then the still/poster stays up. In the external
-        // mpvpaper mode there is no in-shell item, so the old reveal decision
-        // is enough. While locked, external video is covered by the lock
-        // backdrop, so the still must stay visible: otherwise the backdrop
-        // window has no pixels and app windows show through on screens where
-        // no workspace got swapped (and with lock blur disabled).
+        // mpvpaper mode the clip is played in-shell while locked, so the
+        // still stays behind the video as its poster. Lock-side video is
+        // covered by the opaque overlay, so app windows never show through.
         readonly property bool videoVisible: bgRoot.wallpaperIsVideo
             && bgRoot.videoRevealed
             && (Config.options.background.inShellVideo
@@ -133,6 +131,16 @@ Variants {
                     && !centeredWallpaper.centeredHidesFullWallpaper
                     && desktopVideo.videoReady)
                 : !GlobalStates.screenLocked)
+        // The video surface is active on the desktop in in-shell mode, and on
+        // the lock screen in both modes (including a separate lock wallpaper).
+        readonly property bool videoSurfaceVisible: bgRoot.wallpaperIsVideo
+            && ((Config.options.background.inShellVideo && bgRoot.videoRevealed)
+                || GlobalStates.screenLocked)
+            && !bgRoot.wallpaperSuppressed
+            && !bgRoot.hiddenForFullscreen
+            && !centeredWallpaper.centeredHidesFullWallpaper
+        readonly property bool lockVideoPlaying: !(LiveWallpaper.manualPaused
+            || LiveWallpaper.powerPaused || LiveWallpaper.vncPaused)
         property bool lockStreamHeld: false
 
         function refreshDesktopVideo() {
@@ -410,22 +418,21 @@ Variants {
                 anchors.fill: parent
                 // Present from the moment the reveal happens, even before the
                 // first frame: the still stays on top of it until videoReady.
-                visible: Config.options.background.inShellVideo
-                    && bgRoot.wallpaperIsVideo
-                    && bgRoot.videoRevealed
-                    && !bgRoot.wallpaperSuppressed
-                    && !bgRoot.hiddenForFullscreen
-                    && !centeredWallpaper.centeredHidesFullWallpaper
-                source: Config.options.background.inShellVideo ? bgRoot.effectiveWallpaperPath : ""
+                // Locked, this plays the lock wallpaper (or the desktop clip
+                // when no separate lock wallpaper is selected) in-shell, so
+                // video backgrounds are playable on the lock screen even when
+                // the desktop uses the external mpvpaper player.
+                visible: bgRoot.videoSurfaceVisible
+                source: bgRoot.videoSurfaceVisible ? bgRoot.effectiveWallpaperPath : ""
                 // Follow the clock of the clip that is actually on the
                 // desktop; the lock screen uses its own unless both modes
                 // share the same file.
-                syncGroup: !Config.options.background.inShellVideo
+                syncGroup: !bgRoot.videoSurfaceVisible
                     ? ""
                     : (GlobalStates.screenLocked && !WallpaperVideo.lockSharesDesktop ? "lock" : "desktop")
                 showStill: false
                 fillMode: Image.PreserveAspectCrop
-                playing: !LiveWallpaper.paused
+                playing: GlobalStates.screenLocked ? bgRoot.lockVideoPlaying : !LiveWallpaper.paused
             }
 
             ShaderEffect {
@@ -464,6 +471,7 @@ Variants {
                 // (opaque shape + solid background cover it), so skip it to
                 // save the expensive multi-sample blur pass on lock/unlock.
                 active: Config.options.lock.blur.enable && !centeredWallpaper.centeredWallpaperEnabled
+                    && !bgRoot.wallpaperIsVideo
                     && (GlobalStates.screenLocked || scaleAnim.running)
                     && !(bgRoot.userBlurActive || bgRoot.overviewBlurActive)
                 anchors.fill: parent

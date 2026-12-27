@@ -18,6 +18,11 @@ MANAGED = {
         "GreeterEnvironment": (
             "QML2_IMPORT_PATH=/usr/share/sddm/themes/ii-sddm-theme/Components/"
             ",QML_XHR_ALLOW_FILE_READ=1"
+            # The greeter's QtMultimedia video decoder logs noisy ffmpeg
+            # warnings to stderr; sddm-helper reads that pipe without
+            # releasing it, so a looping video can grow its memory. Quiet
+            # only the multimedia categories.
+            ",QT_LOGGING_RULES=qt.multimedia*=false"
         ),
     },
     "Theme": {

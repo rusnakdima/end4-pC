@@ -61,13 +61,18 @@ settings or restarting the daemon would terminate the active session, which the 
 deferred.
 
 
-## Memory leak in sddm-helper
+## Video backgrounds in the greeter
 
-`sddm-helper` can accumulate gigabytes of RAM when the greeter plays a video
-background. The greeter's `MediaPlayer` emits ffmpeg/h264 errors to stderr, and
-`sddm-helper` reads that pipe without releasing the buffers.
+`sddm-helper` could accumulate RAM when the greeter looped a large video:
+the greeter's `MediaPlayer` emitted noisy ffmpeg/H.264 output to stderr and
+`sddm-helper` reads that pipe without releasing the buffers. The 4K60 source
+also made the greeter process large.
 
-Fix applied in `sddm/ii-sddm-theme/Main.qml`: video backgrounds are no longer
-played; the static placeholder/image is used instead. The wallpaper sync script
-already converts video wallpapers to a static image, so this only affects
-manually configured video backgrounds.
+Current behaviour: a selected video wallpaper is playable in the greeter.
+- `sddm-wallpaper-sync.sh` / the theme apply script builds a 1280x720 30 fps
+  H.264 proxy and a 1280x720 poster, sets `Background="Backgrounds/background.mp4"`
+  and `BackgroundPlaceholder="Backgrounds/placeholder.png"`.
+- `sddm/ii-sddm-theme/Main.qml` plays video backgrounds by default
+  (`PlayVideoBackground` defaults to true; set false to keep the static poster).
+- `scripts/sddm/merge-sddm-conf.py` adds `QT_LOGGING_RULES=qt.multimedia*=false`
+  to the greeter environment so the decoder does not flood stderr.

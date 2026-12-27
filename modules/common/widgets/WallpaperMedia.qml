@@ -165,6 +165,11 @@ Item {
         media.proxyRetryCount = 0;
         media.updateProxy();
     }
+    // isVideo/wantsVideo are derived bindings: when source changes while the
+    // surface is already active, onSourceChanged can run before wantsVideo has
+    // recomputed. Retry once the derived flag flips so a lock-screen (or
+    // in-shell) clip actually starts its proxy instead of staying on the still.
+    onWantsVideoChanged: media.updateProxy()
     onUseProxyChanged: media.updateProxy()
     onUsePreviewProxyChanged: {
         media.proxyRetryCount = 0;

@@ -50,10 +50,13 @@ Singleton {
     // overlay's transparent top layer would otherwise repaint at video rate
     // and make the launcher hitch.
     property bool uiPaused: false
+    // The external mpvpaper player is paused while the lock screen shows its
+    // own in-shell copy of the clip; playing both decodes the same file twice.
+    property bool lockPaused: false
     // The user's own pause must survive the launcher's temporary pause.
     property bool manualPausedBeforeUi: false
     readonly property bool paused: root.manualPaused || root.powerPaused
-        || root.vncPaused || root.uiPaused
+        || root.vncPaused || root.uiPaused || root.lockPaused
 
     readonly property bool pauseOnBattery: Config.options?.background.liveWallpaper.pauseOnBattery ?? false
     readonly property real pauseBelowPercent: Config.options?.background.liveWallpaper.pauseBelowPercent ?? 0
@@ -136,14 +139,28 @@ sk.close()`
         recoveryTimer.restart();
     }
 
+    // Pause the external player while the locked background plays the clip
+    // in-shell; resume it when the session unlocks.
+    function syncLockPaused(): void {
+        root.lockPaused = GlobalStates.screenLocked && !root.inShell
+            && root.configuredIsVideo();
+    }
+
     onInShellChanged: {
         if (root.inShell) root.stopExternalPlayer();
+        root.syncLockPaused();
+    }
+
+    Connections {
+        target: GlobalStates
+        function onScreenLockedChanged() { root.syncLockPaused() }
     }
 
     Connections {
         target: Config
         function onRevisionChanged() {
             if (Config.ready && root.inShell) root.stopExternalPlayer();
+            if (Config.ready) root.syncLockPaused();
         }
     }
 
@@ -535,7 +552,7 @@ sk.close()`
                             } else {
                                 root.syncPlayer();
                             }
-                        } else if (root.vncPaused || root.powerPaused || root.uiPaused) {
+                        } else if (root.vncPaused || root.powerPaused || root.uiPaused || root.lockPaused) {
                             // A policy owns the state. A freshly restarted
                             // player reports "playing", so re-assert the pause
                             // without turning it into a manual one.
@@ -632,6 +649,7 @@ sk.close()`
     Component.onCompleted: {
         root.vncPaused = root.vncSuppressesWallpaper;
         if (root.vncSuppressesWallpaper) root.stopPlayerForVnc();
+        root.syncLockPaused();
         if (Config.ready) ensureStartTimer.restart();
     }
 
@@ -650,6 +668,7 @@ sk.close()`
                 powerPaused: root.powerPaused,
                 vncPaused: root.vncPaused,
                 uiPaused: root.uiPaused,
+                lockPaused: root.lockPaused,
                 vncSuppressesWallpaper: root.vncSuppressesWallpaper,
                 previewing: root.previewing,
                 queryInFlight: root.queryInFlight,

@@ -1554,28 +1554,48 @@ main() {
 
     original_was_video=0
     background_source="$wallpaper_path"
+    placeholder_tmp=""
+    placeholder_conf=""
+    tmp_dir=""
     if is_video "$wallpaper_path"; then
         original_was_video=1
-        log_info "Video wallpaper; generating an animated WebP for SDDM"
-        [ ! -f "$LAST_STATIC_MARKER" ] && { log_warn "No last-static marker"; exit 1; }
-        last_static="$(cat "$LAST_STATIC_MARKER")"
-        [ ! -f "$last_static" ] && { log_warn "Last static missing: $last_static"; exit 1; }
-        webp_dest="$SDDM_BACKGROUNDS/background.webp"
-        if command -v ffmpeg >/dev/null 2>&1 && ffmpeg -y -i "$wallpaper_path" -vf 'scale=1280:-1:flags=lanczos,fps=10' -loop 0 -t 5 -quality 70 "$webp_dest" >/dev/null 2>&1; then
-            background_source="$webp_dest"
-            log_info "Using animated WebP: $background_source"
+        tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/end4pc-sddm.XXXXXX")" || tmp_dir=""
+        log_info "Video wallpaper; preparing a lightweight playable copy for SDDM"
+        if [ -n "$tmp_dir" ] && command -v ffmpeg >/dev/null 2>&1 \
+            && ffmpeg -y -i "$wallpaper_path" \
+                -vf 'scale=1280:720:force_original_aspect_ratio=increase:flags=lanczos,crop=1280:720,fps=30' \
+                -c:v libx264 -preset veryfast -crf 28 -pix_fmt yuv420p -an \
+                -movflags +faststart "$tmp_dir/background.mp4" >/dev/null 2>&1 \
+            && [ -s "$tmp_dir/background.mp4" ]; then
+            background_source="$tmp_dir/background.mp4"
+            log_info "Using 720p30 H.264 proxy for SDDM"
         else
-            background_source="$last_static"
-            log_info "WebP generation failed; using last static: $background_source"
+            log_warn "ffmpeg video proxy failed; falling back to the original clip"
+        fi
+        if [ -n "$tmp_dir" ] && command -v ffmpeg >/dev/null 2>&1 \
+            && ffmpeg -y -i "$wallpaper_path" -ss 00:00:01 \
+                -vf 'scale=1280:720:force_original_aspect_ratio=increase:flags=lanczos,crop=1280:720' \
+                -frames:v 1 "$tmp_dir/placeholder.png" >/dev/null 2>&1; then
+            placeholder_tmp="$tmp_dir/placeholder.png"
+            placeholder_conf="Backgrounds/placeholder.png"
         fi
     fi
 
-    is_image "$background_source" || { log_error "Unsupported wallpaper type: $background_source"; exit 1; }
-    [ ! -f "$background_source" ] && { log_error "Wallpaper file not found: $background_source"; exit 1; }
+    { is_image "$background_source" || is_video "$background_source"; } || {
+        log_error "Unsupported wallpaper type: $background_source"
+        [ -n "$tmp_dir" ] && rm -rf "$tmp_dir"
+        exit 1
+    }
+    if [ ! -f "$background_source" ]; then
+        log_error "Wallpaper file not found: $background_source"
+        [ -n "$tmp_dir" ] && rm -rf "$tmp_dir"
+        exit 1
+    fi
 
     local ext="${background_source##*.}"; ext=$(echo "$ext" | tr '[:upper:]' '[:lower:]')
     local dest_path="$SDDM_BACKGROUNDS/background.${ext}"
     local conf_background="Backgrounds/background.${ext}"
+    local placeholder_dest="$SDDM_BACKGROUNDS/placeholder.png"
 
     if [ "$(id -u)" = "0" ]; then
         mkdir -p -m 755 "$SDDM_BACKGROUNDS"
@@ -1583,9 +1603,15 @@ main() {
             cp --preserve=mode,timestamps "$background_source" "$dest_path"
         fi
         chmod 644 "$dest_path"
+        if [ -n "$placeholder_tmp" ]; then
+            cp --preserve=mode,timestamps "$placeholder_tmp" "$placeholder_dest"
+            chmod 644 "$placeholder_dest"
+        fi
         sed -i \
+            -e "s|^BackgroundPlaceholder=\"[^\"]*\"|BackgroundPlaceholder=\"$placeholder_conf\"|" \
             -e "s|^Background=\"Backgrounds/background\.[^\"]*\"|Background=\"$conf_background\"|" \
             -e "s|^Background=\"Backgrounds/[^\"]*\"|Background=\"$conf_background\"|" \
+            -e "s|^PlayVideoBackground=\"[^\"]*\"|PlayVideoBackground=\"true\"|" \
             "$SDDM_CONF"
     else
         sudo mkdir -p -m 755 "$SDDM_BACKGROUNDS"
@@ -1593,14 +1619,21 @@ main() {
             sudo cp --preserve=mode,timestamps "$background_source" "$dest_path"
         fi
         sudo chmod 644 "$dest_path"
+        if [ -n "$placeholder_tmp" ]; then
+            sudo cp --preserve=mode,timestamps "$placeholder_tmp" "$placeholder_dest"
+            sudo chmod 644 "$placeholder_dest"
+        fi
         sudo sed -i \
+            -e "s|^BackgroundPlaceholder=\"[^\"]*\"|BackgroundPlaceholder=\"$placeholder_conf\"|" \
             -e "s|^Background=\"Backgrounds/background\.[^\"]*\"|Background=\"$conf_background\"|" \
             -e "s|^Background=\"Backgrounds/[^\"]*\"|Background=\"$conf_background\"|" \
+            -e "s|^PlayVideoBackground=\"[^\"]*\"|PlayVideoBackground=\"true\"|" \
             "$SDDM_CONF"
     fi
-    if [[ $original_was_video -eq 0 ]]; then
+    if [ "$original_was_video" -eq 0 ]; then
         echo "$background_source" > "$LAST_STATIC_MARKER"
     fi
+    [ -n "$tmp_dir" ] && rm -rf "$tmp_dir"
     log_info "Synced: $background_source → $conf_background"
 }
 
