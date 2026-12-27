@@ -196,10 +196,25 @@ TestCase {
             "alsa_output.pci.analog-stereo", "alsa_output.pci.analog-stereo"), "");
     }
 
+    function test_parse_sink_device_api() {
+        const text = [
+            "Sink #1",
+            "\tName: alsa_output.pci-0000_66_00.1.hdmi-stereo",
+            "\tProperties:",
+            "\t\tdevice.api = \"alsa\"",
+            "\t\tfactory.name = \"api.alsa.pcm.sink\""
+        ].join("\n");
+        const parsed = AudioDevices.parseBlock(text);
+        compare(parsed.sinks.length, 1);
+        compare(parsed.sinks[0].deviceApi, "alsa",
+            "a hardware sink's device.api must be parsed for dynamic classification");
+    }
+
     // ---------------------------------------- auto switch on device connect
-    // A Bluetooth output appearing in the sink list is a device with audio
-    // output just connected; it must become the default output. Non-Bluetooth
-    // sinks (display wakes, profile re-creation) must not steal the output.
+    // A hardware output appearing in the sink list is a device with audio
+    // output just connected or replugged (Bluetooth headset, monitor HDMI,
+    // USB headset) and must become the default output. Virtual sinks must
+    // never steal the output.
 
     function test_appeared_sink_names_reports_only_new_entries() {
         const previous = ["alsa_output.pci.analog-stereo", "alsa_output.pci.hdmi-stereo"];
@@ -225,25 +240,51 @@ TestCase {
             "bluez_output.41_42_7C_D0_E9_6F.1");
     }
 
-    function test_auto_switch_ignores_a_bluetooth_output_that_was_already_known() {
+    function test_auto_switch_picks_a_replugged_external_monitor_output() {
+        const previous = [
+            "alsa_output.pci-0000_66_00.6.analog-stereo",
+            "bluez_output.41_42_7C_D0_E9_6F.1"
+        ];
         const sinks = [
-            { name: "alsa_output.pci.analog-stereo" },
-            { name: "bluez_output.41_42_7C_D0_E9_6F.1" }
+            { name: "alsa_output.pci-0000_66_00.6.analog-stereo", deviceApi: "alsa" },
+            { name: "bluez_output.41_42_7C_D0_E9_6F.1", deviceApi: "bluez5" },
+            { name: "alsa_output.pci-0000_66_00.1.hdmi-stereo", deviceApi: "alsa" }
+        ];
+        compare(Audio.autoSwitchSinkFor(previous, sinks),
+            "alsa_output.pci-0000_66_00.1.hdmi-stereo",
+            "replugging a monitor must switch output to its audio sink");
+    }
+
+    function test_auto_switch_picks_a_new_usb_audio_output() {
+        const previous = ["alsa_output.pci-0000_66_00.6.analog-stereo"];
+        const sinks = [
+            { name: "alsa_output.pci-0000_66_00.6.analog-stereo", deviceApi: "alsa" },
+            { name: "alsa_output.usb-Headset.analog-stereo", deviceApi: "alsa" }
+        ];
+        compare(Audio.autoSwitchSinkFor(previous, sinks),
+            "alsa_output.usb-Headset.analog-stereo");
+    }
+
+    function test_auto_switch_ignores_a_hardware_output_that_was_already_known() {
+        const sinks = [
+            { name: "alsa_output.pci.analog-stereo", deviceApi: "alsa" },
+            { name: "bluez_output.41_42_7C_D0_E9_6F.1", deviceApi: "bluez5" }
         ];
         compare(Audio.autoSwitchSinkFor(
             ["alsa_output.pci.analog-stereo", "bluez_output.41_42_7C_D0_E9_6F.1"], sinks), "",
-            "an already known Bluetooth output must not trigger another switch");
+            "an already known output must not trigger another switch");
     }
 
-    function test_auto_switch_ignores_non_bluetooth_outputs() {
+    function test_auto_switch_ignores_virtual_sinks() {
         const previous = ["alsa_output.pci.analog-stereo"];
         const sinks = [
-            { name: "alsa_output.pci.analog-stereo" },
-            { name: "alsa_output.pci.hdmi-stereo" },
-            { name: "alsa_output.usb-headset.analog-stereo" }
+            { name: "alsa_output.pci.analog-stereo", deviceApi: "alsa" },
+            { name: "easyeffects_sink" },
+            { name: "auto_null" },
+            { name: "ee_soe_output_level" }
         ];
         compare(Audio.autoSwitchSinkFor(previous, sinks), "",
-            "a display or USB sink appearing must not steal the output");
+            "virtual/filter sinks must not steal the output");
     }
 
     function test_auto_switch_ignores_a_disappearing_output() {
@@ -251,20 +292,20 @@ TestCase {
             "alsa_output.pci.analog-stereo",
             "bluez_output.41_42_7C_D0_E9_6F.1"
         ];
-        const sinks = [{ name: "alsa_output.pci.analog-stereo" }];
+        const sinks = [{ name: "alsa_output.pci.analog-stereo", deviceApi: "alsa" }];
         compare(Audio.autoSwitchSinkFor(previous, sinks), "",
-            "a removed Bluetooth output must be handled by the handover, not auto-switch");
+            "a removed output must be handled by the handover, not auto-switch");
     }
 
-    function test_auto_switch_prefers_bluetooth_when_other_sinks_appear_too() {
+    function test_auto_switch_picks_the_latest_appeared_hardware_output() {
         const previous = ["alsa_output.pci.analog-stereo"];
         const sinks = [
-            { name: "alsa_output.pci.analog-stereo" },
-            { name: "alsa_output.pci.hdmi-stereo" },
-            { name: "bluez_output.41_42_7C_D0_E9_6F.1" }
+            { name: "alsa_output.pci.analog-stereo", deviceApi: "alsa" },
+            { name: "alsa_output.pci.hdmi-stereo", deviceApi: "alsa" },
+            { name: "bluez_output.41_42_7C_D0_E9_6F.1", deviceApi: "bluez5" }
         ];
         compare(Audio.autoSwitchSinkFor(previous, sinks),
             "bluez_output.41_42_7C_D0_E9_6F.1",
-            "a re-created HDMI sink must not win over the connected headset");
+            "when several outputs appear in one refresh the newest one wins");
     }
 }

@@ -332,14 +332,15 @@ Singleton {
     }
 
     // ------------------------------------------- auto switch on connection
-    // A Bluetooth output appears in the pactl list exactly when a Bluetooth
-    // device with audio output connects (bluez_output.<mac>.<n>). It becomes
-    // the default output automatically. Non-Bluetooth sinks can reappear for
-    // unrelated reasons (a display waking, a profile re-creation) and must
-    // not steal the output. knownSinkNames is null until the first sink list
-    // arrives, so devices already present at shell start are never mistaken
-    // for a fresh connection. Everything here is resolved dynamically from
-    // the live sink list - no device name, MAC, or output name is hardcoded.
+    // A hardware output appears in the pactl sink list exactly when a device
+    // with audio output connects or is replugged: a Bluetooth headset, an
+    // external monitor's HDMI/DisplayPort audio, a USB headset, ... It
+    // becomes the default output automatically. Virtual sinks (EasyEffects,
+    // dummy, loopback) must never steal the output. knownSinkNames is null
+    // until the first sink list arrives, so devices already present at shell
+    // start are never mistaken for a fresh connection. Everything here is
+    // resolved dynamically from the live sink list - no device name, MAC,
+    // monitor, or output name is hardcoded.
     property var knownSinkNames: null
 
     function sinkNamesOf(sinks): var {
@@ -349,6 +350,15 @@ Singleton {
             if (name !== "") names.push(name);
         }
         return names;
+    }
+
+    // A real output device carries a hardware device.api (alsa, bluez5, ...);
+    // virtual sinks do not. When the parsed entry has no deviceApi (partial
+    // data), fall back to the PulseAudio/PipeWire hardware naming convention.
+    function isAudioOutputDevice(sink): bool {
+        if (!sink) return false;
+        if (String(sink.deviceApi ?? "") !== "") return true;
+        return /^(alsa|bluez)_output\./.test(String(sink.name ?? ""));
     }
 
     // Pure: names present in sinks that were not in previousNames.
@@ -362,18 +372,22 @@ Singleton {
     }
 
     // Pure: the output to switch to after a device connects, or "" when
-    // nothing should change. Only a newly appeared Bluetooth output
-    // qualifies; the caller supplies the previous sink-name list.
+    // nothing should change. Any newly appeared hardware output qualifies;
+    // when several appear at once the last one in the sink list wins (the
+    // pactl list is index-ordered, so that is the most recently created).
     function autoSwitchSinkFor(previousNames, sinks): string {
-        for (const name of root.appearedSinkNames(previousNames, sinks)) {
-            if (root.isBluetoothOutput(name)) return name;
+        const list = sinks ?? [];
+        let target = "";
+        for (const name of root.appearedSinkNames(previousNames, list)) {
+            const sink = list.find(item => String(item?.name ?? "") === name);
+            if (root.isAudioOutputDevice(sink)) target = name;
         }
-        return "";
+        return target;
     }
 
     // Keep the previous sink names in step with the pactl sink list and make
-    // a newly connected Bluetooth output the default. The write is always
-    // issued for a new Bluetooth sink: the default name can lag behind the
+    // a newly connected audio output device the default. The write is always
+    // issued for a new hardware sink: the default name can lag behind the
     // sink list, and WirePlumber's configured default must be updated too.
     function trackSinkConnections(): void {
         const names = root.sinkNamesOf(AudioDevices.sinks);

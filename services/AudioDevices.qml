@@ -70,7 +70,7 @@ Singleton {
                     cards.push(cur);
                 } else {
                     cur = {name: "", description: "", volume: 100, mute: false,
-                        ports: [], activePort: "", flags: ""};
+                        ports: [], activePort: "", flags: "", deviceApi: ""};
                     (kind === "Sink" ? sinks : sources).push(cur);
                 }
                 continue;
@@ -98,6 +98,16 @@ Singleton {
             if (level === 2 && kind === "Card" && !inProfiles && !inPorts
                     && body.startsWith("device.description = ")) {
                 cur.description = body.slice(21).replace(/^"|"$/g, "");
+                continue;
+            }
+
+            // A hardware-backed node (ALSA, Bluetooth, USB, ...) carries
+            // device.api; virtual sinks (EasyEffects, dummy, loopback) do
+            // not. Kept so the auto-switch can tell real output devices from
+            // filters without hardcoding any device name.
+            if (level === 2 && kind !== "Card" && !inProfiles && !inPorts
+                    && body.startsWith("device.api = ")) {
+                cur.deviceApi = body.slice(13).replace(/^"|"$/g, "");
                 continue;
             }
 
@@ -146,7 +156,7 @@ Singleton {
 
     function devSig(list) {
         return list.map(d => d.name + "|" + d.description + "|" + d.volume + "|" + d.mute
-            + "|" + d.activePort + "|" + (d.flags ?? "")
+            + "|" + d.activePort + "|" + (d.flags ?? "") + "|" + (d.deviceApi ?? "")
             + "|" + d.ports.map(p => p.name + ":" + p.available).join(",")).join(";");
     }
 
