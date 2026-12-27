@@ -331,6 +331,61 @@ Singleton {
         return root.mainOutputFor(list, remembered);
     }
 
+    // ------------------------------------------- auto switch on connection
+    // A Bluetooth output appears in the pactl list exactly when a Bluetooth
+    // device with audio output connects (bluez_output.<mac>.<n>). It becomes
+    // the default output automatically. Non-Bluetooth sinks can reappear for
+    // unrelated reasons (a display waking, a profile re-creation) and must
+    // not steal the output. knownSinkNames is null until the first sink list
+    // arrives, so devices already present at shell start are never mistaken
+    // for a fresh connection. Everything here is resolved dynamically from
+    // the live sink list - no device name, MAC, or output name is hardcoded.
+    property var knownSinkNames: null
+
+    function sinkNamesOf(sinks): var {
+        const names = [];
+        for (const sink of (sinks ?? [])) {
+            const name = String(sink?.name ?? "");
+            if (name !== "") names.push(name);
+        }
+        return names;
+    }
+
+    // Pure: names present in sinks that were not in previousNames.
+    function appearedSinkNames(previousNames, sinks): var {
+        const previous = previousNames ?? [];
+        const appeared = [];
+        for (const name of root.sinkNamesOf(sinks)) {
+            if (previous.indexOf(name) === -1) appeared.push(name);
+        }
+        return appeared;
+    }
+
+    // Pure: the output to switch to after a device connects, or "" when
+    // nothing should change. Only a newly appeared Bluetooth output
+    // qualifies; the caller supplies the previous sink-name list.
+    function autoSwitchSinkFor(previousNames, sinks): string {
+        for (const name of root.appearedSinkNames(previousNames, sinks)) {
+            if (root.isBluetoothOutput(name)) return name;
+        }
+        return "";
+    }
+
+    // Keep the previous sink names in step with the pactl sink list and make
+    // a newly connected Bluetooth output the default. The write is always
+    // issued for a new Bluetooth sink: the default name can lag behind the
+    // sink list, and WirePlumber's configured default must be updated too.
+    function trackSinkConnections(): void {
+        const names = root.sinkNamesOf(AudioDevices.sinks);
+        if (root.knownSinkNames === null) {
+            root.knownSinkNames = names;
+            return;
+        }
+        const target = root.autoSwitchSinkFor(root.knownSinkNames, AudioDevices.sinks);
+        root.knownSinkNames = names;
+        if (target) AudioDevices.setDefaultSink(target);
+    }
+
     function stepSinkVolume(name, delta, screenName): void {
         const dev = AudioDevices.sink(name);
         if (!name || !dev) return;
@@ -561,6 +616,7 @@ Singleton {
         function onSinksChanged(): void {
             root.prunePendingStepVolumes()
             root.restoreMainSink()
+            root.trackSinkConnections()
         }
     }
     Timer {
@@ -632,5 +688,7 @@ Singleton {
         AudioDevices.ready
         root.bindDefaultNodes()
         root.trackDefaultSink()
+        if (root.knownSinkNames === null && AudioDevices.sinks.length > 0)
+            root.knownSinkNames = root.sinkNamesOf(AudioDevices.sinks)
     }
 }
