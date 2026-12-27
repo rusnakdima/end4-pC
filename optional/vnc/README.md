@@ -16,7 +16,10 @@ Hyprland (single instance) ── Quickshell, PipeWire, lock screen
 
 ## What it supports
 
-- All physical monitors as one stream (`-a`) or one selected monitor (`-o`).
+- All physical monitors as one stream (`-a`), one selected monitor (`-o`), or
+  **adaptive** mode: one source monitor is resized to the resolution requested
+  by the connected device (client-driven `SetDesktopSize`) and restored when
+  the last client disconnects.
 - TLS/VeNCrypt authentication with a VNC password, or PAM (system password).
   A certificate-free RSA-AES mode is available for vncviewer only (see below).
 - Bind to loopback, a Tailscale address, or another local address.
@@ -179,6 +182,28 @@ controller validates, writes atomically and restarts the user service when
 needed. The wallpaper switch is the one exception: it writes the shell setting
 `background.vnc.disableWallpaper` directly, like the other theme settings. The
 page never restarts Quickshell.
+
+## Adaptive capture resolution
+
+**Settings → VNC → Display → Capture → Adaptive (fit device)** (or
+`capture.mode = "adaptive"` in `vnc.json`) captures the selected **Output**
+monitor and listens for the VNC client's `SetDesktopSize` request. When a
+client (phone, tablet, another computer) asks for its device resolution:
+
+- the selected monitor's Hyprland mode is changed to fit that request while
+  preserving aspect ratio and staying within the monitor's largest advertised
+  mode;
+- WayVNC keeps streaming the captured monitor, so the new framebuffer size is
+  sent to the client automatically;
+- the original mode, position, scale, transform, mirror state, color
+  management, brightness and bit depth are saved in
+  `$XDG_RUNTIME_DIR/end4pc-vnc-adaptive.json` before changing anything;
+- the original mode is restored when the last client disconnects, or on the
+  next controller start if it crashed.
+
+Client-driven resizing is always enabled in adaptive mode; the “Disable
+client-driven resizing” switch applies to Single/All modes only. Adaptive mode
+uses `wayvnc -o <output>` (one source monitor), not desktop `-a` capture.
 
 ## Hide screen while a client is connected
 

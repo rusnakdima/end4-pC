@@ -54,6 +54,9 @@ CLIENT_STATE_FILE = XDG_RUNTIME_DIR / "end4pc-vnc-clients.json"
 # devices are disabled. Any leftover file is restored on the next start, so a
 # controller crash cannot leave the machine black and without a keyboard.
 PRIVACY_STATE_FILE = XDG_RUNTIME_DIR / "end4pc-vnc-privacy.json"
+# Adaptive capture: the monitor mode saved before a remote client requested a
+# resolution. Restored on disconnect or on the next start after a crash.
+ADAPTIVE_STATE_FILE = XDG_RUNTIME_DIR / "end4pc-vnc-adaptive.json"
 # Primary monitor selection shared with Settings -> Displays.
 DISPLAY_STATE_FILE = CONFIG_DIR / "displays.json"
 # How recently a physical key/pointer event counts as "interaction is already
@@ -74,7 +77,7 @@ DEFAULTS = {
     "autostart": False,
     "desktopName": "end4-pC",
     "capture": {
-        "mode": "all",  # all | single | headless
+        "mode": "all",  # all | single | adaptive
         "output": "",   # filled from the currently connected monitors
         "headless": {
             "width": 1920,
@@ -373,12 +376,12 @@ def validate(cfg: dict, secret: str) -> list[str]:
     errors: list[str] = []
     cap = cfg.get("capture") or {}
     mode = cap.get("mode")
-    if mode not in {"all", "single", "headless"}:
-        errors.append("capture.mode must be all, single or headless")
-    if mode == "single":
+    if mode not in {"all", "single", "adaptive", "headless"}:
+        errors.append("capture.mode must be all, single, adaptive or headless")
+    if mode in {"single", "adaptive"}:
         out = str(cap.get("output") or "").strip()
         if not out or not NAME_RE.match(out):
-            errors.append("capture.output is required for single-monitor mode")
+            errors.append("capture.output is required for single and adaptive modes")
     if mode == "headless":
         # A mirrored headless output is hidden from wayvnc's output list on
         # Hyprland 0.57, so it cannot be captured.  Keep the config key for
@@ -631,6 +634,11 @@ def wayvnc_args(cfg: dict) -> list[str]:
         args.append("-a")
     elif mode == "single":
         args += ["-o", str(cap.get("output"))]
+    elif mode == "adaptive":
+        out = str(cap.get("output") or "").strip() or primary_output_name()
+        if not out:
+            raise RuntimeError("adaptive capture requires a source output")
+        args += ["-o", out]
     elif mode == "headless":
         name = load_state().get("headless")
         if not name:
@@ -641,7 +649,7 @@ def wayvnc_args(cfg: dict) -> list[str]:
     args += ["-f", str(int(enc.get("maxFps", 30)))]
     if enc.get("gpu"):
         args.append("-g")
-    if enc.get("disableResizing"):
+    if enc.get("disableResizing") and mode != "adaptive":
         args.append("-R")
     if not inp.get("enabled"):
         args.append("-d")
@@ -651,8 +659,11 @@ def wayvnc_args(cfg: dict) -> list[str]:
         args += ["-n", str(cfg["desktopName"])]
     if beh.get("exitOnDisconnect"):
         args.append("-e")
-    if beh.get("logLevel"):
-        args += ["-L", str(beh["logLevel"])]
+    # Adaptive mode parses the client's SetDesktopSize request from the debug
+    # log; the controller filters DEBUG lines and only forwards normal logs.
+    log_level = "debug" if mode == "adaptive" else str(beh.get("logLevel") or "")
+    if log_level:
+        args += ["-L", log_level]
     port = int((cfg.get("network") or {}).get("port", 5900))
     listen = listen_addresses(cfg)
     if not listen:
@@ -1017,6 +1028,7 @@ def status_payload() -> dict:
         "listenAddresses": listen_addresses(cfg),
         "addresses": addresses(),
         "privacy": privacy_summary(),
+        "adaptive": adaptive_summary(),
         "errors": errors,
     }
 
@@ -1062,6 +1074,7 @@ def apply_patch(patch: dict) -> dict:
         return {"ok": False, "error": str(exc)}
     old = load_config()
     save_config(cfg)
+    adaptive_restore()
     was_autostart = bool(old.get("autostart"))
     if bool(cfg.get("autostart")) != was_autostart:
         action = "enable" if cfg.get("autostart") else "disable"
@@ -1476,8 +1489,10 @@ def wait_for_hyprland(timeout: float = 30.0) -> bool:
 
 def cmd_run(_args: argparse.Namespace) -> int:
     # A previous crash may have left the primary monitor black or local input
-    # devices disabled. Always restore that state before starting.
+    # devices disabled, or an adaptive VNC resize may still be active. Always
+    # restore that state before starting.
     release_privacy()
+    adaptive_restore()
     cfg = load_config()
     errors = validate(cfg, read_secret())
     if errors:
@@ -1514,6 +1529,7 @@ def cmd_run(_args: argparse.Namespace) -> int:
     cmd = [shutil.which("wayvnc"), *wayvnc_args(cfg)]
     stop_event = threading.Event()
     watcher: threading.Thread | None = None
+    log_thread: threading.Thread | None = None
     activity = LocalActivityWatcher()
     activity.start()
     # Always watch: besides lock-on-disconnect / idle inhibition, the shell
@@ -1521,7 +1537,17 @@ def cmd_run(_args: argparse.Namespace) -> int:
     watcher = threading.Thread(target=watch_clients,
                                args=(cfg, stop_event, activity), daemon=True)
     watcher.start()
-    proc = subprocess.Popen(cmd)
+    adaptive_mode = (cfg.get("capture") or {}).get("mode") == "adaptive"
+    if adaptive_mode:
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            text=True, bufsize=1,
+        )
+        log_thread = threading.Thread(
+            target=watch_wayvnc_log, args=(proc, cfg, stop_event), daemon=True)
+        log_thread.start()
+    else:
+        proc = subprocess.Popen(cmd)
     rc = 0
 
     def stop(_signum=None, _frame=None):
@@ -1539,7 +1565,10 @@ def cmd_run(_args: argparse.Namespace) -> int:
         stop_event.set()
         if watcher is not None:
             watcher.join(timeout=2)
+        if log_thread is not None:
+            log_thread.join(timeout=2)
         activity.stop()
+        adaptive_restore()
         release_privacy()
         publish_client_state(0)
         if headless:
@@ -1932,6 +1961,280 @@ def privacy_summary() -> dict:
     }
 
 
+# --------------------------------------------------------------------------
+# adaptive capture resolution (client SetDesktopSize -> source monitor mode)
+# --------------------------------------------------------------------------
+
+
+_ADAPTIVE_LOCK = threading.Lock()
+_ADAPTIVE_CLIENT_ACTIVE = None
+_ADAPTIVE_MODE_RE = re.compile(r"^(\d+)x(\d+)@([\d.]+)Hz$")
+_ADAPTIVE_RESIZE_RE = re.compile(r"Client resolution changed:\s*(\d+)x(\d+),")
+_ADAPTIVE_REQUEST_RE = re.compile(r"Client requested resize to\s+(\d+)x(\d+),")
+
+
+def parse_adaptive_resize_line(line: str) -> tuple[int, int] | None:
+    """Extract the requested size from a wayvnc debug resize line."""
+    text = line or ""
+    match = _ADAPTIVE_RESIZE_RE.search(text)
+    if not match:
+        match = _ADAPTIVE_REQUEST_RE.search(text)
+    if not match:
+        return None
+    try:
+        width = int(match.group(1))
+        height = int(match.group(2))
+    except (TypeError, ValueError):
+        return None
+    if width < 64 or height < 64 or width > 16384 or height > 16384:
+        return None
+    return width, height
+
+
+def adaptive_bounds(monitor: dict) -> tuple[int, int]:
+    """Largest width/height present in the output's advertised modes."""
+    max_w = max_h = 0
+    for mode in monitor.get("availableModes") or []:
+        match = _ADAPTIVE_MODE_RE.match(str(mode).strip())
+        if not match:
+            continue
+        max_w = max(max_w, int(match.group(1)))
+        max_h = max(max_h, int(match.group(2)))
+    if max_w <= 0:
+        max_w = int(monitor.get("width") or 1920)
+    if max_h <= 0:
+        max_h = int(monitor.get("height") or 1080)
+    return max(64, max_w), max(64, max_h)
+
+
+def fit_adaptive_resolution(width: int, height: int, monitor: dict) -> tuple[int, int] | None:
+    """Fit a client request inside the monitor's largest mode, keeping aspect.
+
+    Wayland compositors cannot drive a physical panel above its native mode;
+    shrinking proportionally keeps the remote aspect ratio so the viewer only
+    has to scale, never crop or fail the mode switch.
+    """
+    try:
+        req_w = int(width)
+        req_h = int(height)
+    except (TypeError, ValueError):
+        return None
+    if req_w <= 0 or req_h <= 0:
+        return None
+    max_w, max_h = adaptive_bounds(monitor)
+    factor = min(1.0, max_w / req_w, max_h / req_h)
+    out_w = max(64, int(round(req_w * factor)))
+    out_h = max(64, int(round(req_h * factor)))
+    # DRM modes are happier with even dimensions; keep the requested aspect
+    # within one pixel rather than risking a rejected custom mode.
+    out_w -= out_w % 2
+    out_h -= out_h % 2
+    return max(64, out_w), max(64, out_h)
+
+
+def monitor_mode_string(monitor: dict) -> str:
+    """Current mode as a Hyprland mode string, preferring an advertised mode."""
+    width = int(monitor.get("width") or 0)
+    height = int(monitor.get("height") or 0)
+    refresh = float(monitor.get("refreshRate") or 60.0)
+    best = ""
+    best_delta = float("inf")
+    for mode in monitor.get("availableModes") or []:
+        match = _ADAPTIVE_MODE_RE.match(str(mode).strip())
+        if not match:
+            continue
+        if int(match.group(1)) != width or int(match.group(2)) != height:
+            continue
+        delta = abs(float(match.group(3)) - refresh)
+        if delta < best_delta:
+            best_delta = delta
+            best = f"{match.group(1)}x{match.group(2)}@{float(match.group(3)):g}"
+    if best:
+        return best
+    return f"{width}x{height}@{refresh:g}"
+
+
+def monitor_snapshot(monitor: dict) -> dict:
+    """Everything needed to put a monitor back exactly as it was."""
+    mirror = str(monitor.get("mirrorOf") or "")
+    if mirror in ("none", "0"):
+        mirror = ""
+    fmt = str(monitor.get("currentFormat") or "")
+    snapshot = {
+        "mode": monitor_mode_string(monitor),
+        "position": f"{int(monitor.get('x') or 0)}x{int(monitor.get('y') or 0)}",
+        "scale": float(monitor.get("scale") or 1.0),
+        "transform": int(monitor.get("transform") or 0),
+        "mirror": mirror,
+        "cm": str(monitor.get("colorManagementPreset") or "srgb"),
+        "sdrBrightness": float(monitor.get("sdrBrightness") or 1.0),
+        "sdrSaturation": float(monitor.get("sdrSaturation") or 1.0),
+        "vrr": bool(monitor.get("vrr")),
+    }
+    if "101010" in fmt:
+        snapshot["bitdepth"] = 10
+    return snapshot
+
+
+def monitor_rule_lua(output: str, snapshot: dict, *, mode: str | None = None,
+                     scale: float | None = None) -> str:
+    fields = [
+        f"output = {_lua_quote(output)}",
+        f"mode = {_lua_quote(mode if mode is not None else snapshot.get('mode', 'preferred'))}",
+        f"position = {_lua_quote(snapshot.get('position', '0x0'))}",
+        f"scale = {float(scale if scale is not None else snapshot.get('scale', 1.0)):g}",
+        f"transform = {int(snapshot.get('transform', 0) or 0)}",
+        f"mirror = {_lua_quote(snapshot.get('mirror', ''))}",
+        f"cm = {_lua_quote(snapshot.get('cm', 'srgb'))}",
+        f"sdrbrightness = {float(snapshot.get('sdrBrightness', 1.0)):g}",
+        f"sdrsaturation = {float(snapshot.get('sdrSaturation', 1.0)):g}",
+    ]
+    if snapshot.get("bitdepth") in (10,):
+        fields.append("bitdepth = 10")
+    if snapshot.get("vrr"):
+        fields.append("vrr = 1")
+    return "hl.monitor({ " + ", ".join(fields) + " })"
+
+
+def load_adaptive_state() -> dict:
+    try:
+        data = json.loads(ADAPTIVE_STATE_FILE.read_text(encoding="utf-8") or "{}")
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_adaptive_state(state: dict) -> None:
+    try:
+        atomic_write(ADAPTIVE_STATE_FILE, json.dumps(state, sort_keys=True) + "\n", 0o600)
+    except OSError as exc:
+        print(f"{APP}: cannot save adaptive state: {exc}", file=sys.stderr)
+
+
+def clear_adaptive_state() -> None:
+    try:
+        ADAPTIVE_STATE_FILE.unlink()
+    except OSError:
+        pass
+
+
+def adaptive_summary() -> dict:
+    state = load_adaptive_state()
+    return {
+        "active": bool(state.get("modified")),
+        "target": str(state.get("target") or ""),
+        "width": state.get("width"),
+        "height": state.get("height"),
+        "requested": state.get("requested"),
+    }
+
+
+def _find_monitor(name: str) -> dict | None:
+    for monitor in monitors(all_monitors=True):
+        if str(monitor.get("name") or "") == name:
+            return monitor
+    return None
+
+
+def adaptive_resize_request(cfg: dict, width: int, height: int) -> bool:
+    if _ADAPTIVE_CLIENT_ACTIVE is False:
+        return False
+    cap = cfg.get("capture") or {}
+    if cap.get("mode") != "adaptive":
+        return False
+    target = str(cap.get("output") or "").strip() or primary_output_name()
+    if not target:
+        return False
+    with _ADAPTIVE_LOCK:
+        monitor = _find_monitor(target)
+        if not monitor or monitor.get("disabled"):
+            return False
+        fitted = fit_adaptive_resolution(width, height, monitor)
+        if fitted is None:
+            return False
+        fit_w, fit_h = fitted
+        cur_w = int(monitor.get("width") or 0)
+        cur_h = int(monitor.get("height") or 0)
+        cur_scale = float(monitor.get("scale") or 1.0)
+        unchanged = cur_w == fit_w and cur_h == fit_h and abs(cur_scale - 1.0) < 1e-6
+        state = load_adaptive_state()
+        if not state.get("modified") or state.get("target") != target:
+            if unchanged:
+                return False
+            restore = monitor_snapshot(monitor)
+            state = {
+                "target": target,
+                "modified": True,
+                "restore": restore,
+                "requested": [int(width), int(height)],
+                "width": fit_w,
+                "height": fit_h,
+            }
+            save_adaptive_state(state)
+        else:
+            if unchanged:
+                return False
+            restore = state.get("restore") or monitor_snapshot(monitor)
+            state.update({
+                "requested": [int(width), int(height)],
+                "width": fit_w,
+                "height": fit_h,
+            })
+            save_adaptive_state(state)
+        rule = monitor_rule_lua(target, restore, mode=f"{fit_w}x{fit_h}@60", scale=1)
+        rc, out, err = hypr_eval(rule)
+        if rc != 0:
+            print(f"{APP}: adaptive resize failed: {(err or out).strip() or rc}", file=sys.stderr)
+            # Put the original mode back instead of leaving a half-applied
+            # state behind.
+            hypr_eval(monitor_rule_lua(target, restore))
+            clear_adaptive_state()
+            return False
+        print(f"{APP}: adaptive capture {target} -> {fit_w}x{fit_h} "
+              f"(client {int(width)}x{int(height)})", file=sys.stderr)
+        return True
+
+
+def adaptive_restore() -> None:
+    with _ADAPTIVE_LOCK:
+        state = load_adaptive_state()
+        if not state:
+            clear_adaptive_state()
+            return
+        if state.get("modified"):
+            target = str(state.get("target") or "")
+            restore = state.get("restore") or {}
+            if target and restore:
+                rc, out, err = hypr_eval(monitor_rule_lua(target, restore))
+                if rc != 0:
+                    print(f"{APP}: cannot restore adaptive resolution on {target}: "
+                          f"{(err or out).strip() or rc}", file=sys.stderr)
+                else:
+                    print(f"{APP}: restored {target} to {restore.get('mode', '')}", file=sys.stderr)
+        clear_adaptive_state()
+
+
+def watch_wayvnc_log(proc, cfg: dict, stop_event: threading.Event) -> None:
+    """Read wayvnc's debug stream, adapt on resize requests, forward the rest."""
+    stream = getattr(proc, "stderr", None)
+    if stream is None:
+        return
+    try:
+        for raw in stream:
+            if stop_event.is_set():
+                break
+            line = raw.rstrip("\r\n")
+            requested = parse_adaptive_resize_line(line)
+            if requested:
+                adaptive_resize_request(cfg, *requested)
+                continue
+            if line.startswith("DEBUG:"):
+                continue
+            print(line, file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
 def publish_client_state(count: int) -> None:
     """Publish the current client count for the desktop shell.
 
@@ -1993,6 +2296,8 @@ def watch_clients(cfg: dict, stop_event: threading.Event,
             inhibitor = None
 
     def on_count(count: int) -> None:
+        global _ADAPTIVE_CLIENT_ACTIVE
+        _ADAPTIVE_CLIENT_ACTIVE = count > 0
         # Single source of truth for the shell state and the idle inhibitor.
         # Called both by wayvnc events and by the reconciliation on restart,
         # so a dropped event stream cannot miss the last disconnect.
@@ -2004,10 +2309,12 @@ def watch_clients(cfg: dict, stop_event: threading.Event,
         elif count == 0 and active:
             active = False
             set_inhibitor(False)
-            # Restore the panel brightness and local input before a possible
-            # disconnect lock: locking again would otherwise hide the lock
-            # screen behind a black panel with the keyboard still disabled.
+            # Restore the panel brightness, local input and adaptive monitor
+            # mode before a possible disconnect lock: locking again would
+            # otherwise hide the lock screen behind a black panel or a resized
+            # monitor with the keyboard still disabled.
             release_privacy()
+            adaptive_restore()
             if beh.get("lockOnDisconnect") and not stop_event.is_set():
                 lock_with_theme()
         publish_client_state(count)
@@ -2063,6 +2370,7 @@ def watch_clients(cfg: dict, stop_event: threading.Event,
     finally:
         set_inhibitor(False)
         release_privacy()
+        adaptive_restore()
         publish_client_state(0)
 
 
@@ -2336,7 +2644,9 @@ def _display_menu(cfg: dict) -> bool:
         if choice == "0":
             return dirty
         if choice == "1":
-            cap["mode"] = "single" if cap.get("mode", "all") == "all" else "all"
+            modes = ["all", "single", "adaptive"]
+            current = cap.get("mode", "all")
+            cap["mode"] = modes[(modes.index(current) + 1) % len(modes)] if current in modes else "single"
             print(f"Capture mode: {cap['mode']}")
             dirty = True
         elif choice == "2":
@@ -2350,7 +2660,8 @@ def _display_menu(cfg: dict) -> bool:
             try:
                 chosen = outputs[int(raw) - 1]
                 cap["output"] = str(chosen.get("name"))
-                cap["mode"] = "single"
+                if cap.get("mode") not in ("single", "adaptive"):
+                    cap["mode"] = "single"
                 dirty = True
             except (ValueError, IndexError):
                 print("Invalid output.")

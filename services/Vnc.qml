@@ -41,6 +41,7 @@ Singleton {
     property bool screenHidden: false
     property string hideMode: ""
     property string hideOutput: ""
+    property var adaptive: ({ active: false, target: "", width: null, height: null })
     readonly property string clientStatePath:
         `${Quickshell.env("XDG_RUNTIME_DIR") || "/run/user/1000"}/end4pc-vnc-clients.json`
     property bool serviceActive: false
@@ -83,6 +84,7 @@ Singleton {
         root.fingerprint = s.fingerprint ?? ""
         root.headless = s.headless ?? ""
         root.hostname = s.hostname ?? ""
+        root.adaptive = s.adaptive ?? ({ active: false, target: "", width: null, height: null })
         root.versionText = s.version?.wayvnc ?? ""
         const livePort = Number(s.config?.network?.port ?? 0)
         root.configPort = Number.isFinite(livePort) && livePort > 0 ? livePort : 0
@@ -268,7 +270,8 @@ Singleton {
                 configPort: root.configPort,
                 screenHidden: root.screenHidden,
                 hideMode: root.hideMode,
-                hideOutput: root.hideOutput
+                hideOutput: root.hideOutput,
+                adaptive: root.adaptive
             });
         }
 

@@ -31,10 +31,11 @@ ContentPage {
 
     readonly property var captureOptions: [
         { displayName: Translation.tr("All monitors"), icon: "desktop_windows", value: "all" },
-        { displayName: Translation.tr("Single monitor"), icon: "monitor", value: "single" }
+        { displayName: Translation.tr("Single monitor"), icon: "monitor", value: "single" },
+        { displayName: Translation.tr("Adaptive (fit device)"), icon: "fit_screen", value: "adaptive" }
     ]
 
-    readonly property bool unsupportedMode: !["all", "single"].includes(page.get("capture.mode", "all"))
+    readonly property bool unsupportedMode: !["all", "single", "adaptive"].includes(page.get("capture.mode", "all"))
     readonly property bool pamMode: page.get("network.pam", false)
     readonly property bool authOff: !page.get("network.auth", true)
     readonly property bool tlsMode: !!page.get("network.tls", false)
@@ -396,7 +397,7 @@ ContentPage {
                     Layout.fillWidth: true
                     visible: page.unsupportedMode
                     materialIcon: "warning"
-                    text: Translation.tr("The configured capture mode is not supported. Choose All monitors or Single monitor and apply.")
+                    text: Translation.tr("The configured capture mode is not supported. Choose All monitors, Single monitor or Adaptive and apply.")
                 }
 
                 ConfigSelectionArray {
@@ -407,16 +408,39 @@ ContentPage {
                     onSelected: value => page.set("capture.mode", value)
                 }
 
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: page.get("capture.mode", "all") === "adaptive"
+                    text: Translation.tr("Captures the selected monitor and resizes it to the connecting device's requested resolution. The original mode is restored when the last client disconnects.")
+                    color: Appearance.colors.colSubtext
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    wrapMode: Text.Wrap
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: Vnc.adaptive?.active === true
+                    text: Translation.tr("Adaptive capture active: %1 → %2×%3")
+                        .arg(Vnc.adaptive?.target ?? "")
+                        .arg(Vnc.adaptive?.width ?? 0)
+                        .arg(Vnc.adaptive?.height ?? 0)
+                    color: Appearance.colors.colPrimary
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    wrapMode: Text.Wrap
+                }
+
                 ConfigComboBox {
                     Layout.fillWidth: true
                     buttonIcon: "monitor"
                     text: Translation.tr("Output")
-                    description: Translation.tr("Used when capture is limited to one monitor.")
+                    description: page.get("capture.mode", "all") === "adaptive"
+                        ? Translation.tr("Source monitor for adaptive capture.")
+                        : Translation.tr("Used when capture is limited to one monitor.")
                     fieldWidth: 280
                     fixedWidth: true
                     model: page.outputOptions
                     currentValue: page.get("capture.output", "")
-                    enabled: page.get("capture.mode", "all") === "single"
+                    enabled: ["single", "adaptive"].includes(page.get("capture.mode", "all"))
                     onSelected: value => page.set("capture.output", value)
                 }
 
@@ -472,6 +496,7 @@ ContentPage {
                     id: resizeSwitch
                     buttonIcon: "aspect_ratio"
                     text: Translation.tr("Disable client-driven resizing")
+                    enabled: page.get("capture.mode", "all") !== "adaptive"
                     checked: page.get("encoding.disableResizing", false)
                     onUserToggled: value => page.set("encoding.disableResizing", value)
 
