@@ -236,6 +236,92 @@ class SessionLayoutTests(unittest.TestCase):
         running = {"zen-bin"}
         self.assertFalse(layout.command_running("zen", running))
 
+    @staticmethod
+    def zen_client(workspace="6", monitor=0, fullscreen=1):
+        return {
+            "class": "zen",
+            "workspace": {"name": workspace},
+            "monitor": monitor,
+            "floating": False,
+            "fullscreen": fullscreen,
+            "at": [10, 20],
+            "size": [800, 600],
+        }
+
+    def test_excluded_windows_records_kitty_and_zen(self):
+        # kitty and zen are both excluded from the hypr-persist daemon:
+        # kitty because the daemon reapplies its fullscreen flag, zen
+        # because launching it once per saved window duplicated every
+        # window. The custom layer records both placements itself.
+        clients = json.dumps([
+            self.kitty_client(workspace="1"),
+            self.zen_client(workspace="6"),
+            self.zen_client(workspace="special:minimized"),
+            {"class": "codium", "workspace": {"name": "12"}, "monitor": 0},
+        ])
+        monitors = json.dumps([{"id": 0, "name": "eDP-1"}])
+        windows = layout.excluded_windows(clients, monitors)
+        self.assertEqual([w["app_id"] for w in windows], ["kitty", "zen"])
+        self.assertEqual(windows[1]["workspace"], "6")
+        self.assertEqual(windows[1]["launch_cmd"], "/opt/zen-browser-bin/zen-bin")
+        # A maximized browser must not come back maximized over every app.
+        self.assertIs(windows[1]["fullscreen"], False)
+
+    def test_terminal_snapshot_includes_zen_placement(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "end4pc-terminal.toml"
+        clients = json.dumps([self.kitty_client(), self.zen_client()])
+        monitors = json.dumps([{"id": 0, "name": "eDP-1"}])
+        self.assertEqual(layout.write_terminal_snapshot(path, clients, monitors), 2)
+        self.assertEqual([w["app_id"] for w in layout.read_windows(path)],
+                         ["kitty", "zen"])
+
+    def test_inject_terminal_windows_records_zen_once(self):
+        # The daemon restore at next login launches one process per entry
+        # in last.toml, and zen is single-instance: injecting two zen
+        # windows would relaunch it twice (the duplicate-window bug).
+        # The sidecar snapshot keeps every zen placement for silent
+        # moves; the injected session gets exactly one zen entry.
+        path = self.session_file(
+            '[[window]]\napp_id = "codium"\nlaunch_cmd = "/usr/bin/codium"\n'
+            'workspace = "12"\nmonitor = "eDP-1"\n'
+        )
+        clients = json.dumps([self.zen_client(workspace="6"),
+                              self.zen_client(workspace="11")])
+        monitors = json.dumps([{"id": 0, "name": "eDP-1"}])
+        self.assertEqual(layout.inject_terminal_windows(path, clients, monitors), 1)
+        self.assertEqual(layout.inject_terminal_windows(path, clients, monitors), 0)
+        windows = layout.read_windows(path)
+        self.assertEqual([w["app_id"] for w in windows], ["codium", "zen"])
+        self.assertEqual(windows[1]["workspace"], "6")
+
+    def test_misplaced_windows_moves_a_window_on_the_wrong_workspace(self):
+        windows = [
+            {"app_id": "zen", "launch_cmd": "/opt/zen-browser-bin/zen-bin",
+             "workspace": "6", "monitor": "eDP-1"},
+        ]
+        clients = json.dumps([
+            {"class": "zen", "address": "0xabc", "workspace": {"name": "1"}},
+        ])
+        moves = layout.misplaced_windows(windows, clients)
+        self.assertEqual(moves, [{"app_id": "zen", "address": "0xabc", "workspace": "6"}])
+
+    def test_misplaced_windows_leaves_correct_and_stashed_windows_alone(self):
+        windows = [
+            {"app_id": "zen", "launch_cmd": "/opt/zen-browser-bin/zen-bin",
+             "workspace": "6", "monitor": "eDP-1"},
+        ]
+        correct = json.dumps([
+            {"class": "zen", "address": "0xabc", "workspace": {"name": "6"}},
+        ])
+        self.assertEqual(layout.misplaced_windows(windows, correct), [])
+        stashed = json.dumps([
+            {"class": "zen", "address": "0xabc",
+             "workspace": {"name": "special:minimized"}},
+        ])
+        self.assertEqual(layout.misplaced_windows(windows, stashed), [])
+
 
 if __name__ == "__main__":
     unittest.main()

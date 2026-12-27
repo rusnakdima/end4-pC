@@ -19,6 +19,22 @@ class PersistTerminalExclusionTest(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertIn('"^kitty$"', match.group(1))
 
+    def test_zen_and_greeter_are_excluded_and_restore_is_quiet(self):
+        # zen excluded: the daemon launched it once per saved window and
+        # the racing instances duplicated every window; the custom layer
+        # records its placement periodically and launches it once,
+        # silently. The greeter is not a user-session window; tracked
+        # greeter entries otherwise relaunch sddm-greeter-qt6 at login.
+        # restore_layout off: the upstream layout reconstruction switches
+        # workspaces and focuses windows; the simple restore execs on the
+        # saved workspace silently, which is the quiet behaviour wanted.
+        text = TEMPLATE.read_text()
+        match = re.search(r"exclude\s*=\s*\[([\s\S]*?)\]", text)
+        self.assertIsNotNone(match)
+        self.assertIn('"^zen$"', match.group(1))
+        self.assertIn('"^sddm-greeter.*"', match.group(1))
+        self.assertRegex(text, r"restore_layout\s*=\s*false")
+
     def test_terminal_restore_is_handled_by_the_custom_layer(self):
         # Excluded from the daemon does not mean never restored: sessionctl
         # records open kitty windows (fullscreen stripped) at save/prepare

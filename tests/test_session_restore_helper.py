@@ -323,6 +323,7 @@ class SessionLayoutRestoreTests(unittest.TestCase):
             "  '-j clients') printf '%s\\n' " + shlex.quote(clients) + " ;;\n"
             "  '-j getoption misc:focus_on_activate') "
             "printf '%s\\n' '{\"bool\": true}' ;;\n"
+            "  '-j activeworkspace') printf '%s\\n' '{\"name\":\"1\",\"id\":1}' ;;\n"
         )
         if fail_dispatch:
             body += "  'dispatch hl.dsp.workspace.move({ workspace = \"1\", monitor = \"eDP-1\" })') exit 1 ;;\n"
@@ -447,11 +448,14 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         result = self.run_helper("restore", binary=binary, hyprctl=hyprctl)
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = log.read_text()
-        self.assertIn("keyword misc:focus_on_activate false", calls)
+        # Hyprland 0.57 (Lua config) treats `hyprctl keyword` as an unknown
+        # request; the working form is hl.config via eval.
+        self.assertIn("eval hl.config({ misc = { focus_on_activate = false } })", calls)
         self.assertIn('hl.dsp.workspace.move({ workspace = "1", monitor = "eDP-1" })', calls)
         self.assertIn('hl.exec_cmd("/opt/zen/zen", { workspace = "11 silent" })', calls)
-        self.assertTrue(calls.rstrip().endswith("keyword misc:focus_on_activate true"),
-                        calls)
+        self.assertTrue(calls.rstrip().endswith(
+            "eval hl.config({ misc = { focus_on_activate = true } })"),
+            calls)
 
     def test_reconcile_rebinds_and_relaunches_without_calling_hypr_persist(self):
         (self.sessions / "last.toml").write_text(self.SESSION)
@@ -471,6 +475,62 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertIn('hl.dsp.workspace.move({ workspace = "1", monitor = "eDP-1" })', calls)
         self.assertIn('hl.exec_cmd("/opt/zen/zen", { workspace = "11 silent" })', calls)
 
+    def test_reconcile_launches_single_instance_browser_once(self):
+        # zen is single-instance (remote): launching it once per saved
+        # window opens a second window in the same browser instead of
+        # restoring the second saved window's tabs, so two saved zen
+        # windows must still produce exactly one launch. The browser's
+        # own session restore brings back its remaining windows.
+        (self.sessions / "last.toml").write_text(
+            "[[window]]\n"
+            'app_id = "zen"\n'
+            'launch_cmd = "/opt/zen-browser-bin/zen-bin"\n'
+            'workspace = "6"\n'
+            'monitor = "eDP-1"\n'
+            "\n"
+            "[[window]]\n"
+            'app_id = "zen"\n'
+            'launch_cmd = "/opt/zen-browser-bin/zen-bin"\n'
+            'workspace = "11"\n'
+            'monitor = "DP-2"\n'
+        )
+        binary = self.fake_binary()
+        hyprctl, log = self.fake_hyprctl(clients="[]")
+        result = self.run_helper("reconcile", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = log.read_text()
+        self.assertEqual(
+            calls.count('hl.exec_cmd("/opt/zen-browser-bin/zen-bin", { workspace = "6 silent" })'),
+            1)
+        self.assertNotIn('workspace = "11 silent"', calls)
+
+    def test_reconcile_moves_a_misplaced_browser_window_silently(self):
+        # A remote launch ignores the silent-workspace exec rule and lands
+        # on the running instance's workspace. The saved zen window then
+        # exists but on the wrong workspace: move it silently instead of
+        # launching the browser again.
+        (self.sessions / "last.toml").write_text(
+            "[[window]]\n"
+            'app_id = "zen"\n'
+            'launch_cmd = "/opt/zen-browser-bin/zen-bin"\n'
+            'workspace = "6"\n'
+            'monitor = "eDP-1"\n'
+        )
+        entry = self.proc / "100"
+        entry.mkdir()
+        (entry / "cmdline").write_bytes(b"/opt/zen-browser-bin/zen-bin\0")
+        binary = self.fake_binary()
+        clients = '[{"class":"zen","address":"0xabc","workspace":{"name":"1"}}]'
+        hyprctl, log = self.fake_hyprctl(clients=clients)
+        result = self.run_helper("reconcile", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = log.read_text()
+        self.assertIn(
+            'hl.dsp.window.move({ workspace = "6", follow = false, window = "address:0xabc" })',
+            calls)
+        self.assertNotIn("hl.exec_cmd", calls,
+                         "a live window on the wrong workspace is moved, not relaunched")
+
     def test_restore_without_hyprctl_still_succeeds(self):
         (self.sessions / "last.toml").write_text(self.SESSION)
         binary = self.fake_binary()
@@ -486,7 +546,7 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         result = self.run_helper("restore", binary=binary, hyprctl=hyprctl)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(log.read_text().rstrip().endswith(
-            "keyword misc:focus_on_activate true"))
+            "eval hl.config({ misc = { focus_on_activate = true } })"))
 
     def test_restore_holds_and_releases_the_idle_inhibitor(self):
         (self.sessions / "last.toml").write_text(self.SESSION)

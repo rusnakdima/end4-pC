@@ -76,6 +76,18 @@ def render_file(existing: str, block: str) -> str:
 TERMINAL_CLASS = "kitty"
 TERMINAL_LAUNCH_CMD = "kitty"
 
+ZEN_CLASS = "zen"
+ZEN_LAUNCH_CMD = "/opt/zen-browser-bin/zen-bin"
+
+# Classes excluded from the hypr-persist daemon but recorded and restored by
+# this layer instead: kitty (the daemon reapplies its fullscreen flag) and
+# zen (launching it once per saved window duplicated every window; it is
+# single-instance and restores its own tabs, so reconcile launches it once).
+EXCLUDED_CLASSES = {
+    TERMINAL_CLASS: TERMINAL_LAUNCH_CMD,
+    ZEN_CLASS: ZEN_LAUNCH_CMD,
+}
+
 
 def _monitor_names(monitors_json: str) -> dict:
     try:
@@ -86,13 +98,12 @@ def _monitor_names(monitors_json: str) -> dict:
         return {}
 
 
-def terminal_windows(clients_json: str, monitors_json: str = "") -> list[dict]:
-    """Open kitty windows from `hyprctl -j clients`, safe to reopen.
+def _recorded_windows(clients_json: str, monitors_json: str,
+                      classes: dict[str, str]) -> list[dict]:
+    """Open windows of `classes` from `hyprctl -j clients`, safe to reopen.
 
-    kitty is excluded from hypr-persist (the daemon reapplies a saved
-    fullscreen flag, reopening a maximized terminal over every app), so
-    the custom layer records it instead — always with fullscreen off.
-    Windows on special workspaces (minimized stash) are not restored.
+    Fullscreen is always stripped (reopening maximized covers every app)
+    and windows on special workspaces (minimized stash) are not restored.
     """
     try:
         clients = json.loads(clients_json or "[]")
@@ -101,15 +112,15 @@ def terminal_windows(clients_json: str, monitors_json: str = "") -> list[dict]:
     names = _monitor_names(monitors_json)
     windows = []
     for client in clients:
-        if not isinstance(client, dict) or client.get("class") != TERMINAL_CLASS:
+        if not isinstance(client, dict) or client.get("class") not in classes:
             continue
         workspace = client.get("workspace") or {}
         name = str(workspace.get("name", "")) if isinstance(workspace, dict) else str(workspace)
         if not name or name.startswith("special:"):
             continue
         windows.append({
-            "app_id": TERMINAL_CLASS,
-            "launch_cmd": TERMINAL_LAUNCH_CMD,
+            "app_id": client["class"],
+            "launch_cmd": classes[client["class"]],
             "workspace": name,
             "monitor": names.get(client.get("monitor"), ""),
             "floating": bool(client.get("floating")),
@@ -118,6 +129,30 @@ def terminal_windows(clients_json: str, monitors_json: str = "") -> list[dict]:
             "size": [int(v) for v in client.get("size", [])[:2]] if client.get("size") else [],
         })
     return windows
+
+
+def terminal_windows(clients_json: str, monitors_json: str = "") -> list[dict]:
+    """Open kitty windows from `hyprctl -j clients`, safe to reopen.
+
+    kitty is excluded from hypr-persist (the daemon reapplies a saved
+    fullscreen flag, reopening a maximized terminal over every app), so
+    the custom layer records it instead — always with fullscreen off.
+    Windows on special workspaces (minimized stash) are not restored.
+    """
+    return _recorded_windows(clients_json, monitors_json,
+                             {TERMINAL_CLASS: TERMINAL_LAUNCH_CMD})
+
+
+def excluded_windows(clients_json: str, monitors_json: str = "") -> list[dict]:
+    """Open windows of the daemon-excluded classes (kitty, zen).
+
+    zen is excluded because the daemon launched it once per saved window
+    and the racing instances duplicated every window. Recording only its
+    placement here lets reconcile relaunch it exactly once and silently
+    move misplaced windows onto their saved workspaces; zen restores its
+    own tabs and windows.
+    """
+    return _recorded_windows(clients_json, monitors_json, EXCLUDED_CLASSES)
 
 
 def _toml_value(value) -> str:
@@ -142,23 +177,34 @@ def render_terminal_block(windows: list[dict]) -> str:
 
 def inject_terminal_windows(path: Path, clients_json: str,
                             monitors_json: str = "") -> int:
-    """Append open kitty windows the file does not already record.
+    """Append open excluded-class (kitty, zen) windows the file lacks.
 
     Matching is a multiset over (app_id, workspace, monitor), so running
     this twice with the same clients appends nothing the second time.
     Returns the number of windows appended.
+
+    zen is appended at most once: the daemon restore at next login
+    launches one process per entry in this file, and zen is
+    single-instance — a second entry would open a duplicate window
+    instead of restoring the second saved window (the sidecar snapshot
+    still records every zen placement for silent moves at reconcile).
     """
     existing = read_windows(path) if path.exists() else []
     counts = collections.Counter(
         (w.get("app_id", ""), w.get("workspace", ""), w.get("monitor", ""))
-        for w in existing if w.get("app_id") == TERMINAL_CLASS
+        for w in existing if w.get("app_id") in EXCLUDED_CLASSES
     )
+    zen_present = any(w.get("app_id") == ZEN_CLASS for w in existing)
     appended = []
-    for window in terminal_windows(clients_json, monitors_json):
+    for window in excluded_windows(clients_json, monitors_json):
         key = (window["app_id"], window["workspace"], window["monitor"])
         if counts[key] > 0:
             counts[key] -= 1
             continue
+        if window["app_id"] == ZEN_CLASS:
+            if zen_present:
+                continue
+            zen_present = True
         appended.append(window)
     if not appended:
         return 0
@@ -170,19 +216,26 @@ def inject_terminal_windows(path: Path, clients_json: str,
     return len(appended)
 
 
+# Name kept for the CLI subcommand and existing callers.
+inject_excluded_windows = inject_terminal_windows
+
+
 def write_terminal_snapshot(path: Path, clients_json: str,
                             monitors_json: str = "") -> int:
-    """Rewrite the periodic kitty sidecar from the current clients.
+    """Rewrite the periodic excluded-apps sidecar from the current clients.
 
     Unlike inject (one-shot at save time, into a file the daemon will
-    overwrite), the sidecar is ours alone: a closed terminal disappears
-    from it at the next snapshot instead of being resurrected at login.
+    overwrite), the sidecar is ours alone: a closed app disappears from
+    it at the next snapshot instead of being resurrected at login.
     """
-    windows = terminal_windows(clients_json, monitors_json)
+    windows = excluded_windows(clients_json, monitors_json)
     text = '[session]\nname = "terminal"\n\n' + render_terminal_block(windows)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return len(windows)
+
+
+write_excluded_snapshot = write_terminal_snapshot
 
 
 def merge_windows(base: list[dict[str, str]],
@@ -325,6 +378,52 @@ def missing_windows(windows: list[dict[str, str]], clients_json: str,
     return missing
 
 
+def misplaced_windows(windows: list[dict[str, str]],
+                      clients_json: str) -> list[dict[str, str]]:
+    """Saved windows that are live but on the wrong workspace.
+
+    Remote launches (zen/firefox) ignore the silent-workspace exec rule
+    and land on the running instance's workspace, and a relaunched app can
+    map before its workspace rule applies. Those windows exist, so they
+    must be moved silently rather than relaunched again. Matching is by
+    multiset over (app_id, workspace); clients on special workspaces are
+    left alone (a minimized stash must not be pulled back out).
+    """
+    try:
+        clients = json.loads(clients_json or "[]")
+    except (TypeError, ValueError):
+        clients = []
+    pool: dict[str, list[dict[str, str]]] = {}
+    for client in clients:
+        if not isinstance(client, dict):
+            continue
+        klass = str(client.get("class", ""))
+        address = str(client.get("address", ""))
+        workspace = client.get("workspace") or {}
+        name = str(workspace.get("name", "")) if isinstance(workspace, dict) else str(workspace)
+        if not klass or not address or not name or name.startswith("special:"):
+            continue
+        pool.setdefault(klass, []).append({"address": address, "workspace": name})
+
+    moves = []
+    for window in windows:
+        if not window.get("launch_cmd", "").strip():
+            continue
+        klass = window.get("app_id", "")
+        target = window.get("workspace", "")
+        candidates = pool.get(klass, [])
+        exact = next((i for i, c in enumerate(candidates)
+                      if c["workspace"] == target), None)
+        if exact is not None:
+            candidates.pop(exact)
+            continue
+        if candidates:
+            moved = candidates.pop(0)
+            moves.append({"app_id": klass, "address": moved["address"],
+                          "workspace": target})
+    return moves
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -347,15 +446,21 @@ def main() -> None:
     missing.add_argument("--proc-root", type=Path, default=None,
                          help="treat apps with a live process here as pending (e.g. /proc)")
 
-    inject = sub.add_parser("inject-terminal", help="record open kitty windows in a session file")
+    inject = sub.add_parser("inject-terminal", help="record open kitty/zen windows in a session file")
     inject.add_argument("--session", required=True, type=Path)
     inject.add_argument("--clients-json", default="[]")
     inject.add_argument("--monitors-json", default="")
 
-    snapshot = sub.add_parser("snapshot-terminal", help="rewrite the kitty sidecar snapshot")
+    snapshot = sub.add_parser("snapshot-terminal", help="rewrite the kitty/zen sidecar snapshot")
     snapshot.add_argument("--file", required=True, type=Path)
     snapshot.add_argument("--clients-json", default="[]")
     snapshot.add_argument("--monitors-json", default="")
+
+    misplaced = sub.add_parser("misplaced", help="list live windows on the wrong workspace")
+    misplaced.add_argument("--session", required=True, type=Path)
+    misplaced.add_argument("--extra-session", type=Path, default=None,
+                           help="also consider this file's windows (terminal sidecar)")
+    misplaced.add_argument("--clients-json", default="[]")
 
     args = parser.parse_args()
 
@@ -367,7 +472,7 @@ def main() -> None:
         return
 
     windows = read_windows(args.session)
-    if args.command == "missing" and args.extra_session is not None \
+    if args.command in ("missing", "misplaced") and args.extra_session is not None \
             and args.extra_session.exists():
         windows = merge_windows(windows, read_windows(args.extra_session))
 
@@ -392,6 +497,8 @@ def main() -> None:
     elif args.command == "missing":
         running = running_executables(args.proc_root) if args.proc_root else None
         print(json.dumps(missing_windows(windows, args.clients_json, args.live, running)))
+    elif args.command == "misplaced":
+        print(json.dumps(misplaced_windows(windows, args.clients_json)))
 
 
 if __name__ == "__main__":

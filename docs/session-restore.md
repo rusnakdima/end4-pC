@@ -87,6 +87,8 @@ them.
 - `restore_on_start = true` restores the `last` session at login; the checkbox
   flips it.
 - `per_window_launch = true` launches one process per window.
+- `restore_layout = false` (seeded) selects the quiet simple restore; see
+  below.
 - `save_interval` controls how often the daemon writes `last.toml`.
 - Add window classes to `[rules] exclude` for transient windows you never want
   to restore (portals, polkit prompts are excluded by default).
@@ -118,6 +120,35 @@ therefore never relaunches a window whose app process is already alive (it
 scans `/proc`), which is what used to open apps twice right after login. The
 terminal sidecar is merged with the snapshot by multiset, so a terminal that is
 both in `last.toml` and the sidecar is only counted once.
+
+### Quiet restore
+
+Restore is quiet: apps come up in the background, on their saved workspaces,
+without switching to them or taking focus.
+
+- `restore_layout = false` in the seeded config. Upstream's dwindle/master
+  reconstruction dispatches `workspace <n>` and `focuswindow` per window while
+  rebuilding split trees; the simple restore instead execs each app with
+  `[workspace <n> silent]`. Tiled windows arrange themselves in launch order
+  on their own workspace, which matches the usual one-app-per-workspace
+  layout.
+- Reconcile suppresses activation for its pass with
+  `hl.config({ misc = { focus_on_activate = false } })` — the legacy
+  `hyprctl keyword` form is a no-op ("unknown request") on Hyprland 0.57's
+  Lua config — and restores the prior value afterwards. It also remembers
+  the workspace that was active when the restore started and returns there
+  if anything switched away.
+- A window that appears on the wrong workspace anyway (single-instance
+  browsers ignore the silent exec rule when launched remotely, landing on
+  the running instance's workspace) is moved silently (`follow = false`)
+  instead of being relaunched.
+- `zen` is excluded from the daemon, like `kitty`: the daemon launched it
+  once per saved window and the racing instances duplicated every window.
+  Its placement is recorded in the periodic sidecar (fullscreen stripped)
+  and reconcile launches it exactly once; zen restores its own tabs and
+  windows. `sddm-greeter` is excluded as well — it is not a user-session
+  window, and tracked greeter entries otherwise relaunch the greeter at
+  login.
 
 ## Lock screen during restore
 

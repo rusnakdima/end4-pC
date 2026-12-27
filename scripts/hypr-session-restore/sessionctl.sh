@@ -15,7 +15,7 @@
 #   delete <name>   remove a snapshot
 #   set-restore on|off   toggle restore_on_start in the TOML config
 #   prepare-exit on|off  set the flag, then save when enabled
-#   snapshot-terminal   rewrite the periodic kitty sidecar snapshot
+#   snapshot-terminal   rewrite the periodic excluded-apps (kitty, zen) sidecar
 #   inhibit-start/stop   take/release the idle inhibitor held during restore
 #
 # Overrides (used by the tests and by alternate hypr-persist configs):
@@ -36,11 +36,11 @@ CONFIG="${HYPERSIST_CONFIG:-${HOME:-/tmp}/.config/hypr/hypr-persist.toml}"
 HYPRCTL="${HYPRCTL_BIN:-hyprctl}"
 WORKSPACES_FILE="${HYPRLAND_WORKSPACES_FILE:-${HOME:-/tmp}/.config/hypr/hyprland/shellOverrides/sessionWorkspaces.lua}"
 LAYOUT_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/layout.py"
-# Periodic terminal snapshot, outside SESSION_DIR so `list` never shows it
-# as a named session. Written by the shell service every minute; merged
-# into reconcile for the unnamed "last" session only, so shutdown paths
-# that skip prepare-exit still restore kitty (60 s stale, like the
-# daemon's own autosaves).
+# Periodic snapshot of the daemon-excluded apps (kitty, zen), outside
+# SESSION_DIR so `list` never shows it as a named session. Written by the
+# shell service every minute; merged into reconcile for the unnamed "last"
+# session only, so shutdown paths that skip prepare-exit still restore
+# them (60 s stale, like the daemon's own autosaves).
 TERMINAL_SIDECAR="${END4PC_TERMINAL_SIDECAR:-$(dirname "$SESSION_DIR")/end4pc-terminal.toml}"
 
 emit() { printf '%s\n' "$1"; }
@@ -62,10 +62,11 @@ write_workspace_rules() {
         --monitors-json "$monitors" --file "$WORKSPACES_FILE" >/dev/null 2>&1
 }
 
-# kitty is excluded in hypr-persist.toml (the daemon would reopen a
-# maximized terminal over every app), so record open terminals ourselves,
+# kitty and zen are excluded in hypr-persist.toml (the daemon would reopen
+# a maximized terminal over every app, and launch the single-instance
+# browser once per saved window), so record their placement ourselves,
 # always tiled. Missing hyprctl (offline tests) is not an error.
-inject_terminal() {
+inject_excluded() {
     local session="$1" clients monitors
     clients=$("$HYPRCTL" -j clients 2>/dev/null) || return 0
     [[ -n "$clients" ]] || return 0
@@ -112,6 +113,9 @@ INHIBIT_MAXSEC="${SESSIONCTL_INHIBIT_MAXSEC:-900}"
 INHIBIT_HELD=0
 FOCUS_PRIOR=""
 FOCUS_RESTORE_PENDING=0
+# Workspace the user was on when a restore started; the EXIT trap returns
+# there so a restore never leaves the session on some other workspace.
+RESTORE_START_WS=""
 
 inhibit_stop() {
     [[ -n "${SESSIONCTL_NO_INHIBIT:-}" ]] && return 0
@@ -132,11 +136,40 @@ inhibit_start() {
     INHIBIT_HELD=1
 }
 
-# Single EXIT trap: always hand focus_on_activate back and release the idle
-# inhibitor, even when a pass fails halfway.
+# Hyprland 0.57 (Lua config): `hyprctl keyword` is a no-op ("unknown
+# request"), the working form is hl.config via eval. Fall back to keyword
+# for older compositors that still honour it.
+set_focus_on_activate() {
+    local value="$1"
+    if "$HYPRCTL" eval "hl.config({ misc = { focus_on_activate = $value } })" >/dev/null 2>&1; then
+        return 0
+    fi
+    "$HYPRCTL" keyword misc:focus_on_activate "$value" >/dev/null 2>&1 || true
+}
+
+active_workspace_name() {
+    "$HYPRCTL" -j activeworkspace 2>/dev/null | python3 -c 'import json,sys
+try: print(json.load(sys.stdin).get("name",""))
+except Exception: pass' 2>/dev/null
+}
+
+capture_start_workspace() {
+    [[ -n "$RESTORE_START_WS" ]] || RESTORE_START_WS="$(active_workspace_name)"
+}
+
+# Single EXIT trap: return to the starting workspace, hand
+# focus_on_activate back and release the idle inhibitor, even when a pass
+# fails halfway.
 cleanup_restore() {
+    if [[ -n "${RESTORE_START_WS:-}" ]]; then
+        local now_ws
+        now_ws="$(active_workspace_name)"
+        if [[ -n "$now_ws" && "$now_ws" != "$RESTORE_START_WS" ]]; then
+            "$HYPRCTL" dispatch "hl.dsp.focus({ workspace = $(lua_quote "$RESTORE_START_WS") })" >/dev/null 2>&1 || true
+        fi
+    fi
     if [[ $FOCUS_RESTORE_PENDING == 1 && -n "$FOCUS_PRIOR" ]]; then
-        "$HYPRCTL" keyword misc:focus_on_activate "$FOCUS_PRIOR" >/dev/null 2>&1 || true
+        set_focus_on_activate "$FOCUS_PRIOR"
         FOCUS_RESTORE_PENDING=0
     fi
     if [[ $INHIBIT_HELD == 1 ]]; then
@@ -177,8 +210,10 @@ wait_until_unlocked() {
 # Waits for unlock first, then makes up to RECONCILE_PASSES passes, each
 # relaunched window only once per invocation so slow apps are not duplicated.
 reconcile_restore() {
-    local session="$1" monitors clients prior ws mon missing pass relaunched_this key
+    local session="$1" monitors clients prior ws mon missing pass relaunched_this key app cmd
+    local moves maddr mws
     inhibit_start
+    capture_start_workspace
     wait_until_unlocked || true
 
     monitors=$("$HYPRCTL" -j monitors 2>/dev/null) || return 0
@@ -191,9 +226,10 @@ except Exception: print("true")' 2>/dev/null)
     [[ -n "$prior" ]] || prior=true
     FOCUS_PRIOR="$prior"
     FOCUS_RESTORE_PENDING=1
-    "$HYPRCTL" keyword misc:focus_on_activate false >/dev/null 2>&1 || true
+    set_focus_on_activate false
 
     local -A relaunched=()
+    local -A launched_single=()
     for ((pass = 1; pass <= RECONCILE_PASSES; pass++)); do
         clients=$("$HYPRCTL" -j clients 2>/dev/null) || clients="[]"
         [[ -n "$clients" ]] || clients="[]"
@@ -218,7 +254,29 @@ for w in windows:
 PY
         )
 
-        # The periodic terminal sidecar only belongs to the unnamed
+        # Windows that came up on the wrong workspace are moved silently
+        # (follow = false), never relaunched. This matters for
+        # single-instance browsers: a remote launch ignores the silent
+        # exec rule below and lands on the running instance's workspace.
+        misplaced_args=(misplaced --session "$session" --clients-json "$clients")
+        if [[ "$session" == "$SESSION_DIR/last.toml" && -f "$TERMINAL_SIDECAR" ]]; then
+            misplaced_args+=(--extra-session "$TERMINAL_SIDECAR")
+        fi
+        moves=$(python3 "$LAYOUT_PY" "${misplaced_args[@]}" 2>/dev/null) || moves="[]"
+        while IFS=$'\t' read -r app maddr mws; do
+            [[ -n "$maddr" && -n "$mws" ]] || continue
+            "$HYPRCTL" dispatch "hl.dsp.window.move({ workspace = $(lua_quote "$mws"), follow = false, window = $(lua_quote "address:$maddr") })" >/dev/null 2>&1 || true
+        done < <(printf '%s' "$moves" | python3 -c 'import json,sys
+try:
+    for m in json.load(sys.stdin):
+        print(str(m.get("app_id","")) + "\t" + str(m.get("address","")) + "\t" + str(m.get("workspace","")))
+except Exception:
+    pass' 2>/dev/null)
+        # Re-read clients so the moves above count as present below.
+        clients=$("$HYPRCTL" -j clients 2>/dev/null) || clients="[]"
+        [[ -n "$clients" ]] || clients="[]"
+
+        # The periodic sidecar only belongs to the unnamed
         # session; a named restore must not gain today's kitty windows.
         missing_args=(missing --session "$session" --clients-json "$clients"
             --proc-root "${END4PC_PROC_ROOT:-/proc}")
@@ -227,8 +285,17 @@ PY
         fi
         missing=$(python3 "$LAYOUT_PY" "${missing_args[@]}" 2>/dev/null) || missing="[]"
         relaunched_this=0
-        while IFS=$'\t' read -r ws cmd; do
+        while IFS=$'\t' read -r app ws cmd; do
             [[ -n "$ws" && -n "$cmd" ]] || continue
+            # Single-instance browsers restore their own remaining windows
+            # after one launch; a second launch only opens another window
+            # in the same browser (and used to duplicate every window).
+            case "$app" in
+                zen|firefox)
+                    [[ -n "${launched_single[$app]:-}" ]] && continue
+                    launched_single[$app]=1
+                    ;;
+            esac
             key="$ws|$cmd"
             [[ -n "${relaunched[$key]:-}" ]] && continue
             relaunched[$key]=1
@@ -238,7 +305,7 @@ PY
         done < <(printf '%s' "$missing" | python3 -c 'import json,sys
 try:
     for w in json.load(sys.stdin):
-        print(str(w.get("workspace","")) + "\t" + str(w.get("launch_cmd","")))
+        print(str(w.get("app_id","")) + "\t" + str(w.get("workspace","")) + "\t" + str(w.get("launch_cmd","")))
 except Exception:
     pass' 2>/dev/null)
 
@@ -385,9 +452,10 @@ case "${1:-}" in
                     # pre-exit snapshot exists, stop the daemon (SIGTERM would
                     # make it save; only SIGKILL prevents that).
                     "$PKILL_BIN" -KILL -x hypr-persist >/dev/null 2>&1 || true
-                    # The daemon just saved without kitty (excluded there);
-                    # record open terminals before anything overwrites it.
-                    inject_terminal "$SESSION_DIR/last.toml"
+                    # The daemon just saved without kitty/zen (excluded
+                    # there); record their placement before anything
+                    # overwrites it.
+                    inject_excluded "$SESSION_DIR/last.toml"
                     if ! write_workspace_rules "$SESSION_DIR/last.toml"; then
                         error="could not write workspace rules"
                     fi
@@ -409,7 +477,10 @@ case "${1:-}" in
         name="${2:-}"
         require_binary
         # Hold the idle inhibitor across a restore (spawn + reconcile); the
-        # EXIT trap releases it on every path below.
+        # EXIT trap releases it on every path below. Capture the starting
+        # workspace before the daemon-side restore so the trap can return
+        # there even if a launched app activates anyway.
+        [[ "$action" == restore ]] && capture_start_workspace
         [[ "$action" == restore ]] && inhibit_start
         rc=0
         if [[ -n "$name" ]]; then
@@ -427,7 +498,7 @@ case "${1:-}" in
         if [[ "$action" == restore ]]; then
             reconcile_restore "$SESSION_DIR/${name:-last}.toml"
         else
-            inject_terminal "$SESSION_DIR/${name:-last}.toml"
+            inject_excluded "$SESSION_DIR/${name:-last}.toml"
             write_workspace_rules "$SESSION_DIR/${name:-last}.toml" || true
         fi
         emit "$(jq -nc --arg action "$action" --arg name "$name" \
@@ -454,7 +525,7 @@ case "${1:-}" in
         ;;
 
     snapshot-terminal)
-        # Periodic kitty sidecar for shutdown paths that skip prepare-exit.
+        # Periodic kitty+zen sidecar for shutdown paths that skip prepare-exit.
         windows=$(python3 "$LAYOUT_PY" snapshot-terminal --file "$TERMINAL_SIDECAR" \
             --clients-json "$(current_clients)" \
             --monitors-json "$(current_monitors)" 2>/dev/null) || windows=0

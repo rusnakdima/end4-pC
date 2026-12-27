@@ -6,7 +6,12 @@ session_dir = "~/.local/share/hypr-persist"
 restore_on_start = true       # reopen the last saved session at login
 per_window_launch = true      # one process per window, not per unique app
 restore_geometry = true       # restore floating window position/size
-restore_layout = true         # dwindle + master tiling reconstruction
+restore_layout = false        # quiet restore: the layout reconstruction switches
+                              # workspaces and focuses windows while rebuilding
+                              # split trees; the simple restore instead execs each
+                              # app on its saved workspace silently, in the
+                              # background. Tiled windows then arrange themselves
+                              # in launch order on their own workspace.
 
 [rules]
 # These are transient system dialogs, not user apps. Restoring them creates
@@ -20,4 +25,13 @@ exclude = [
     # open maximized over the rest of the desktop. SUPER+D still maximizes
     # it when asked.
     "^kitty$",
+    # Zen is single-instance and restores its own tabs/windows. Launching
+    # it once per saved window made the racing instances duplicate every
+    # window, so the custom layer instead records zen placement in the
+    # periodic sidecar and launches it exactly once, silently, moving
+    # misplaced windows onto their saved workspaces.
+    "^zen$",
+    # The greeter is not a user-session window. Tracked greeter entries
+    # otherwise relaunch sddm-greeter-qt6 inside the user session.
+    "^sddm-greeter.*",
 ]
