@@ -234,7 +234,8 @@ Singleton {
         // back after the controller restores the saved level.
         readonly property bool hiddenForVnc: Vnc.screenHidden
             && Vnc.hideMode === "black"
-            && Vnc.hideOutput === monitor.screen.name
+            && ((Vnc.hideOutputs ?? []).includes(monitor.screen.name)
+                || Vnc.hideOutput === monitor.screen.name)
         property bool adoptingHardwareRead: false
 
         onHiddenForVncChanged: {

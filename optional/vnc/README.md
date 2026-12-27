@@ -230,19 +230,22 @@ connected** enabled (default), connecting a client hides the physical screen
 without touching what wayvnc captures:
 
 - If the session is already **locked**, the lock screen is held as-is.
-- Otherwise the **primary monitor** (chosen in **Settings → Displays →
-  Primary monitor**, falling back to the first connected output) has its
-  panel backlight set to 0, or falls back to compositor DPMS off when the
-  monitor exposes no backlight. The compositor keeps rendering normally, so
-  the remote VNC stream stays visible and controllable.
+- Otherwise **every connected physical monitor** is blacked out while the
+  compositor keeps rendering normally, so the remote VNC stream stays visible
+  and controllable:
+  - panels with a sysfs backlight (the internal eDP/LVDS panel) get brightness 0;
+  - monitors without one (external HDMI/DisplayPort) get a zero DRM gamma LUT
+    from the tiny `end4pc-vnc-gamma` helper. The LUT is applied at scanout,
+    after the compositor buffer, so WayVNC captures the normal image while the
+    physical panel shows nothing. Compositor DPMS is only a last-resort
+    fallback when the helper is unavailable.
 - Local keyboards, mice, touchpads and tablets are disabled through
-  `hl.device(...)`; wayvnc's virtual keyboard/pointer stay enabled so remote
-  input keeps working.
-- If physical input happened within the last 2 seconds, nothing is hidden or
-  blocked: an active local user is never interrupted.
-- On the last disconnect the original brightness is restored and the disabled
-  local devices are re-enabled before an optional lock-on-disconnect.
-  The pending privacy state is stored in
+  `hl.device(...)` and also grabbed exclusively at the evdev level, so local
+  input stops while wayvnc's virtual keyboard/pointer keep working. Grabs are
+  released automatically if the controller crashes.
+- On the last disconnect the original brightness is restored, gamma helpers
+  exit (resetting the LUT) and local input is re-enabled before an optional
+  lock-on-disconnect. The pending privacy state is stored in
   `$XDG_RUNTIME_DIR/end4pc-vnc-privacy.json` and recovered on the next start
   if the controller crashes. While the panel is hidden, the shell's brightness
   readback pauses so it cannot overwrite the saved level with the temporary

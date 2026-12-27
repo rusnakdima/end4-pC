@@ -25,6 +25,13 @@ TestCase {
         compare(Vnc.screenHidden, true);
         compare(Vnc.hideMode, "black");
         compare(Vnc.hideOutput, "eDP-1");
+        Vnc.handleClientState(JSON.stringify({
+            connected: true, count: 1, screenHidden: true,
+            hideMode: "black", hideOutput: "eDP-1, DP-2",
+            hideOutputs: ["eDP-1", "DP-2"]
+        }));
+        compare(Vnc.hideOutputs.length, 2);
+        compare(Vnc.hideOutputs[1], "DP-2");
     }
 
     function test_client_state_resets_privacy_fields_when_disconnected() {

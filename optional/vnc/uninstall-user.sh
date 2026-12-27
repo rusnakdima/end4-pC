@@ -9,7 +9,7 @@ if [[ "${EUID}" -eq 0 ]]; then
 fi
 
 systemctl --user disable --now wayvnc.service 2>/dev/null || true
-rm -f "$HOME/.config/systemd/user/wayvnc.service" "$HOME/.local/bin/end4pc-vnc"
+rm -f "$HOME/.config/systemd/user/wayvnc.service" "$HOME/.local/bin/end4pc-vnc" "$HOME/.local/bin/end4pc-vnc-gamma"
 systemctl --user daemon-reload 2>/dev/null || true
 
 if [[ "${1:-}" == "--purge" ]]; then

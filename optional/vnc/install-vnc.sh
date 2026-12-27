@@ -278,6 +278,20 @@ install_vnc_cli() {
     $ROOT install -d -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.local/bin"
     $ROOT install -m 755 -o "$TARGET_USER" -g "$TARGET_GROUP" \
         "$MOD_DIR/bin/end4pc-vnc" "$TARGET_HOME/.local/bin/end4pc-vnc"
+    if command -v gcc >/dev/null 2>&1 && command -v wayland-scanner >/dev/null 2>&1 \
+            && command -v pkg-config >/dev/null 2>&1 && pkg-config --exists wayland-client; then
+        local gamma_tmp
+        gamma_tmp="$(mktemp)"
+        if "$MOD_DIR/src/build-gamma.sh" "$gamma_tmp"; then
+            $ROOT install -m 755 -o "$TARGET_USER" -g "$TARGET_GROUP" \
+                "$gamma_tmp" "$TARGET_HOME/.local/bin/end4pc-vnc-gamma"
+        else
+            warn "could not build end4pc-vnc-gamma; external screens fall back to DPMS"
+        fi
+        rm -f "$gamma_tmp"
+    else
+        warn "gcc/wayland-scanner/wayland-client missing; skipping end4pc-vnc-gamma"
+    fi
 }
 
 # ---------------------------------------------------------------------------

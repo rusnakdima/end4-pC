@@ -10,6 +10,7 @@ never starts a second compositor.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import getpass
 import json
 import os
@@ -1685,12 +1686,107 @@ def backlight_device_for(connector: str, root: Path | None = None) -> str:
     return ""
 
 
-def blank_output(output: str, backlight_root: Path | None = None) -> dict | None:
-    """Blank a monitor without touching what VNC captures.
+_GAMMA_PROCS: dict[str, subprocess.Popen] = {}
+_GAMMA_LOCK = threading.Lock()
+_EVDEV_GRAB_FDS: list[int] = []
+_EVDEV_GRAB_LOCK = threading.Lock()
+EVIOCGRAB = 0x40044590
+INPUT_GRAB_SKIP_MARKERS = (
+    "ydotoold", "virtual", "wayvnc", "hd-audio", "hda nvidia", "hda intel",
+    "pc speaker", "bluez", "power button", "sleep button", "lid switch",
+    "video bus",
+)
 
-    Internal panels have a sysfs backlight; writing 0 darkens the panel while
-    the compositor keeps rendering normally, so the remote stream is unchanged.
-    If no backlight exists, fall back to compositor DPMS off.
+
+def gamma_helper_path() -> str:
+    found = shutil.which("end4pc-vnc-gamma")
+    return found or str(HOME / ".local/bin" / "end4pc-vnc-gamma")
+
+
+def spawn_gamma_blank(output: str) -> dict | None:
+    """Run the gamma-LUT helper to turn one output physically black.
+
+    The gamma table is applied by the DRM CRTC after the compositor buffer is
+    rendered, so screencopy / WayVNC still captures the normal image while the
+    physical panel shows black. This also works for monitors without a sysfs
+    backlight or DDC/CI.
+    """
+    helper = gamma_helper_path()
+    if not Path(helper).is_file():
+        return None
+    try:
+        proc = subprocess.Popen(
+            [helper, output],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError as exc:
+        print(f"{APP}: cannot start gamma blank helper for {output}: {exc}",
+              file=sys.stderr)
+        return None
+    # Give the helper a moment to bind and fail fast on missing protocol.
+    for _ in range(10):
+        if proc.poll() is not None:
+            print(f"{APP}: gamma blank helper for {output} exited {proc.returncode}",
+                  file=sys.stderr)
+            return None
+        time.sleep(0.03)
+    with _GAMMA_LOCK:
+        old = _GAMMA_PROCS.pop(output, None)
+        if old and old.poll() is None:
+            old.terminate()
+        _GAMMA_PROCS[output] = proc
+    return {"kind": "gamma", "output": output, "pid": proc.pid}
+
+
+def _pid_is_gamma_helper(pid: int) -> bool:
+    try:
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+    except OSError:
+        return False
+    return "end4pc-vnc-gamma" in cmdline
+
+
+def stop_gamma_blank(info: dict) -> None:
+    output = str(info.get("output") or "")
+    with _GAMMA_LOCK:
+        proc = _GAMMA_PROCS.pop(output, None)
+    if proc is not None:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=1.5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    pass
+        return
+    pid = int(info.get("pid") or 0)
+    if pid > 1 and _pid_is_gamma_helper(pid):
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
+def release_pending_gamma() -> None:
+    with _GAMMA_LOCK:
+        procs = list(_GAMMA_PROCS.values())
+        _GAMMA_PROCS.clear()
+    for proc in procs:
+        if proc.poll() is None:
+            proc.terminate()
+
+
+def blank_output(output: str, backlight_root: Path | None = None) -> dict | None:
+    """Physically black one monitor without touching what VNC captures.
+
+    Internal panels use their sysfs backlight. Monitors without one (external
+    HDMI/DisplayPort) get a zero DRM gamma LUT via the helper, which is also
+    invisible to screencopy. Compositor DPMS is only a last resort because it
+    makes WayVNC capture black frames.
     """
     if not output:
         return None
@@ -1705,6 +1801,9 @@ def blank_output(output: str, backlight_root: Path | None = None) -> dict | None
                     "previous": previous}
         except (OSError, ValueError) as exc:
             print(f"{APP}: cannot blank {output} via {device}: {exc}", file=sys.stderr)
+    gamma = spawn_gamma_blank(output)
+    if gamma:
+        return gamma
     rc, _out, err = hyprctl(["dispatch",
         f'hl.dsp.dpms({{ action = "disable", monitor = {_lua_quote(output)} }})'])
     if rc == 0:
@@ -1725,6 +1824,8 @@ def restore_output_blank(info: dict | None, backlight_root: Path | None = None) 
                 f"{previous}\n", encoding="utf-8")
         except (OSError, ValueError) as exc:
             print(f"{APP}: cannot restore backlight: {exc}", file=sys.stderr)
+    elif kind == "gamma":
+        stop_gamma_blank(info)
     elif kind == "dpms":
         output = str(info.get("output") or "")
         if output:
@@ -1761,6 +1862,50 @@ def input_device_paths(dev_root: Path | None = None,
             continue
         paths.append(path)
     return paths
+
+
+def grab_local_input() -> list[str]:
+    """Exclusively grab physical evdev nodes so local key/mouse events stop.
+
+    This complements hl.device: the grabs are held for the lifetime of this
+    process and are released automatically by the kernel if the controller
+    crashes. Power/lid/video-hotkey devices stay available.
+    """
+    grabbed: list[str] = []
+    with _EVDEV_GRAB_LOCK:
+        if _EVDEV_GRAB_FDS:
+            return []
+        for path in input_device_paths():
+            name = _physical_input_name(path, INPUT_SYSFS_ROOT).lower()
+            if any(marker in name for marker in INPUT_GRAB_SKIP_MARKERS):
+                continue
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError:
+                continue
+            try:
+                fcntl.ioctl(fd, EVIOCGRAB, 1)
+            except OSError:
+                os.close(fd)
+                continue
+            _EVDEV_GRAB_FDS.append(fd)
+            grabbed.append(path.name)
+    return grabbed
+
+
+def release_local_input_grabs() -> None:
+    with _EVDEV_GRAB_LOCK:
+        fds = list(_EVDEV_GRAB_FDS)
+        _EVDEV_GRAB_FDS.clear()
+    for fd in fds:
+        try:
+            fcntl.ioctl(fd, EVIOCGRAB, 0)
+        except OSError:
+            pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
 
 
 class LocalActivityWatcher:
@@ -1890,10 +2035,12 @@ def block_local_input() -> list[str]:
     for name in physical_input_device_names(devices):
         if set_device_enabled(name, False):
             blocked.append(name)
+    grab_local_input()
     return blocked
 
 
 def restore_local_input(names: list[str]) -> None:
+    release_local_input_grabs()
     for name in names or []:
         if isinstance(name, str) and name:
             set_device_enabled(name, True)
@@ -1907,15 +2054,26 @@ def session_locked() -> bool:
     return rc == 0 and out.strip().startswith("locked")
 
 
+def active_physical_outputs() -> list[str]:
+    names = [str(m.get("name", "")) for m in monitors()
+             if not m.get("disabled")
+             and not str(m.get("name", "")).startswith("HEADLESS")
+             and m.get("name")]
+    primary = str(read_display_state().get("primary") or "").strip()
+    if primary in names:
+        names.remove(primary)
+        names.insert(0, primary)
+    return names
+
+
 def engage_privacy(cfg: dict, activity: LocalActivityWatcher | None = None, *,
                    locked_fn=None, blank_fn=None, block_fn=None) -> dict:
-    """Hide the physical screen for a VNC connection, if nobody is using it.
+    """Hide every physical screen for a VNC connection.
 
     If the session is already locked its lock screen is kept (hold). Otherwise
-    the primary monitor is darkened at the panel level and local input devices
-    are disabled; the compositor and VNC stream stay untouched. A physical
-    event within LOCAL_INPUT_RECENT_SECONDS means someone is already
-    interacting, so nothing is changed.
+    every active physical monitor is blacked out (sysfs backlight where
+    available, gamma LUT otherwise) and local input devices are disabled and
+    grabbed; the compositor and VNC stream stay untouched.
     """
     behavior = cfg.get("behavior") or {}
     if not behavior.get("hideScreen", True):
@@ -1923,28 +2081,40 @@ def engage_privacy(cfg: dict, activity: LocalActivityWatcher | None = None, *,
     existing = load_privacy_state()
     if existing.get("active"):
         return existing
-    if local_activity_recent(activity):
-        print(f"{APP}: local input is active; not hiding the screen", file=sys.stderr)
-        return {"active": False, "mode": "off", "reason": "local-activity"}
     locked = (locked_fn or session_locked)()
     if locked:
-        state = {"active": True, "mode": "lock", "output": "", "screen": None,
-                 "devices": [], "started": int(time.time())}
+        state = {"active": True, "mode": "lock", "output": "", "outputs": [],
+                 "screens": [], "devices": [], "started": int(time.time())}
         save_privacy_state(state)
         print(f"{APP}: session already locked; holding the lock screen", file=sys.stderr)
         return state
-    output = primary_output_name()
-    if not output:
+    outputs = active_physical_outputs()
+    if not outputs:
         return {"active": False, "mode": "black", "reason": "no-output"}
-    screen = (blank_fn or blank_output)(output)
-    if not screen:
+    screens = []
+    hidden_outputs = []
+    for output in outputs:
+        screen = (blank_fn or blank_output)(output)
+        if screen:
+            screens.append(screen)
+            hidden_outputs.append(output)
+    if not screens:
         return {"active": False, "mode": "black", "reason": "cannot-blank"}
     devices = (block_fn or block_local_input)()
-    state = {"active": True, "mode": "black", "output": output, "screen": screen,
-             "devices": devices, "started": int(time.time())}
+    state = {
+        "active": True,
+        "mode": "black",
+        "output": hidden_outputs[0] if hidden_outputs else outputs[0],
+        "outputs": hidden_outputs,
+        "screens": screens,
+        # Keep the legacy single-screen field for older readers.
+        "screen": screens[0],
+        "devices": devices,
+        "started": int(time.time()),
+    }
     save_privacy_state(state)
-    print(f"{APP}: hid {output} and blocked {len(devices)} local input device(s)",
-          file=sys.stderr)
+    print(f"{APP}: hid {', '.join(hidden_outputs)} and blocked {len(devices)} "
+          f"local input device(s)", file=sys.stderr)
     return state
 
 
@@ -1952,23 +2122,35 @@ def release_privacy(state: dict | None = None, *,
                     restore_screen_fn=None, restore_input_fn=None) -> None:
     current = state if isinstance(state, dict) and state else load_privacy_state()
     if not current:
+        release_local_input_grabs()
+        release_pending_gamma()
         clear_privacy_state()
         return
-    screen = current.get("screen")
-    if screen:
-        (restore_screen_fn or restore_output_blank)(screen)
+    screens = current.get("screens")
+    if not isinstance(screens, list) or not screens:
+        legacy = current.get("screen")
+        screens = [legacy] if legacy else []
+    for screen in screens:
+        if screen:
+            (restore_screen_fn or restore_output_blank)(screen)
     devices = current.get("devices") or []
     if devices:
         (restore_input_fn or restore_local_input)(devices)
+    else:
+        release_local_input_grabs()
     clear_privacy_state()
 
 
 def privacy_summary() -> dict:
     state = load_privacy_state()
+    outputs = state.get("outputs")
+    if not isinstance(outputs, list):
+        outputs = [state.get("output")] if state.get("output") else []
     return {
         "active": bool(state.get("active")),
         "mode": str(state.get("mode") or ""),
-        "output": str(state.get("output") or ""),
+        "output": ", ".join(str(o) for o in outputs if o),
+        "outputs": [str(o) for o in outputs if o],
         "reason": str(state.get("reason") or ""),
     }
 
@@ -2387,6 +2569,7 @@ def publish_client_state(count: int) -> None:
         "screenHidden": privacy["active"],
         "hideMode": privacy["mode"],
         "hideOutput": privacy["output"],
+        "hideOutputs": privacy.get("outputs") or [],
         "adaptiveActive": bool(adaptive["active"]),
         "adaptiveTarget": adaptive["target"],
         "adaptiveWidth": adaptive["width"],

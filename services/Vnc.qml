@@ -41,6 +41,7 @@ Singleton {
     property bool screenHidden: false
     property string hideMode: ""
     property string hideOutput: ""
+    property var hideOutputs: []
     property var adaptive: ({ active: false, target: "", width: null, height: null })
     property bool adaptiveActive: false
     property string adaptiveTarget: ""
@@ -106,6 +107,9 @@ Singleton {
             root.screenHidden = !!data.screenHidden
             root.hideMode = `${data.hideMode ?? ""}`
             root.hideOutput = `${data.hideOutput ?? ""}`
+            root.hideOutputs = Array.isArray(data.hideOutputs)
+                ? data.hideOutputs
+                : (root.hideOutput !== "" ? [root.hideOutput] : [])
             root.adaptiveActive = !!data.adaptiveActive
             root.adaptiveTarget = `${data.adaptiveTarget ?? ""}`
             root.adaptiveWidth = Number(data.adaptiveWidth) || 0
@@ -117,6 +121,7 @@ Singleton {
             root.screenHidden = false
             root.hideMode = ""
             root.hideOutput = ""
+            root.hideOutputs = []
             root.adaptiveActive = false
             root.adaptiveTarget = ""
             root.adaptiveWidth = 0
@@ -305,6 +310,7 @@ Singleton {
                 screenHidden: root.screenHidden,
                 hideMode: root.hideMode,
                 hideOutput: root.hideOutput,
+                hideOutputs: root.hideOutputs,
                 adaptive: root.adaptive,
                 adaptiveActive: root.adaptiveActive,
                 adaptiveTarget: root.adaptiveTarget,

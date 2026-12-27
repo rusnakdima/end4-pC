@@ -82,7 +82,21 @@ class End4pcVncPrivacyTest(unittest.TestCase):
         self.mod.restore_output_blank(info, backlight_root=root)
         self.assertEqual((dev / "brightness").read_text().strip(), "55776")
 
-    def test_blank_falls_back_to_dpms_without_backlight(self):
+    def test_blank_uses_gamma_before_dpms_without_backlight(self):
+        root = Path(self.tmp.name) / "empty-backlight"
+        root.mkdir()
+        calls = []
+        with patch.object(self.mod, "spawn_gamma_blank",
+                          return_value={"kind": "gamma", "output": "DP-2", "pid": 123}), \
+             patch.object(self.mod, "hyprctl", side_effect=lambda a: calls.append(a) or (0, "", "")), \
+             patch.object(self.mod, "stop_gamma_blank") as stop:
+            info = self.mod.blank_output("DP-2", backlight_root=root)
+            self.assertEqual(info["kind"], "gamma")
+            self.assertEqual(calls, [])
+            self.mod.restore_output_blank(info)
+            stop.assert_called_once_with(info)
+
+    def test_blank_falls_back_to_dpms_if_gamma_helper_unavailable(self):
         root = Path(self.tmp.name) / "empty-backlight"
         root.mkdir()
         calls = []
@@ -91,7 +105,8 @@ class End4pcVncPrivacyTest(unittest.TestCase):
             calls.append(args)
             return 0, "", ""
 
-        with patch.object(self.mod, "hyprctl", side_effect=fake_hyprctl):
+        with patch.object(self.mod, "spawn_gamma_blank", return_value=None), \
+             patch.object(self.mod, "hyprctl", side_effect=fake_hyprctl):
             info = self.mod.blank_output("DP-2", backlight_root=root)
             self.assertEqual(info, {"kind": "dpms", "output": "DP-2"})
             self.assertIn("disable", calls[-1][-1])
@@ -147,22 +162,32 @@ class End4pcVncPrivacyTest(unittest.TestCase):
         self.assertTrue(self.mod.local_activity_recent(busy))
         self.assertFalse(self.mod.local_activity_recent(None))
 
-    def test_engage_skips_when_disabled_or_local_activity_is_happening(self):
+    def test_engage_skips_when_disabled_and_ignores_recent_local_activity(self):
         calls = []
-        with patch.object(self.mod, "blank_output", side_effect=lambda o: calls.append(o)):
+        with patch.object(self.mod, "monitors", return_value=[{"name": "eDP-1"}]), \
+             patch.object(self.mod, "blank_output",
+                          side_effect=lambda o: calls.append(o) or {"kind": "backlight", "output": o}):
             state = self.mod.engage_privacy(
                 self.base_config(hideScreen=False),
-                FakeActivity(age=99),
+                FakeActivity(age=0),
                 locked_fn=lambda: False,
             )
             self.assertFalse(state["active"])
             self.assertEqual(state["reason"], "disabled")
+            self.assertEqual(calls, [])
+        with patch.object(self.mod, "monitors", return_value=[{"name": "eDP-1"}]), \
+             patch.object(self.mod, "blank_output",
+                          side_effect=lambda o: calls.append(o) or {"kind": "backlight", "output": o}):
             state = self.mod.engage_privacy(
-                self.base_config(), FakeActivity(age=0), locked_fn=lambda: False
+                self.base_config(),
+                FakeActivity(age=0),
+                locked_fn=lambda: False,
+                block_fn=lambda: ["kbd"],
             )
-            self.assertFalse(state["active"])
-            self.assertEqual(state["reason"], "local-activity")
-        self.assertEqual(calls, [])
+            self.assertTrue(state["active"])
+            self.assertEqual(calls, ["eDP-1"])
+        self.mod.release_privacy(restore_screen_fn=lambda s: None,
+                                 restore_input_fn=lambda n: None)
         self.assertFalse(self.mod.PRIVACY_STATE_FILE.exists())
 
     def test_engage_holds_existing_lock_screen(self):
@@ -184,20 +209,24 @@ class End4pcVncPrivacyTest(unittest.TestCase):
     def test_engage_blanks_primary_and_blocks_input_then_releases(self):
         self.write_displays("eDP-1")
         events = []
+        screen_info = lambda output: {"kind": "backlight", "output": output, "device": "amdgpu_bl1", "previous": 50000}
         with patch.object(self.mod, "monitors", return_value=[{"name": "DP-2"}, {"name": "eDP-1"}]):
             state = self.mod.engage_privacy(
                 self.base_config(),
                 FakeActivity(age=99),
                 locked_fn=lambda: False,
-                blank_fn=lambda output: events.append(("blank", output)) or {"kind": "backlight", "output": output, "device": "amdgpu_bl1", "previous": 50000},
+                blank_fn=lambda output: events.append(("blank", output)) or screen_info(output),
                 block_fn=lambda: events.append(("block", [])) or ["at-translated-set-2-keyboard"],
             )
             self.assertTrue(state["active"])
             self.assertEqual(state["mode"], "black")
             self.assertEqual(state["output"], "eDP-1")
-            self.assertEqual(events, [("blank", "eDP-1"), ("block", [])])
+            self.assertEqual(state["outputs"], ["eDP-1", "DP-2"])
+            self.assertEqual(events, [("blank", "eDP-1"), ("blank", "DP-2"), ("block", [])])
             saved = self.mod.load_privacy_state()
             self.assertEqual(saved["output"], "eDP-1")
+            self.assertEqual(saved["outputs"], ["eDP-1", "DP-2"])
+            self.assertEqual(len(saved["screens"]), 2)
             self.assertEqual(saved["devices"], ["at-translated-set-2-keyboard"])
         restored = []
         self.mod.release_privacy(
@@ -205,7 +234,8 @@ class End4pcVncPrivacyTest(unittest.TestCase):
             restore_input_fn=lambda names: restored.append(("input", names)),
         )
         self.assertEqual(restored, [
-            ("screen", {"kind": "backlight", "output": "eDP-1", "device": "amdgpu_bl1", "previous": 50000}),
+            ("screen", screen_info("eDP-1")),
+            ("screen", screen_info("DP-2")),
             ("input", ["at-translated-set-2-keyboard"]),
         ])
         self.assertFalse(self.mod.PRIVACY_STATE_FILE.exists())
@@ -222,6 +252,7 @@ class End4pcVncPrivacyTest(unittest.TestCase):
         self.assertTrue(payload["screenHidden"])
         self.assertEqual(payload["hideMode"], "black")
         self.assertEqual(payload["hideOutput"], "eDP-1")
+        self.assertEqual(payload["hideOutputs"], ["eDP-1"])
 
     def test_secret_not_printed_and_no_direct_state_on_fresh_module(self):
         self.assertFalse(self.mod.PRIVACY_STATE_FILE.exists())
@@ -252,6 +283,9 @@ class End4pcVncPrivacyTest(unittest.TestCase):
         self.assertIn("def engage_privacy", controller)
         self.assertIn("def release_privacy", controller)
         self.assertIn("def session_locked", controller)
+        self.assertIn("def spawn_gamma_blank", controller)
+        self.assertIn("def grab_local_input", controller)
+        self.assertIn("EVIOCGRAB", controller)
 
 
 if __name__ == "__main__":

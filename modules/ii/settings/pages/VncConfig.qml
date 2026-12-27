@@ -1032,7 +1032,7 @@ ContentPage {
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: Translation.tr("Keeps an existing lock screen, otherwise darkens the primary monitor and blocks local input. Skipped when someone is actively using the device; the VNC stream and remote input stay available.")
+                    text: Translation.tr("Keeps an existing lock screen, otherwise blacks out every physical monitor and blocks local input. The VNC stream and remote input stay available.")
                     color: Appearance.colors.colSubtext
                     font.pixelSize: Appearance.font.pixelSize.smaller
                     wrapMode: Text.Wrap

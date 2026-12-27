@@ -22,6 +22,18 @@ done
 install -Dm755 "$here/bin/end4pc-vnc" "$HOME/.local/bin/end4pc-vnc"
 install -Dm755 "$here/bin/vnc-configurator" "$HOME/.local/bin/vnc-configurator"
 install -Dm755 "$here/firewall.sh" "$HOME/.local/bin/end4pc-vnc-firewall"
+if command -v gcc >/dev/null 2>&1 && command -v wayland-scanner >/dev/null 2>&1 \
+        && command -v pkg-config >/dev/null 2>&1 && pkg-config --exists wayland-client; then
+    gamma_tmp="$(mktemp)"
+    if "$here/src/build-gamma.sh" "$gamma_tmp"; then
+        install -Dm755 "$gamma_tmp" "$HOME/.local/bin/end4pc-vnc-gamma"
+    else
+        echo "Warning: could not build end4pc-vnc-gamma; external monitors will fall back to DPMS." >&2
+    fi
+    rm -f "$gamma_tmp"
+else
+    echo "Warning: gcc/wayland-scanner/wayland-client missing; skipping end4pc-vnc-gamma build." >&2
+fi
 install -Dm644 "$here/systemd/wayvnc.service" "$HOME/.config/systemd/user/wayvnc.service"
 
 "$HOME/.local/bin/end4pc-vnc" init
@@ -44,6 +56,7 @@ cat <<EOF
 
 Installed:
   $HOME/.local/bin/end4pc-vnc
+  $HOME/.local/bin/end4pc-vnc-gamma
   $HOME/.local/bin/vnc-configurator
   $HOME/.local/bin/end4pc-vnc-firewall
   $HOME/.config/systemd/user/wayvnc.service
