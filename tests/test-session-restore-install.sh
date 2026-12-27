@@ -45,7 +45,7 @@ SESSION_RESTORE=1
 install_session_restore_config >/dev/null 2>&1
 
 check 'daemon autostart is added' \
-    "grep -qF 'hl.exec_cmd(\"hypr-persist\")' '$execs'"
+    "grep -qF 'sessionctl.sh start-daemon' '$execs'"
 check 'existing autostart entry is preserved' \
     "grep -qF 'hl.exec_cmd(\"some-app\")' '$execs'"
 check 'hypr-persist config is seeded' \

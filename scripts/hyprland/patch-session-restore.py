@@ -18,7 +18,9 @@ from pathlib import Path
 START = "-- >>> end4-pC session restore"
 END = "-- <<< end4-pC session restore"
 COMMENT = "-- end4-pC: session restore — reopen the last workspace layout on login."
-DAEMON_LINE = 'hl.exec_cmd("hypr-persist")'
+DAEMON_LINE = ('hl.exec_cmd("bash " .. HOME .. '
+               '"/.config/quickshell/end4-pC/scripts/hypr-session-restore/'
+               'sessionctl.sh start-daemon")')
 
 # Take the restore idle inhibitor before the daemon starts spawning windows,
 # so an idle lock (however short its timeout) cannot fire mid-restore.
@@ -27,7 +29,12 @@ INHIBIT_LINE = ('hl.exec_cmd("bash " .. HOME .. '
                 '"/.config/quickshell/end4-pC/scripts/hypr-session-restore/'
                 'sessionctl.sh inhibit-start")')
 
-RECONCILE_LINE = ('hl.exec_cmd("bash " .. HOME .. '
+# Run as a plain detached command, not via hl.timer: Hyprland 0.57 drops
+# Lua timers on every config reload, and a reload (theme settings, keybind
+# overrides) during the first seconds after login silently cancelled the
+# login reconcile, leaving zen/kitty un-restored. A spawned shell survives
+# reloads.
+RECONCILE_LINE = ('hl.exec_cmd("sleep 4 && bash " .. HOME .. '
                   '"/.config/quickshell/end4-pC/scripts/hypr-session-restore/'
                   'sessionctl.sh reconcile")')
 
@@ -37,9 +44,7 @@ MANAGED_BLOCK = "\n".join((
     'hl.on("hyprland.start", function()',
     "    " + INHIBIT_LINE,
     "    " + DAEMON_LINE,
-    "    hl.timer(function()",
-    "        " + RECONCILE_LINE,
-    '    end, { timeout = 4000, type = "oneshot" })',
+    "    " + RECONCILE_LINE,
     "end)",
     END,
     "",

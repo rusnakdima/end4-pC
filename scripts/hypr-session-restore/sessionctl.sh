@@ -17,6 +17,7 @@
 #   prepare-exit on|off  set the flag, then save when enabled
 #   snapshot-terminal   rewrite the periodic excluded-apps (kitty, zen) sidecar
 #   inhibit-start/stop   take/release the idle inhibitor held during restore
+#   start-daemon        stop stale hypr-persist daemons, then exec a fresh one
 #
 # Overrides (used by the tests and by alternate hypr-persist configs):
 #   HYPERSIST_BIN          path/name of the hypr-persist binary
@@ -25,6 +26,8 @@
 #   END4PC_LOCK_MARKER     lock-state marker file (default: runtime dir)
 #   END4PC_LOCKED          force locked (1) / unlocked (0) detection, tests
 #   END4PC_PROC_ROOT       process table scanned before relaunching (default /proc)
+#   END4PC_RESTORE_MARKER  restore-in-progress marker (default: runtime dir)
+#   SESSIONCTL_RESTORE_MARKER_MAX_AGE  seconds before a marker is stale, tests
 #   SESSIONCTL_LOCK_WAIT_SEC / SESSIONCTL_RECONCILE_PASSES / delays, tests
 #   SYSTEMCTL_BIN / SYSTEMD_RUN_BIN / PKILL_BIN  inhibitor and daemon plumbing, tests
 #
@@ -83,6 +86,17 @@ current_monitors() {
     "$HYPRCTL" -j monitors 2>/dev/null || printf '[]'
 }
 
+snapshot_excluded_sidecar() {
+    local windows
+    windows=$(python3 "$LAYOUT_PY" snapshot-terminal --file "$TERMINAL_SIDECAR" \
+        --clients-json "$(current_clients)" \
+        --monitors-json "$(current_monitors)" 2>/dev/null) || windows=0
+    case "$windows" in
+        ''|*[!0-9]*) windows=0 ;;
+    esac
+    printf '%s' "$windows"
+}
+
 # --- lock awareness ---------------------------------------------------------
 # Placement dispatches issued while the session is locked do not stick, and
 # the failure is invisible behind the lock screen. Restores therefore wait
@@ -100,6 +114,12 @@ current_monitors() {
 # input). It never touches the lock screen itself, and RuntimeMaxSec bounds
 # a leaked holder.
 LOCK_MARKER_FILE="${END4PC_LOCK_MARKER:-${XDG_RUNTIME_DIR:-/tmp}/end4-pC-locked}"
+# Present from the Hyprland start handler until reconcile finishes. The
+# shell's periodic excluded-apps snapshot must not run while it exists:
+# right after login it would overwrite the saved sidecar with the (still
+# mostly empty) live client list before reconcile can relaunch missing apps.
+RESTORE_MARKER="${END4PC_RESTORE_MARKER:-${XDG_RUNTIME_DIR:-/tmp}/end4pc-session-restore-active}"
+RESTORE_MARKER_MAX_AGE="${SESSIONCTL_RESTORE_MARKER_MAX_AGE:-600}"
 LOCK_WAIT_SEC="${SESSIONCTL_LOCK_WAIT_SEC:-120}"
 LOCK_POLL_SEC="${SESSIONCTL_LOCK_POLL_SEC:-2}"
 RECONCILE_PASSES="${SESSIONCTL_RECONCILE_PASSES:-3}"
@@ -113,9 +133,32 @@ INHIBIT_MAXSEC="${SESSIONCTL_INHIBIT_MAXSEC:-900}"
 INHIBIT_HELD=0
 FOCUS_PRIOR=""
 FOCUS_RESTORE_PENDING=0
+RESTORE_MARK_HELD=0
 # Workspace the user was on when a restore started; the EXIT trap returns
 # there so a restore never leaves the session on some other workspace.
 RESTORE_START_WS=""
+
+mark_restore_started() {
+    : > "$RESTORE_MARKER" 2>/dev/null || true
+    RESTORE_MARK_HELD=1
+}
+
+mark_restore_done() {
+    rm -f "$RESTORE_MARKER" 2>/dev/null || true
+    RESTORE_MARK_HELD=0
+}
+
+restore_in_progress() {
+    [[ -f "$RESTORE_MARKER" ]] || return 1
+    local mtime now
+    mtime=$(stat -c %Y "$RESTORE_MARKER" 2>/dev/null) || mtime=0
+    now=$(date +%s)
+    if (( mtime > 0 && now - mtime > RESTORE_MARKER_MAX_AGE )); then
+        rm -f "$RESTORE_MARKER" 2>/dev/null || true
+        return 1
+    fi
+    return 0
+}
 
 inhibit_stop() {
     [[ -n "${SESSIONCTL_NO_INHIBIT:-}" ]] && return 0
@@ -175,6 +218,9 @@ cleanup_restore() {
     if [[ $INHIBIT_HELD == 1 ]]; then
         inhibit_stop
         INHIBIT_HELD=0
+    fi
+    if [[ $RESTORE_MARK_HELD == 1 ]]; then
+        mark_restore_done
     fi
 }
 trap cleanup_restore EXIT
@@ -454,8 +500,11 @@ case "${1:-}" in
                     "$PKILL_BIN" -KILL -x hypr-persist >/dev/null 2>&1 || true
                     # The daemon just saved without kitty/zen (excluded
                     # there); record their placement before anything
-                    # overwrites it.
+                    # overwrites it. Refresh the sidecar too, so a terminal
+                    # or browser closed shortly before logout is not
+                    # resurrected from a stale periodic snapshot.
                     inject_excluded "$SESSION_DIR/last.toml"
+                    snapshot_excluded_sidecar >/dev/null
                     if ! write_workspace_rules "$SESSION_DIR/last.toml"; then
                         error="could not write workspace rules"
                     fi
@@ -482,6 +531,7 @@ case "${1:-}" in
         # there even if a launched app activates anyway.
         [[ "$action" == restore ]] && capture_start_workspace
         [[ "$action" == restore ]] && inhibit_start
+        [[ "$action" == restore ]] && mark_restore_started
         rc=0
         if [[ -n "$name" ]]; then
             err_out=$("$BIN" "$action" "$name" 2>&1 >/dev/null) || rc=$?
@@ -526,21 +576,25 @@ case "${1:-}" in
 
     snapshot-terminal)
         # Periodic kitty+zen sidecar for shutdown paths that skip prepare-exit.
-        windows=$(python3 "$LAYOUT_PY" snapshot-terminal --file "$TERMINAL_SIDECAR" \
-            --clients-json "$(current_clients)" \
-            --monitors-json "$(current_monitors)" 2>/dev/null) || windows=0
-        case "$windows" in
-            ''|*[!0-9]*) windows=0 ;;
-        esac
+        # Never run mid-restore: the live client list is partial then and
+        # writing it would drop the pending zen/kitty entries reconcile needs.
+        if restore_in_progress; then
+            emit '{"ok": true, "action": "snapshot-terminal", "windows": 0, "skipped": "restore"}'
+            exit 0
+        fi
+        windows=$(snapshot_excluded_sidecar)
         emit "$(jq -nc --argjson windows "$windows" \
             '{ok: true, action: "snapshot-terminal", windows: $windows}')"
         ;;
 
     inhibit-start)
         # Called from the Hyprland start handler before the daemon starts
-        # restoring. Disarm the EXIT trap so the inhibitor outlives this
-        # short-lived process; reconcile/restore release it when done, and
-        # RuntimeMaxSec bounds it if neither runs.
+        # restoring. Disarm the EXIT trap so the inhibitor (and the restore
+        # marker that stops the shell's periodic snapshot from clobbering
+        # the saved sidecar) outlives this short-lived process; reconcile/
+        # restore release them when done, and RuntimeMaxSec bounds a leaked
+        # inhibitor if neither runs.
+        mark_restore_started
         inhibit_start
         trap - EXIT
         emit '{"ok": true, "action": "inhibit-start"}'
@@ -552,15 +606,31 @@ case "${1:-}" in
         emit '{"ok": true, "action": "inhibit-stop"}'
         ;;
 
+    start-daemon)
+        # Called from the Hyprland start handler. After an SDDM restart or a
+        # compositor crash the previous session's daemon can survive and
+        # keep saving its stale client list into last.toml every
+        # save_interval, racing this session's daemon. Kill any stale
+        # instance first, then exec the real daemon (same process, so there
+        # is no window where a second daemon can slip in).
+        "$PKILL_BIN" -KILL -x hypr-persist >/dev/null 2>&1 || true
+        if ! command -v "$BIN" >/dev/null 2>&1; then
+            echo "sessionctl: hypr-persist is not installed: $BIN" >&2
+            exit 1
+        fi
+        exec "$BIN"
+        ;;
+
     reconcile)
-        # Called once from the Hyprland start handler after the daemon has
+        # Called from the Hyprland start handler after the daemon has
         # restored. Do not call hypr-persist restore again.
+        mark_restore_started
         reconcile_restore "$SESSION_DIR/last.toml"
         emit '{"ok": true, "action": "reconcile"}'
         ;;
 
     *)
-        emit '{"ok": false, "error": "usage: sessionctl.sh list|status|save [name]|restore [name]|delete <name>|set-restore on|off|prepare-exit on|off|snapshot-terminal|inhibit-start|inhibit-stop|reconcile"}'
+        emit '{"ok": false, "error": "usage: sessionctl.sh list|status|save [name]|restore [name]|delete <name>|set-restore on|off|prepare-exit on|off|snapshot-terminal|inhibit-start|inhibit-stop|start-daemon|reconcile"}'
         exit 2
         ;;
 esac

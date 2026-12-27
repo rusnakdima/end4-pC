@@ -34,6 +34,7 @@ class SessionCtlTests(unittest.TestCase):
         # Never touch the real user manager from unit tests: record the
         # idle-inhibitor plumbing calls instead.
         self.inhibit_log = self.root / "inhibit.log"
+        self.env["END4PC_RESTORE_MARKER"] = str(self.root / "restore-active")
         self.env["SYSTEMCTL_BIN"] = str(self._fake_tool("systemctl"))
         self.env["SYSTEMD_RUN_BIN"] = str(self._fake_tool("systemd-run"))
         # Never signal the real session daemon from a unit test.
@@ -272,6 +273,7 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.env["HYPERSIST_SESSION_DIR"] = str(self.sessions)
         self.env["HYPERSIST_CONFIG"] = str(self.config)
         self.env["HYPRLAND_WORKSPACES_FILE"] = str(self.workspaces)
+        self.env["END4PC_RESTORE_MARKER"] = str(self.root / "restore-active")
         # Multi-pass reconcile must not slow the suite down.
         self.env["SESSIONCTL_RECONCILE_DELAY_SEC"] = "0"
         self.inhibit_log = self.root / "inhibit.log"
@@ -415,6 +417,11 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         # The workspace rule for the terminal's workspace is written too.
         rules = self.workspaces.read_text()
         self.assertIn('hl.workspace_rule({ workspace = "2", monitor = "eDP-1" })', rules)
+        # The sidecar is refreshed from the live clients too, so a terminal
+        # closed before logout is not resurrected from a stale snapshot.
+        sidecar = self.root / "terminal.toml"
+        self.assertTrue(sidecar.exists())
+        self.assertIn('app_id = "kitty"', sidecar.read_text())
 
     def test_snapshot_terminal_sidecar_reconciled_when_prepare_exit_skipped(self):
         # Shutdown paths that never run prepare-exit (tty, forced reboot)
@@ -531,6 +538,56 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertNotIn("hl.exec_cmd", calls,
                          "a live window on the wrong workspace is moved, not relaunched")
 
+    def test_snapshot_terminal_skips_while_restore_in_progress(self):
+        sidecar = self.root / "terminal.toml"
+        self.env["END4PC_TERMINAL_SIDECAR"] = str(sidecar)
+        marker = self.root / "restore-active"
+        marker.write_text("")
+        binary = self.fake_binary()
+        hyprctl, _ = self.fake_hyprctl(
+            clients=self.KITTY_CLIENTS,
+            monitors='[{"id":0,"name":"eDP-1"}]',
+        )
+        result = self.run_helper("snapshot-terminal", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["windows"], 0)
+        self.assertFalse(sidecar.exists(),
+                         "a snapshot during restore must not overwrite the sidecar")
+        marker.unlink()
+        result = self.run_helper("snapshot-terminal", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["windows"], 1)
+        self.assertTrue(sidecar.exists())
+
+    def test_snapshot_terminal_ignores_a_stale_restore_marker(self):
+        sidecar = self.root / "terminal.toml"
+        self.env["END4PC_TERMINAL_SIDECAR"] = str(sidecar)
+        self.env["SESSIONCTL_RESTORE_MARKER_MAX_AGE"] = "1"
+        marker = self.root / "restore-active"
+        marker.write_text("")
+        old = time.time() - 10
+        os.utime(marker, (old, old))
+        binary = self.fake_binary()
+        hyprctl, _ = self.fake_hyprctl(
+            clients=self.KITTY_CLIENTS,
+            monitors='[{"id":0,"name":"eDP-1"}]',
+        )
+        result = self.run_helper("snapshot-terminal", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["windows"], 1)
+        self.assertTrue(sidecar.exists())
+        self.assertFalse(marker.exists(), "a stale marker must be discarded")
+
+    def test_reconcile_clears_the_restore_marker(self):
+        (self.sessions / "last.toml").write_text(self.SESSION)
+        marker = self.root / "restore-active"
+        marker.write_text("")
+        binary = self.fake_binary()
+        hyprctl, _ = self.fake_hyprctl(clients="[]")
+        result = self.run_helper("reconcile", binary=binary, hyprctl=hyprctl)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(marker.exists())
+
     def test_restore_without_hyprctl_still_succeeds(self):
         (self.sessions / "last.toml").write_text(self.SESSION)
         binary = self.fake_binary()
@@ -568,10 +625,26 @@ class SessionLayoutRestoreTests(unittest.TestCase):
         self.assertIs(json.loads(result.stdout)["ok"], True)
         # inhibit-start must not release what it just took (no EXIT trap).
         self.assertNotIn("stop end4pc-restore-inhibit", self.inhibit_log.read_text())
+        # It also marks a restore as in progress so the shell's periodic
+        # snapshot does not overwrite the saved sidecar during login.
+        self.assertTrue((self.root / "restore-active").exists())
         result = self.run_helper("inhibit-stop")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("systemctl --user stop end4pc-restore-inhibit.service",
                       self.inhibit_log.read_text())
+
+    def test_start_daemon_kills_stale_daemon_before_execing_binary(self):
+        binary = self.root / "hypr-persist"
+        log = self.root / "persist-started.log"
+        binary.write_text(
+            "#!/usr/bin/env bash\n"
+            "printf 'started\\n' >> " + shlex.quote(str(log)) + "\n"
+        )
+        binary.chmod(0o755)
+        result = self.run_helper("start-daemon", binary=binary)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("pkill -KILL -x hypr-persist", self.inhibit_log.read_text())
+        self.assertTrue(log.exists(), "start-daemon must exec hypr-persist")
 
     def test_reconcile_waits_for_unlock_before_dispatching(self):
         (self.sessions / "last.toml").write_text(self.SESSION)

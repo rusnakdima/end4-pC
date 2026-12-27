@@ -16,7 +16,10 @@ import unittest
 REPO = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "hyprland" / "patch-session-restore.py"
 
-DAEMON_LINE = 'hl.exec_cmd("hypr-persist")'
+DAEMON_LINE = ('hl.exec_cmd("bash " .. HOME .. '
+               '"/.config/quickshell/end4-pC/scripts/hypr-session-restore/'
+               'sessionctl.sh start-daemon")')
+OLD_DAEMON_LINE = 'hl.exec_cmd("hypr-persist")'
 
 
 def load_patch():
@@ -60,8 +63,7 @@ class ExecsPatchTests(unittest.TestCase):
         self.assertEqual(changes, 1)
         self.assert_started_once_in_start_handler(patched)
         # The old top-level invocation must not survive next to the new one.
-        after_block = patched.split("end)", 1)[1]
-        self.assertNotIn(DAEMON_LINE, after_block)
+        self.assertNotIn(OLD_DAEMON_LINE, patched)
 
     def test_second_apply_changes_nothing(self):
         patched, _ = self.patch.patch('hl.exec_cmd("some-app")\n')
@@ -87,6 +89,15 @@ class ExecsPatchTests(unittest.TestCase):
         self.assertIn("sessionctl.sh inhibit-start", patched)
         self.assertLess(patched.index("sessionctl.sh inhibit-start"),
                         patched.index(DAEMON_LINE))
+
+    def test_reconcile_is_detached_not_an_hl_timer(self):
+        # Hyprland 0.57 cancels Lua timers on hyprctl reload; the login
+        # reconcile must survive a reload, so it is a plain sleep+exec_cmd.
+        patched, changes = self.patch.patch('hl.exec_cmd("some-app")\n')
+        self.assertEqual(changes, 1)
+        self.assertNotIn("hl.timer", patched)
+        self.assertIn("sleep 4 && bash", patched)
+        self.assertIn("sessionctl.sh reconcile", patched)
 
     def test_block_without_the_inhibit_line_is_upgraded(self):
         patched, _ = self.patch.patch("-- user\n")

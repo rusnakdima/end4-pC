@@ -34,7 +34,7 @@ class DeployHelperTests(unittest.TestCase):
     def test_adds_autostart_and_seeds_config(self):
         result = self.run_helper()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('hl.exec_cmd("hypr-persist")', self.execs.read_text())
+        self.assertIn('sessionctl.sh start-daemon', self.execs.read_text())
         self.assertIn('hl.exec_cmd("some-app")', self.execs.read_text())
         self.assertIn("restore_on_start = true", self.toml.read_text())
 

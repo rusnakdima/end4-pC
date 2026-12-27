@@ -67,6 +67,14 @@ class GuiEnvWrapperTests(unittest.TestCase):
         self.assertIn("systemd-run --user --collect", text)
         self.assertLess(text.index("systemd-run --user --collect"), text.index('exec "$@"'))
 
+    def test_wrapper_launches_codium_in_a_scope(self):
+        # VSCodium's renderer fails to launch inside a transient service
+        # unit (launch-failed 1002, then SIGTRAP), so codium must go
+        # through a --scope unit; other apps keep the service unit.
+        text = source("scripts/launch-gui-app.sh")
+        self.assertIn('codium | vscodium', text)
+        self.assertIn('systemd-run --user --scope --collect "${gui_env_args[@]}" "$@"', text)
+
     def test_wrapper_forwards_resolved_display_env(self):
         # systemd-run ignores the caller's environment, so the values
         # gui-env.sh resolves must be passed with --setenv or the app gets

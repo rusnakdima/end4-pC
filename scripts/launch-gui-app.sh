@@ -32,6 +32,19 @@ if command -v systemd-run >/dev/null 2>&1 &&
             gui_env_args+=("--setenv=${gui_env_name}=")
         fi
     done
+    # VSCodium dies when started in a transient service unit: its renderer
+    # fails to launch ("renderer process gone ... launch-failed, code 1002",
+    # then SIGTRAP in the main process) on nearly every attempt, while
+    # direct and --scope launches are reliable. Give it a scope instead;
+    # the scope cgroup is outside the shell's cgroup and the app keeps
+    # running when this script (and the systemd-run client) exits.
+    case "$(basename -- "$1")" in
+        codium | vscodium)
+            setsid systemd-run --user --scope --collect "${gui_env_args[@]}" "$@" \
+                </dev/null >/dev/null 2>&1 &
+            exit 0
+            ;;
+    esac
     if systemd-run --user --collect "${gui_env_args[@]}" "$@"; then
         exit 0
     fi

@@ -173,22 +173,23 @@ class WorkspacePatchTests(unittest.TestCase):
         patch = self.load_restore_patch().patch
         text, count = patch("-- user\n")
         self.assertEqual(count, 1)
-        self.assertIn("hl.timer(function()", text)
+        # Not hl.timer: Hyprland 0.57 cancels Lua timers on config reload.
+        self.assertNotIn("hl.timer", text)
+        self.assertIn("sleep 4 && bash", text)
         self.assertIn("sessionctl.sh reconcile", text)
-        self.assertIn("timeout = 4000", text)
         # The idle inhibitor is taken before the daemon starts restoring.
         self.assertIn("sessionctl.sh inhibit-start", text)
         self.assertLess(text.index("sessionctl.sh inhibit-start"),
-                        text.index('hl.exec_cmd("hypr-persist")'))
+                        text.index("sessionctl.sh start-daemon"))
 
     def test_existing_start_handler_is_upgraded_to_schedule_reconcile(self):
         patch = self.load_restore_patch().patch
         old = (patch("-- user\n")[0]
                .replace("sessionctl.sh reconcile", "sessionctl.sh old")
-               .replace("hl.timer(function()", "hl.oldtimer(function()"))
+               .replace("sleep 4 && bash", "hl.oldtimer(function()"))
         upgraded, count = patch(old)
         self.assertEqual(count, 1)
-        self.assertIn("hl.timer(function()", upgraded)
+        self.assertIn("sleep 4 && bash", upgraded)
         self.assertNotIn("hl.oldtimer", upgraded)
 
     def test_sync_passes_dry_run_only_when_requested(self):

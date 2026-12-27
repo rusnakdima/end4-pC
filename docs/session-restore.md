@@ -19,10 +19,17 @@ back in" — no named profiles.
    `yay-bin` as that user first. A failure here only warns — it never aborts
    the desktop install.
 2. Adds a managed `hl.on("hyprland.start", ...)` block that starts
-   `hypr-persist` once per Hyprland session. The patch is idempotent, and a
-   top-level line from older versions is migrated into the start handler so a
-   config reload cannot spawn a second daemon. An existing custom invocation
-   (for example one with `--config`) is left untouched.
+   `hypr-persist` once per Hyprland session through
+   `sessionctl.sh start-daemon` (which stops a stale daemon left over from a
+   previous session — e.g. after an SDDM restart — before exec'ing the fresh
+   one). The patch is idempotent, and a top-level line from older versions is
+   migrated into the start handler so a config reload cannot spawn a second
+   daemon. An existing custom invocation (for example one with `--config`) is
+   left untouched. The login reconcile is scheduled with a detached
+   `sleep 4 && ... sessionctl.sh reconcile`, not `hl.timer`: Hyprland 0.57
+   drops Lua timers on a config reload (theme settings/keybind changes during
+   login), which silently cancelled the reconcile and left kitty/zen
+   un-restored.
 3. Seeds `~/.config/hypr/hypr-persist.toml` once if it does not exist. It is
    user-owned after that; reinstalls never overwrite edits.
 
@@ -149,6 +156,14 @@ without switching to them or taking focus.
   windows. `sddm-greeter` is excluded as well — it is not a user-session
   window, and tracked greeter entries otherwise relaunch the greeter at
   login.
+- **Do not snapshot mid-restore.** The shell's periodic excluded-apps
+  snapshot is skipped while `$XDG_RUNTIME_DIR/end4pc-session-restore-active`
+  exists (created by `inhibit-start`, removed by reconcile/restore; stale
+  after `SESSIONCTL_RESTORE_MARKER_MAX_AGE`, 10 min). Right after login the
+  shell would otherwise overwrite the saved sidecar with the still-partial
+  client list before reconcile could relaunch missing apps. `prepare-exit`
+  also refreshes the sidecar from the live clients after a clean save, so an
+  app closed shortly before logout is not resurrected from a stale snapshot.
 
 ## Lock screen during restore
 

@@ -198,7 +198,7 @@ EOF
 bash "$REPO/scripts/hypr-session-restore/deploy.sh" \
     --source-dir "$REPO" --target-home "$HOME_DIR" >/dev/null
 if ! grep -q 'hl.on("hyprland.start"' "$HYPR_DIR/execs.lua" \
-        || ! grep -q 'hl.exec_cmd("hypr-persist")' "$HYPR_DIR/execs.lua"; then
+        || ! grep -q 'sessionctl.sh start-daemon' "$HYPR_DIR/execs.lua"; then
     echo "FAIL: deploy.sh did not add the hypr-persist start block" >&2
     cat "$HYPR_DIR/execs.lua" >&2
     exit 1
