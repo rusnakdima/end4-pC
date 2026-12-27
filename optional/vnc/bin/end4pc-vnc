@@ -79,6 +79,10 @@ DEFAULTS = {
     "capture": {
         "mode": "all",  # all | single | adaptive
         "output": "",   # filled from the currently connected monitors
+        # Viewers such as RealVNC mobile scale the picture locally instead of
+        # sending SetDesktopSize. In adaptive mode they still get a usable
+        # stream after a short grace period in the chosen orientation.
+        "adaptiveFallback": "portrait",  # portrait | landscape | none
         "headless": {
             "width": 1920,
             "height": 1080,
@@ -387,6 +391,9 @@ def validate(cfg: dict, secret: str) -> list[str]:
         # Hyprland 0.57, so it cannot be captured.  Keep the config key for
         # completeness but refuse it instead of starting a broken service.
         errors.append("virtual mirror is not supported by wayvnc on Hyprland; use all monitors or a single physical output")
+    fallback = str(cap.get("adaptiveFallback") or "portrait")
+    if fallback not in {"portrait", "landscape", "none"}:
+        errors.append("capture.adaptiveFallback must be portrait, landscape or none")
 
     enc = cfg.get("encoding") or {}
     try:
@@ -1074,7 +1081,10 @@ def apply_patch(patch: dict) -> dict:
         return {"ok": False, "error": str(exc)}
     old = load_config()
     save_config(cfg)
+    # Release both runtime interventions before the service is restarted so
+    # the old controller's SIGTERM path cannot race the new instance.
     adaptive_restore()
+    release_privacy()
     was_autostart = bool(old.get("autostart"))
     if bool(cfg.get("autostart")) != was_autostart:
         action = "enable" if cfg.get("autostart") else "disable"
@@ -1573,7 +1583,9 @@ def cmd_run(_args: argparse.Namespace) -> int:
         publish_client_state(0)
         if headless:
             disable_headless()
-    return rc
+    # A clean systemd stop/restart sends SIGTERM; report success instead of
+    # propagating the child's negative signal status as exit code 241.
+    return 0 if stop_event.is_set() else rc
 
 
 def lock_with_theme() -> bool:
@@ -1968,6 +1980,12 @@ def privacy_summary() -> dict:
 
 _ADAPTIVE_LOCK = threading.Lock()
 _ADAPTIVE_CLIENT_ACTIVE = None
+_ADAPTIVE_CLIENT_REQUESTED = False
+_CLIENT_COUNT = 0
+_ADAPTIVE_SESSION = 0
+# Give standard clients a moment to send SetDesktopSize before falling back
+# to the portrait mode used by scale-only viewers such as RealVNC mobile.
+_ADAPTIVE_FALLBACK_DELAY = 2.0
 _ADAPTIVE_MODE_RE = re.compile(r"^(\d+)x(\d+)@([\d.]+)Hz$")
 _ADAPTIVE_RESIZE_RE = re.compile(r"Client resolution changed:\s*(\d+)x(\d+),")
 _ADAPTIVE_REQUEST_RE = re.compile(r"Client requested resize to\s+(\d+)x(\d+),")
@@ -2027,6 +2045,25 @@ def fit_adaptive_resolution(width: int, height: int, monitor: dict) -> tuple[int
     out_h = max(64, int(round(req_h * factor)))
     # DRM modes are happier with even dimensions; keep the requested aspect
     # within one pixel rather than risking a rejected custom mode.
+    out_w -= out_w % 2
+    out_h -= out_h % 2
+    return max(64, out_w), max(64, out_h)
+
+
+def fallback_resolution(monitor: dict, orientation: str = "portrait") -> tuple[int, int]:
+    """Stream for viewers that only scale locally (e.g. RealVNC).
+
+    Most phone screens are around 9:20. Use the monitor's largest dimension
+    as the long edge and fit a 9:20 (portrait) or 20:9 (landscape) stream so
+    the result matches a phone held in the chosen orientation.
+    """
+    max_w, max_h = adaptive_bounds(monitor)
+    long_edge = max(max_w, max_h)
+    short_edge = max(64, int(round(long_edge * 9 / 20)))
+    if orientation == "landscape":
+        out_w, out_h = long_edge, short_edge
+    else:
+        out_w, out_h = short_edge, long_edge
     out_w -= out_w % 2
     out_h -= out_h % 2
     return max(64, out_w), max(64, out_h)
@@ -2126,6 +2163,8 @@ def adaptive_summary() -> dict:
         "width": state.get("width"),
         "height": state.get("height"),
         "requested": state.get("requested"),
+        "fallback": bool(state.get("fallback")),
+        "orientation": str(state.get("orientation") or ""),
     }
 
 
@@ -2137,6 +2176,7 @@ def _find_monitor(name: str) -> dict | None:
 
 
 def adaptive_resize_request(cfg: dict, width: int, height: int) -> bool:
+    global _ADAPTIVE_CLIENT_REQUESTED
     if _ADAPTIVE_CLIENT_ACTIVE is False:
         return False
     cap = cfg.get("capture") or {}
@@ -2146,6 +2186,7 @@ def adaptive_resize_request(cfg: dict, width: int, height: int) -> bool:
     if not target:
         return False
     with _ADAPTIVE_LOCK:
+        _ADAPTIVE_CLIENT_REQUESTED = True
         monitor = _find_monitor(target)
         if not monitor or monitor.get("disabled"):
             return False
@@ -2169,18 +2210,20 @@ def adaptive_resize_request(cfg: dict, width: int, height: int) -> bool:
                 "requested": [int(width), int(height)],
                 "width": fit_w,
                 "height": fit_h,
+                "fallback": False,
             }
             save_adaptive_state(state)
         else:
-            if unchanged:
-                return False
             restore = state.get("restore") or monitor_snapshot(monitor)
             state.update({
                 "requested": [int(width), int(height)],
                 "width": fit_w,
                 "height": fit_h,
+                "fallback": False,
             })
             save_adaptive_state(state)
+            if unchanged:
+                return False
         rule = monitor_rule_lua(target, restore, mode=f"{fit_w}x{fit_h}@60", scale=1)
         rc, out, err = hypr_eval(rule)
         if rc != 0:
@@ -2192,7 +2235,97 @@ def adaptive_resize_request(cfg: dict, width: int, height: int) -> bool:
             return False
         print(f"{APP}: adaptive capture {target} -> {fit_w}x{fit_h} "
               f"(client {int(width)}x{int(height)})", file=sys.stderr)
+        publish_client_state(_CLIENT_COUNT)
         return True
+
+
+def adaptive_fallback_request(cfg: dict) -> bool:
+    """Orientation fallback when a connected viewer never sends SetDesktopSize."""
+    cap = cfg.get("capture") or {}
+    if cap.get("mode") != "adaptive":
+        return False
+    orientation = str(cap.get("adaptiveFallback") or "portrait")
+    if orientation == "none":
+        return False
+    if orientation not in {"portrait", "landscape"}:
+        orientation = "portrait"
+    if _ADAPTIVE_CLIENT_ACTIVE is not True:
+        return False
+    target = str(cap.get("output") or "").strip() or primary_output_name()
+    if not target:
+        return False
+    with _ADAPTIVE_LOCK:
+        if _ADAPTIVE_CLIENT_REQUESTED:
+            return False
+        state = load_adaptive_state()
+        if state.get("modified"):
+            return False
+        monitor = _find_monitor(target)
+        if not monitor or monitor.get("disabled"):
+            return False
+        fit_w, fit_h = fallback_resolution(monitor, orientation)
+        cur_w = int(monitor.get("width") or 0)
+        cur_h = int(monitor.get("height") or 0)
+        cur_scale = float(monitor.get("scale") or 1.0)
+        if cur_w == fit_w and cur_h == fit_h and abs(cur_scale - 1.0) < 1e-6:
+            return False
+        restore = monitor_snapshot(monitor)
+        state = {
+            "target": target,
+            "modified": True,
+            "restore": restore,
+            "requested": None,
+            "width": fit_w,
+            "height": fit_h,
+            "fallback": True,
+            "orientation": orientation,
+        }
+        save_adaptive_state(state)
+        rule = monitor_rule_lua(target, restore, mode=f"{fit_w}x{fit_h}@60", scale=1)
+        rc, out, err = hypr_eval(rule)
+        if rc != 0:
+            print(f"{APP}: adaptive {orientation} fallback failed: "
+                  f"{(err or out).strip() or rc}", file=sys.stderr)
+            hypr_eval(monitor_rule_lua(target, restore))
+            clear_adaptive_state()
+            return False
+        print(f"{APP}: adaptive {orientation} fallback {target} -> {fit_w}x{fit_h}",
+              file=sys.stderr)
+        publish_client_state(_CLIENT_COUNT)
+        return True
+
+
+def _adaptive_fallback_timer(cfg: dict, generation: int) -> None:
+    if _ADAPTIVE_CLIENT_ACTIVE is not True:
+        return
+    with _ADAPTIVE_LOCK:
+        if generation != _ADAPTIVE_SESSION or _ADAPTIVE_CLIENT_REQUESTED:
+            return
+    adaptive_fallback_request(cfg)
+
+
+def adaptive_schedule_fallback(cfg: dict) -> None:
+    """Start the fallback grace timer for a newly connected adaptive client."""
+    global _ADAPTIVE_SESSION
+    cap = cfg.get("capture") or {}
+    with _ADAPTIVE_LOCK:
+        _ADAPTIVE_SESSION += 1
+        generation = _ADAPTIVE_SESSION
+    if cap.get("mode") != "adaptive":
+        return
+    if str(cap.get("adaptiveFallback") or "portrait") == "none":
+        return
+    timer = threading.Timer(_ADAPTIVE_FALLBACK_DELAY,
+                            _adaptive_fallback_timer, args=(cfg, generation))
+    timer.daemon = True
+    timer.start()
+
+
+def adaptive_cancel_fallback() -> None:
+    global _ADAPTIVE_CLIENT_REQUESTED, _ADAPTIVE_SESSION
+    with _ADAPTIVE_LOCK:
+        _ADAPTIVE_CLIENT_REQUESTED = False
+        _ADAPTIVE_SESSION += 1
 
 
 def adaptive_restore() -> None:
@@ -2212,6 +2345,7 @@ def adaptive_restore() -> None:
                 else:
                     print(f"{APP}: restored {target} to {restore.get('mode', '')}", file=sys.stderr)
         clear_adaptive_state()
+        publish_client_state(_CLIENT_COUNT)
 
 
 def watch_wayvnc_log(proc, cfg: dict, stop_event: threading.Event) -> None:
@@ -2236,13 +2370,16 @@ def watch_wayvnc_log(proc, cfg: dict, stop_event: threading.Event) -> None:
 
 
 def publish_client_state(count: int) -> None:
-    """Publish the current client count for the desktop shell.
+    """Publish the current client and adaptive state for the desktop shell.
 
-    Written on connect/disconnect only, never deleted: an explicit
+    Written on connect/disconnect/adaptive changes, never deleted: an explicit
     connected=false survives a service restart or a crash better than a
     missing file, which a FileView would report as a stale "still connected".
     """
+    global _CLIENT_COUNT
+    _CLIENT_COUNT = count
     privacy = privacy_summary()
+    adaptive = adaptive_summary()
     payload = {
         "connected": count > 0,
         "count": count,
@@ -2250,6 +2387,12 @@ def publish_client_state(count: int) -> None:
         "screenHidden": privacy["active"],
         "hideMode": privacy["mode"],
         "hideOutput": privacy["output"],
+        "adaptiveActive": bool(adaptive["active"]),
+        "adaptiveTarget": adaptive["target"],
+        "adaptiveWidth": adaptive["width"],
+        "adaptiveHeight": adaptive["height"],
+        "adaptiveFallback": bool(adaptive["fallback"]),
+        "adaptiveOrientation": adaptive["orientation"],
     }
     text = json.dumps(payload, sort_keys=True) + "\n"
     # The physical shell and the headless VNC shell use different runtime
@@ -2306,9 +2449,11 @@ def watch_clients(cfg: dict, stop_event: threading.Event,
             active = True
             set_inhibitor(True)
             engage_privacy(cfg, activity)
+            adaptive_schedule_fallback(cfg)
         elif count == 0 and active:
             active = False
             set_inhibitor(False)
+            adaptive_cancel_fallback()
             # Restore the panel brightness, local input and adaptive monitor
             # mode before a possible disconnect lock: locking again would
             # otherwise hide the lock screen behind a black panel or a resized

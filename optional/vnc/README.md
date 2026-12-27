@@ -18,8 +18,9 @@ Hyprland (single instance) ── Quickshell, PipeWire, lock screen
 
 - All physical monitors as one stream (`-a`), one selected monitor (`-o`), or
   **adaptive** mode: one source monitor is resized to the resolution requested
-  by the connected device (client-driven `SetDesktopSize`) and restored when
-  the last client disconnects.
+  by the connected device (client-driven `SetDesktopSize`, portrait or
+  landscape), with an orientation fallback for scale-only viewers such as
+  RealVNC mobile, and restored when the last client disconnects.
 - TLS/VeNCrypt authentication with a VNC password, or PAM (system password).
   A certificate-free RSA-AES mode is available for vncviewer only (see below).
 - Bind to loopback, a Tailscale address, or another local address.
@@ -201,6 +202,23 @@ client (phone, tablet, another computer) asks for its device resolution:
 - the original mode is restored when the last client disconnects, or on the
   next controller start if it crashed.
 
+Viewers that only scale locally and never send `SetDesktopSize` (RealVNC
+mobile, for example) are handled by **Fallback orientation**
+(`capture.adaptiveFallback`, values `portrait` (default), `landscape`, or
+`none`). If no size request arrives within two seconds of connecting, the
+selected monitor is switched to a 9:20 stream in the configured orientation
+sized from its largest mode and restored on disconnect. A viewer that does
+send `SetDesktopSize` overrides the fallback immediately and can request
+either orientation. RealVNC Viewer mobile does not report its viewport size
+to standard VNC servers, so select `portrait` when holding the phone upright
+or `landscape` when holding it sideways.
+
+When the adapted monitor is vertical (`height > width`), the shell temporarily
+places its bar and dock vertically on the left for the duration of the
+adapted session; both return to the configured top/bottom layout when the
+monitor is landscape again. These are runtime-only overrides, never written
+to the user configuration.
+
 Client-driven resizing is always enabled in adaptive mode; the “Disable
 client-driven resizing” switch applies to Single/All modes only. Adaptive mode
 uses `wayvnc -o <output>` (one source monitor), not desktop `-a` capture.
@@ -226,7 +244,12 @@ without touching what wayvnc captures:
   local devices are re-enabled before an optional lock-on-disconnect.
   The pending privacy state is stored in
   `$XDG_RUNTIME_DIR/end4pc-vnc-privacy.json` and recovered on the next start
-  if the controller crashes.
+  if the controller crashes. While the panel is hidden, the shell's brightness
+  readback pauses so it cannot overwrite the saved level with the temporary
+  zero.
+- Screens without hardware brightness use a software dim layer. That layer is
+  skipped while a VNC client is connected, so it is not baked into the remote
+  stream; the local brightness level comes back on disconnect.
 
 ## Wallpaper suppression
 

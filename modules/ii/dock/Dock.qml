@@ -66,6 +66,12 @@ Scope {
             readonly property real hugFlare: glassHug ? Appearance.rounding.screenRounding : 0
             readonly property bool vertical: position !== "bottom"
             readonly property real gap: Appearance.sizes.hyprlandGapsOut
+            // Keep a left-side dock clear of a vertical left bar (for
+            // example during a portrait adaptive VNC session).
+            readonly property real leftBarInset: (position === "left"
+                && Config.options.bar.vertical && !Config.options.bar.bottom
+                && !Config.options.bar.autoHide.enable)
+                ? Appearance.sizes.verticalBarWidth : 0
             readonly property real shadowMargin: Appearance.sizes.elevationMargin
             readonly property color backgroundColor: DockStyle.backgroundColor
             readonly property real borderWidth: (Config.options.dock.showBackground && Config.options.dock.showBorder && !hug) ? Config.options.dock.borderWidth : 0
@@ -97,7 +103,8 @@ Scope {
             }
             margins {
                 bottom: dockRoot.hug && dockRoot.position === "bottom" ? -dockRoot.gap : 0
-                left: dockRoot.hug && dockRoot.position === "left" ? -dockRoot.gap : 0
+                left: (dockRoot.hug && dockRoot.position === "left" ? -dockRoot.gap : 0)
+                    + dockRoot.leftBarInset
                 right: dockRoot.hug && dockRoot.position === "right" ? -dockRoot.gap : 0
             }
             implicitWidth: dockRoot.vertical ? DockStyle.thickness : dockBackground.implicitWidth

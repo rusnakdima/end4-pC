@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import qs.services
+import qs.modules.common
 
 /**
  * The VNC page and the client-state watcher consume the privacy fields
@@ -50,5 +51,45 @@ TestCase {
         compare(Vnc.screenHidden, false);
         compare(Vnc.hideMode, "");
         compare(Vnc.hideOutput, "");
+        compare(Vnc.adaptiveActive, false);
+        compare(Vnc.adaptivePortrait, false);
+    }
+
+    function test_adaptive_portrait_state_and_runtime_layout_override() {
+        const originalVertical = Config.options.bar.vertical;
+        const originalBottom = Config.options.bar.bottom;
+        const originalDockPosition = Config.options.dock.position;
+
+        Vnc.handleClientState(JSON.stringify({
+            connected: true,
+            count: 1,
+            adaptiveActive: true,
+            adaptiveTarget: "DP-2",
+            adaptiveWidth: 864,
+            adaptiveHeight: 1920
+        }));
+        compare(Vnc.adaptiveActive, true);
+        compare(Vnc.adaptiveTarget, "DP-2");
+        compare(Vnc.adaptiveWidth, 864);
+        compare(Vnc.adaptiveHeight, 1920);
+        compare(Vnc.adaptivePortrait, true);
+        compare(Config.options.bar.vertical, true);
+        compare(Config.options.bar.bottom, false);
+        compare(Config.options.dock.position, "left");
+
+        Vnc.handleClientState(JSON.stringify({
+            connected: true,
+            count: 1,
+            adaptiveActive: true,
+            adaptiveTarget: "DP-2",
+            adaptiveWidth: 1920,
+            adaptiveHeight: 864,
+            adaptiveFallback: true,
+            adaptiveOrientation: "landscape"
+        }));
+        compare(Vnc.adaptivePortrait, false);
+        compare(Config.options.bar.vertical, originalVertical);
+        compare(Config.options.bar.bottom, originalBottom);
+        compare(Config.options.dock.position, originalDockPosition);
     }
 }

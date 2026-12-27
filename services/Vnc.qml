@@ -42,6 +42,12 @@ Singleton {
     property string hideMode: ""
     property string hideOutput: ""
     property var adaptive: ({ active: false, target: "", width: null, height: null })
+    property bool adaptiveActive: false
+    property string adaptiveTarget: ""
+    property int adaptiveWidth: 0
+    property int adaptiveHeight: 0
+    readonly property bool adaptivePortrait: root.adaptiveActive
+        && root.adaptiveWidth > 0 && root.adaptiveHeight > root.adaptiveWidth
     readonly property string clientStatePath:
         `${Quickshell.env("XDG_RUNTIME_DIR") || "/run/user/1000"}/end4pc-vnc-clients.json`
     property bool serviceActive: false
@@ -100,14 +106,42 @@ Singleton {
             root.screenHidden = !!data.screenHidden
             root.hideMode = `${data.hideMode ?? ""}`
             root.hideOutput = `${data.hideOutput ?? ""}`
+            root.adaptiveActive = !!data.adaptiveActive
+            root.adaptiveTarget = `${data.adaptiveTarget ?? ""}`
+            root.adaptiveWidth = Number(data.adaptiveWidth) || 0
+            root.adaptiveHeight = Number(data.adaptiveHeight) || 0
+            root.applyAdaptiveLayout()
         } catch (e) {
             root.clientCount = 0
             root.clientConnected = false
             root.screenHidden = false
             root.hideMode = ""
             root.hideOutput = ""
+            root.adaptiveActive = false
+            root.adaptiveTarget = ""
+            root.adaptiveWidth = 0
+            root.adaptiveHeight = 0
+            root.applyAdaptiveLayout()
         }
     }
+
+    // In a portrait adaptive capture the regular horizontal bar and bottom
+    // dock no longer fit well. Move the bar and dock to the left in vertical
+    // orientation for the duration of the portrait session; this is a
+    // runtime-only Config override, so nothing is written to user settings.
+    function applyAdaptiveLayout(): void {
+        if (root.adaptivePortrait) {
+            Config.applyRuntimeOverrides("vnc-adaptive", {
+                "bar.vertical": true,
+                "bar.bottom": false,
+                "dock.position": "left"
+            })
+        } else {
+            Config.clearRuntimeOverrides("vnc-adaptive")
+        }
+    }
+
+    Component.onCompleted: root.applyAdaptiveLayout()
 
     function handleStatus(text): void {
         try {
@@ -271,7 +305,12 @@ Singleton {
                 screenHidden: root.screenHidden,
                 hideMode: root.hideMode,
                 hideOutput: root.hideOutput,
-                adaptive: root.adaptive
+                adaptive: root.adaptive,
+                adaptiveActive: root.adaptiveActive,
+                adaptiveTarget: root.adaptiveTarget,
+                adaptiveWidth: root.adaptiveWidth,
+                adaptiveHeight: root.adaptiveHeight,
+                adaptivePortrait: root.adaptivePortrait
             });
         }
 

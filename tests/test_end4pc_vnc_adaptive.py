@@ -200,5 +200,148 @@ class End4pcVncAdaptiveTest(unittest.TestCase):
         self.assertIn("capture.mode = \"adaptive\"", readme)
 
 
+    def test_fallback_resolution_uses_long_edge_and_phone_aspect(self):
+        mod = self.mod
+        self.assertEqual(mod.fallback_resolution(self.monitor("DP-2", 1920, 1080), "portrait"), (864, 1920))
+        self.assertEqual(mod.fallback_resolution(self.monitor("eDP-1", 1920, 1200), "portrait"), (864, 1920))
+        self.assertEqual(mod.fallback_resolution(self.monitor("DP-2", 1920, 1080), "landscape"), (1920, 864))
+        self.assertEqual(mod.fallback_resolution(self.monitor("eDP-1", 1920, 1200), "landscape"), (1920, 864))
+
+    def test_portrait_fallback_applies_and_restores_when_enabled(self):
+        mod = self.mod
+        mon = self.monitor()
+        calls = []
+
+        def fake_eval(code):
+            calls.append(code)
+            return 0, "ok", ""
+
+        with patch.object(mod, "monitors", side_effect=lambda all_monitors=False: [mon]), \
+             patch.object(mod, "hypr_eval", side_effect=fake_eval), \
+             patch.object(mod, "_ADAPTIVE_CLIENT_ACTIVE", True), \
+             patch.object(mod, "_ADAPTIVE_CLIENT_REQUESTED", False):
+            self.assertTrue(mod.adaptive_fallback_request(self.adaptive_config()))
+            self.assertIn('mode = "864x1920@60"', calls[0])
+            state = mod.adaptive_summary()
+            self.assertTrue(state["active"])
+            self.assertTrue(state["fallback"])
+            self.assertIsNone(state["requested"])
+            self.assertEqual((state["width"], state["height"]), (864, 1920))
+            mod.adaptive_restore()
+            self.assertIn('mode = "1920x1080@60"', calls[1])
+            self.assertFalse(mod.adaptive_summary()["active"])
+
+    def test_landscape_fallback_applies_until_disconnect(self):
+        mod = self.mod
+        mon = self.monitor()
+        calls = []
+        cfg = self.adaptive_config()
+        cfg["capture"]["adaptiveFallback"] = "landscape"
+        with patch.object(mod, "monitors", return_value=[mon]), \
+             patch.object(mod, "hypr_eval", side_effect=lambda c: calls.append(c) or (0, "", "")), \
+             patch.object(mod, "_ADAPTIVE_CLIENT_ACTIVE", True), \
+             patch.object(mod, "_ADAPTIVE_CLIENT_REQUESTED", False):
+            self.assertTrue(mod.adaptive_fallback_request(cfg))
+            self.assertIn('mode = "1920x864@60"', calls[0])
+            self.assertEqual(mod.adaptive_summary()["orientation"], "landscape")
+            mod.adaptive_restore()
+            self.assertIn('mode = "1920x1080@60"', calls[-1])
+
+    def test_portrait_fallback_respects_none_and_explicit_request(self):
+        mod = self.mod
+        cfg = self.adaptive_config()
+        cfg["capture"]["adaptiveFallback"] = "none"
+        calls = []
+        with patch.object(mod, "monitors", return_value=[self.monitor()]), \
+             patch.object(mod, "hypr_eval", side_effect=lambda c: calls.append(c) or (0, "", "")), \
+             patch.object(mod, "_ADAPTIVE_CLIENT_ACTIVE", True):
+            self.assertFalse(mod.adaptive_fallback_request(cfg))
+            self.assertEqual(calls, [])
+        cfg["capture"]["adaptiveFallback"] = "portrait"
+        with patch.object(mod, "_ADAPTIVE_CLIENT_ACTIVE", True), \
+             patch.object(mod, "_ADAPTIVE_CLIENT_REQUESTED", True):
+            self.assertFalse(mod.adaptive_fallback_request(cfg))
+
+    def test_explicit_resize_overrides_active_fallback_keeping_original_snapshot(self):
+        mod = self.mod
+        mon = self.monitor()
+        calls = []
+
+        def fake_eval(code):
+            calls.append(code)
+            return 0, "ok", ""
+
+        with patch.object(mod, "monitors", return_value=[mon]), \
+             patch.object(mod, "hypr_eval", side_effect=fake_eval), \
+             patch.object(mod, "_ADAPTIVE_CLIENT_ACTIVE", True), \
+             patch.object(mod, "_ADAPTIVE_CLIENT_REQUESTED", False):
+            self.assertTrue(mod.adaptive_fallback_request(self.adaptive_config()))
+            fallback_state = mod.adaptive_summary()
+            self.assertTrue(fallback_state["fallback"])
+            # Monitor now reports the fallback dimensions; the explicit
+            # request must replace it using the saved original snapshot.
+            mon["width"], mon["height"] = 864, 1920
+            self.assertTrue(mod.adaptive_resize_request(self.adaptive_config(), 800, 600))
+            self.assertFalse(mod.adaptive_summary()["fallback"])
+            self.assertIn('mode = "800x600@60"', calls[-1])
+            mod.adaptive_restore()
+            self.assertIn('mode = "1920x1080@60"', calls[-1])
+
+    def test_validation_accepts_fallback_values(self):
+        mod = self.mod
+        cfg = self.adaptive_config()
+        cfg.update({
+            "desktopName": "end4-pC",
+            "network": {"auth": False, "bindMode": "custom", "address": "127.0.0.1"},
+            "behavior": {"logLevel": "warning", "hideScreen": True},
+        })
+        cfg["capture"]["adaptiveFallback"] = "portrait"
+        self.assertEqual(mod.validate(cfg, ""), [])
+        cfg["capture"]["adaptiveFallback"] = "landscape"
+        self.assertEqual(mod.validate(cfg, ""), [])
+        cfg["capture"]["adaptiveFallback"] = "none"
+        self.assertEqual(mod.validate(cfg, ""), [])
+        cfg["capture"]["adaptiveFallback"] = "rotated"
+        self.assertTrue(any("adaptiveFallback" in e for e in mod.validate(cfg, "")))
+
+    def test_publish_client_state_carries_adaptive_fields(self):
+        mod = self.mod
+        mod.save_adaptive_state({
+            "modified": True, "target": "DP-2", "width": 864, "height": 1920,
+            "requested": None, "fallback": True, "orientation": "portrait",
+            "restore": {"mode": "1920x1080@60"}
+        })
+        mod.publish_client_state(1)
+        payload = json.loads(mod.CLIENT_STATE_FILE.read_text())
+        self.assertTrue(payload["connected"])
+        self.assertTrue(payload["adaptiveActive"])
+        self.assertEqual(payload["adaptiveTarget"], "DP-2")
+        self.assertEqual(payload["adaptiveWidth"], 864)
+        self.assertEqual(payload["adaptiveHeight"], 1920)
+        self.assertTrue(payload["adaptiveFallback"])
+        self.assertEqual(payload["adaptiveOrientation"], "portrait")
+
+    def test_qml_exposes_fallback_switch_and_brightness_guards(self):
+        root = Path(__file__).resolve().parents[1]
+        page = (root / "modules/ii/settings/pages/VncConfig.qml").read_text()
+        self.assertIn("adaptiveFallback", page)
+        self.assertIn('Translation.tr("Fallback orientation")', page)
+        service = (root / "services/Vnc.qml").read_text()
+        self.assertIn("adaptivePortrait", service)
+        self.assertIn("applyAdaptiveLayout", service)
+        self.assertIn("bar.vertical", service)
+        self.assertIn('"dock.position": "left"', service)
+        config = (root / "modules/common/Config.qml").read_text()
+        self.assertIn("applyRuntimeOverrides", config)
+        self.assertIn("runtimeOverrideBackups", config)
+        dock = (root / "modules/ii/dock/Dock.qml").read_text()
+        self.assertIn("leftBarInset", dock)
+        brightness = (root / "services/Brightness.qml").read_text()
+        self.assertIn("hiddenForVnc", brightness)
+        self.assertIn("Vnc.clientConnected", brightness)
+        readme = (root / "optional/vnc/README.md").read_text()
+        self.assertIn("capture.adaptiveFallback", readme)
+
+
 if __name__ == "__main__":
     unittest.main()

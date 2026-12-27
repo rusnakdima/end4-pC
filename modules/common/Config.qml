@@ -16,6 +16,12 @@ Singleton {
     property int revision: 0
     property int readWriteDelay: 50 // milliseconds
     property bool blockWrites: false
+    // Non-persistent overrides applied on top of the user config for the
+    // current runtime only (for example a VNC-adapted portrait layout).
+    // They are reapplied after every config layer apply and stripped before
+    // diffing the user file, so they never get saved to disk.
+    property var runtimeOverrides: ({})
+    property var runtimeOverrideBackups: ({})
 
     // Layered config: system defaults from the checkout, user overrides from
     // a separate JSON file, and a generated merged file for the JsonAdapter.
@@ -86,6 +92,82 @@ Singleton {
         };
     }
 
+    function nestedValue(tree, path) {
+        let obj = tree;
+        for (const key of path.split(".")) {
+            if (obj === undefined || obj === null) return undefined;
+            obj = obj[key];
+        }
+        return obj;
+    }
+
+    function setNestedInObject(tree, path, value) {
+        const keys = path.split(".");
+        let obj = tree;
+        for (let i = 0; i < keys.length - 1; ++i) {
+            if (!obj[keys[i]] || typeof obj[keys[i]] !== "object") obj[keys[i]] = {};
+            obj = obj[keys[i]];
+        }
+        if (obj && typeof obj === "object") obj[keys[keys.length - 1]] = value;
+    }
+
+    function runtimeOverridePaths() {
+        const paths = [];
+        for (const map of Object.values(root.runtimeOverrides ?? {}))
+            for (const path of Object.keys(map ?? {}))
+                if (!paths.includes(path)) paths.push(path);
+        return paths;
+    }
+
+    function applyRuntimeOverrideValues() {
+        for (const map of Object.values(root.runtimeOverrides ?? {}))
+            for (const [path, value] of Object.entries(map ?? {}))
+                root.setNestedValue(path, value);
+    }
+
+    // Apply a set of runtime-only overrides owned by `owner`. Values stay
+    // active until clearRuntimeOverrides(owner) is called.
+    function applyRuntimeOverrides(owner, values) {
+        const next = JSON.parse(JSON.stringify(root.runtimeOverrides ?? {}));
+        next[owner] = values ?? {};
+        const backups = JSON.parse(JSON.stringify(root.runtimeOverrideBackups ?? {}));
+        for (const path of Object.keys(next[owner])) {
+            if (!(path in backups))
+                backups[path] = root.nestedValue(root.options, path);
+        }
+        const active = new Set();
+        for (const map of Object.values(next))
+            for (const path of Object.keys(map ?? {})) active.add(path);
+        for (const path of Object.keys(backups)) {
+            if (!active.has(path)) {
+                root.setNestedValue(path, backups[path]);
+                delete backups[path];
+            }
+        }
+        root.runtimeOverrides = next;
+        root.runtimeOverrideBackups = backups;
+        root.applyRuntimeOverrideValues();
+    }
+
+    function clearRuntimeOverrides(owner) {
+        if (!(owner in (root.runtimeOverrides ?? {}))) return;
+        const next = JSON.parse(JSON.stringify(root.runtimeOverrides ?? {}));
+        delete next[owner];
+        const backups = JSON.parse(JSON.stringify(root.runtimeOverrideBackups ?? {}));
+        const active = new Set();
+        for (const map of Object.values(next))
+            for (const path of Object.keys(map ?? {})) active.add(path);
+        for (const path of Object.keys(backups)) {
+            if (!active.has(path)) {
+                root.setNestedValue(path, backups[path]);
+                delete backups[path];
+            }
+        }
+        root.runtimeOverrides = next;
+        root.runtimeOverrideBackups = backups;
+        root.applyRuntimeOverrideValues();
+    }
+
     function writeUserOverrides() {
         if (!root.layersInitialised || root.applyingLayers || root.blockWrites) return;
         // The adapter can only be diffed once it holds system+user. During a
@@ -97,6 +179,9 @@ Singleton {
         // in-flight value; defer it until the new tree is stored.
         applyTimer.stop();
         const current = Layers.stripMeta(JSON.parse(JSON.stringify(configOptionsJsonAdapter)));
+        // Runtime-only layout overrides must never leak into the user file.
+        for (const [path, backup] of Object.entries(root.runtimeOverrideBackups ?? {}))
+            root.setNestedInObject(current, path, backup);
         const diff = Layers.diffFromSystem(root.systemTree, current, root.runtimeMarkerDefaults());
         // The diff is authoritative: restoring a system default removes the
         // key from the user file instead of leaving a stale override behind.
@@ -186,7 +271,6 @@ Singleton {
             const merged = Layers.deepMerge(root.systemTree, root.userTree);
             root.blockWrites = true;
             root.applyValues(merged, "");
-            root.blockWrites = false;
             // Mirror the applied tree, not the raw system tree: the system
             // snapshot carries @runtime: markers for machine-derived values,
             // and scripts that read the merged/legacy JSON need the real
@@ -195,6 +279,18 @@ Singleton {
                 JSON.parse(JSON.stringify(configOptionsJsonAdapter)));
             mergedView.setText(JSON.stringify(applied));
             legacyOutView.setText(JSON.stringify(applied));
+            // Refresh the pre-override values from the merged user layers so
+            // clearing an override always restores the real configured state.
+            if (Object.keys(root.runtimeOverrideBackups ?? {}).length > 0) {
+                const backups = JSON.parse(JSON.stringify(root.runtimeOverrideBackups));
+                for (const path of Object.keys(backups))
+                    backups[path] = root.nestedValue(merged, path);
+                root.runtimeOverrideBackups = backups;
+            }
+            // Transient overrides sit above the file-backed layers; apply
+            // them after the snapshot is mirrored so they never reach disk.
+            root.applyRuntimeOverrideValues();
+            root.blockWrites = false;
             mergedReloadTimer.restart();
         }
     }

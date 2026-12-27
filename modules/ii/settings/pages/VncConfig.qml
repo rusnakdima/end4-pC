@@ -35,6 +35,12 @@ ContentPage {
         { displayName: Translation.tr("Adaptive (fit device)"), icon: "fit_screen", value: "adaptive" }
     ]
 
+    readonly property var adaptiveFallbackOptions: [
+        { displayName: Translation.tr("Portrait (phone upright)"), value: "portrait" },
+        { displayName: Translation.tr("Landscape (phone sideways)"), value: "landscape" },
+        { displayName: Translation.tr("Off"), value: "none" }
+    ]
+
     readonly property bool unsupportedMode: !["all", "single", "adaptive"].includes(page.get("capture.mode", "all"))
     readonly property bool pamMode: page.get("network.pam", false)
     readonly property bool authOff: !page.get("network.auth", true)
@@ -54,7 +60,7 @@ ContentPage {
             version: 1,
             autostart: false,
             desktopName: "end4-pC",
-            capture: { mode: "all", output: page.detectedOutput() },
+            capture: { mode: "all", output: page.detectedOutput(), adaptiveFallback: "portrait" },
             encoding: { maxFps: 30, renderCursor: true, gpu: false, disableResizing: false },
             network: {
                 bindMode: "auto",
@@ -412,6 +418,25 @@ ContentPage {
                     Layout.fillWidth: true
                     visible: page.get("capture.mode", "all") === "adaptive"
                     text: Translation.tr("Captures the selected monitor and resizes it to the connecting device's requested resolution. The original mode is restored when the last client disconnects.")
+                    color: Appearance.colors.colSubtext
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    wrapMode: Text.Wrap
+                }
+
+                ConfigSelectionArray {
+                    Layout.fillWidth: true
+                    visible: page.get("capture.mode", "all") === "adaptive"
+                    text: Translation.tr("Fallback orientation")
+                    icon: "stay_current_portrait"
+                    options: page.adaptiveFallbackOptions
+                    currentValue: page.get("capture.adaptiveFallback", "portrait")
+                    onSelected: value => page.set("capture.adaptiveFallback", value)
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: page.get("capture.mode", "all") === "adaptive"
+                    text: Translation.tr("RealVNC mobile and similar viewers only scale locally and never send a resolution. After two seconds the selected monitor switches to a 9:20 stream in this orientation until disconnect, and the shell moves its bar and dock to the left when the result is vertical. Viewers that request their own size adapt to both orientations automatically.")
                     color: Appearance.colors.colSubtext
                     font.pixelSize: Appearance.font.pixelSize.smaller
                     wrapMode: Text.Wrap

@@ -6,6 +6,7 @@ pragma ComponentBehavior: Bound
 
 import qs.modules.common
 import qs.modules.common.functions
+import qs.services
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
@@ -228,6 +229,24 @@ Singleton {
         readonly property real softwareDimOpacity: root.softwareDimOpacityFor(monitor.multipliedBrightness)
         property bool ready: false
         property bool animateChanges: !monitor.isDdc
+        // While end4pc-vnc hides this panel at the hardware level, the
+        // backlight readback must not adopt the temporary zero or write it
+        // back after the controller restores the saved level.
+        readonly property bool hiddenForVnc: Vnc.screenHidden
+            && Vnc.hideMode === "black"
+            && Vnc.hideOutput === monitor.screen.name
+        property bool adoptingHardwareRead: false
+
+        onHiddenForVncChanged: {
+            if (!monitor.hiddenForVnc && monitor.ready && !monitor.isSoftware)
+                postVncReadTimer.restart();
+        }
+
+        readonly property Timer postVncReadTimer: Timer {
+            interval: 250
+            repeat: false
+            onTriggered: monitor.readHardware()
+        }
 
         onBrightnessChanged: {
             if (!monitor.ready) return;
@@ -459,6 +478,7 @@ Singleton {
 
         function syncBrightness() {
             if (monitor.isSoftware) return; // the overlay follows multipliedBrightness
+            if (monitor.hiddenForVnc || monitor.adoptingHardwareRead) return;
             const brightnessValue = Math.max(monitor.multipliedBrightness, 0);
             if (monitor.isDdc) {
                 const rawValueRounded = Math.max(Math.floor(brightnessValue * monitor.rawMaxBrightness), 1);
@@ -477,18 +497,21 @@ Singleton {
         // Hardware can change behind our back (monitor OSD, EC keys,
         // other tools, resume restore). Re-read periodically and adopt
         // the level; failed reads (flaky DDC) are ignored, not acted on.
+        function readHardware(): void {
+            if (!monitor.ready || monitor.isSoftware || monitor.hiddenForVnc) return;
+            if (readProc.running || monitor.setTimer.running) return;
+            readProc.command = monitor.isDdc
+                ? ["ddcutil", "-b", monitor.busNum, "getvcp", "10", "--brief"]
+                : ["sh", "-c", `echo "a b c $(/usr/bin/brightnessctl -d ${monitor.backlightDevice} g) $(/usr/bin/brightnessctl -d ${monitor.backlightDevice} m)"`];
+            readProc.running = true;
+        }
+
         readonly property Timer readbackTimer: Timer {
             id: readbackTimer
             interval: monitor.isDdc ? 120000 : 30000
             repeat: true
-            running: monitor.ready && !monitor.isSoftware
-            onTriggered: {
-                if (readProc.running || monitor.setTimer.running) return;
-                readProc.command = monitor.isDdc
-                    ? ["ddcutil", "-b", monitor.busNum, "getvcp", "10", "--brief"]
-                    : ["sh", "-c", `echo "a b c $(/usr/bin/brightnessctl -d ${monitor.backlightDevice} g) $(/usr/bin/brightnessctl -d ${monitor.backlightDevice} m)"`];
-                readProc.running = true;
-            }
+            running: monitor.ready && !monitor.isSoftware && !monitor.hiddenForVnc
+            onTriggered: monitor.readHardware()
         }
 
         readonly property Process readProc: Process {
@@ -497,8 +520,10 @@ Singleton {
                     if (!monitor.ready || monitor.isSoftware) return;
                     const parsed = monitor.parseProbeOutput(data);
                     if (!parsed) return;
+                    monitor.adoptingHardwareRead = true;
                     monitor.rawMaxBrightness = parsed.max;
                     monitor.brightness = parsed.current / parsed.max;
+                    monitor.adoptingHardwareRead = false;
                 }
             }
         }
@@ -1048,9 +1073,15 @@ Singleton {
             readonly property var monitor: root.getMonitorForScreen(modelData)
             // A non-finite opacity (saved state missing or a failed probe)
             // must not turn the layer into an opaque black fullscreen block.
-            readonly property real dimOpacity: Number.isFinite(monitor?.softwareDimOpacity ?? 0)
-                ? monitor.softwareDimOpacity
-                : 0
+            // Software dimming is local-only; while a VNC client is
+            // connected it would be baked into the captured frame and make
+            // the remote desktop appear dark. Hide the layer during the
+            // session and restore the saved level when it ends.
+            readonly property real dimOpacity: (Vnc.clientConnected ?? false)
+                ? 0
+                : (Number.isFinite(monitor?.softwareDimOpacity ?? 0)
+                    ? monitor.softwareDimOpacity
+                    : 0)
 
             screen: modelData
             color: Qt.rgba(0, 0, 0, dimWindow.dimOpacity)

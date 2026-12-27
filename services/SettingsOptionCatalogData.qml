@@ -740,6 +740,7 @@ Singleton {
         { kind: "option", path: "", label: "Start at login", pageId: "vnc", section: "VNC", subsection: "", icon: "autorenew", type: "switch", controlKey: "", searchTerms: "start at login vnc" },
         { kind: "section", path: "", label: "Display", pageId: "vnc", section: "Display", subsection: "", icon: "desktop_windows", type: "", controlKey: "", searchTerms: "display display" },
         { kind: "option", path: "", label: "Capture", pageId: "vnc", section: "Display", subsection: "", icon: "screen_share", type: "select", controlKey: "", searchTerms: "capture display" },
+        { kind: "option", path: "", label: "Fallback orientation", pageId: "vnc", section: "Display", subsection: "", icon: "stay_current_portrait", type: "select", controlKey: "", searchTerms: "fallback orientation display" },
         { kind: "option", path: "", label: "Output", pageId: "vnc", section: "Display", subsection: "", icon: "monitor", type: "select", controlKey: "", searchTerms: "output display" },
         { kind: "option", path: "", label: "Maximum FPS", pageId: "vnc", section: "Display", subsection: "", icon: "speed", type: "spin", controlKey: "", searchTerms: "maximum fps display" },
         { kind: "option", path: "", label: "Render cursor", pageId: "vnc", section: "Display", subsection: "", icon: "ads_click", type: "switch", controlKey: "", searchTerms: "render cursor display" },
