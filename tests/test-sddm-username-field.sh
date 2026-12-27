@@ -17,7 +17,7 @@ for token in 'currentText' 'selectionChanged' 'signal accepted' 'otherUserIndex'
     grep -q -- "$token" "$BUTTON" || fail "UserButton.qml missing: $token"
 done
 grep -q 'qsTr("Other user")' "$BUTTON" || fail 'no "Other user" option in the dropdown'
-grep -q 'model: userModel.count + 1' "$BUTTON" || fail 'dropdown does not append a row past userModel'
+grep -q 'model: userIsland.userCount + 1' "$BUTTON" || fail 'dropdown does not append a row past userModel'
 grep -q '257' "$BUTTON" || fail 'dropdown does not read name role 257'
 grep -q '260' "$BUTTON" || fail 'dropdown does not read icon role 260'
 grep -q 'return iconAt(i)' "$BUTTON" || fail 'greeter still hardcodes a user avatar instead of using the user model icon'
@@ -50,8 +50,10 @@ grep -q 'rawUsername: selectUser.isOtherUser ? typedUsername : selectUser.curren
     fail 'login username is not chosen from Other user vs dropdown selection'
 grep -q 'AllowUppercaseLettersInUsernames == "false"' "$LOGIN" || fail 'uppercase rule removed'
 grep -q 'rawUsername.toLowerCase()' "$LOGIN" || fail 'username is not lowercased when required'
+# Single submission path: attemptLogin() is the only call site (see
+# tests/test_sddm_greeter_login_gate.py); the button delegates to it.
 login_calls="$(grep -c 'sddm.login(' "$LOGIN" || true)"
-[[ "$login_calls" -ge 2 ]] || fail "expected >=2 sddm.login calls, got $login_calls"
+[[ "$login_calls" -ge 1 ]] || fail "expected the sddm.login call, got $login_calls"
 if grep -n 'sddm.login(' "$LOGIN" | grep -v 'sddm.login(effectiveUsername,' >/dev/null; then
     fail 'a sddm.login call does not pass effectiveUsername first'
 fi

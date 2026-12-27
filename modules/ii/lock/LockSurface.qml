@@ -223,35 +223,26 @@ MouseArea {
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
 
-        // Sign-in method: password or the TPM-backed PIN.
-        Loader {
-            Layout.leftMargin: 10
+        // Sign-in method toggle: one click cycles Password <-> PIN.
+        // pin.enabled defaults to false, but the toggle must stay reachable
+        // on the first display: password works with no PIN enrolled, and
+        // switching to PIN works once one is set up. The button shows the
+        // mode a click switches to.
+        ToolbarButton {
+            id: modeToggle
+            Layout.leftMargin: 8
             Layout.alignment: Qt.AlignVCenter
-            // pin.enabled defaults to false, but the method selector must be
-            // reachable on the first display: password works with no PIN
-            // enrolled, and switching to PIN works once one is set up.
-            active: true
-            visible: true
-            sourceComponent: Row {
-                spacing: 4
-                ToolbarButton {
-                    buttonIcon: "password"
-                    buttonText: Translation.tr("Password")
-                    toggled: !root.pinMode
-                    MouseArea {
-                        anchors.fill: parent
-                        onReleased: root.setMethod(LockContext.AuthMethodEnum.Password)
-                    }
-                }
-                ToolbarButton {
-                    buttonIcon: "pin"
-                    buttonText: Translation.tr("PIN")
-                    toggled: root.pinMode
-                    MouseArea {
-                        anchors.fill: parent
-                        onReleased: root.setMethod(LockContext.AuthMethodEnum.Pin)
-                    }
-                }
+            buttonIcon: root.pinMode ? "password" : "pin"
+            buttonText: root.pinMode ? Translation.tr("Password") : Translation.tr("PIN")
+            Accessible.name: root.pinMode
+                ? Translation.tr("Switch to password")
+                : Translation.tr("Switch to PIN")
+
+            MouseArea {
+                anchors.fill: parent
+                onReleased: root.setMethod(root.pinMode
+                    ? LockContext.AuthMethodEnum.Password
+                    : LockContext.AuthMethodEnum.Pin)
             }
         }
 
@@ -272,128 +263,152 @@ MouseArea {
             }
         }
 
-        ToolbarTextField {
-            id: passwordBox
-            Layout.rightMargin: -Layout.leftMargin
-            placeholderText: {
-                if (root.pinMode) return GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect PIN") : Translation.tr("Enter PIN");
-                return GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect password") : Translation.tr("Enter password");
-            }
-            validator: root.pinMode ? pinValidator : null
-
-            // Style
+        // One rounded block holds the password/PIN field and the submit
+        // arrow (mirrors the SDDM ii login field): the field has no inner
+        // background pill of its own, so they read as one control.
+        Rectangle {
+            id: passwordBlock
+            Layout.leftMargin: 2
+            Layout.fillHeight: true
+            implicitWidth: passwordRow.implicitWidth
+            radius: height / 2
+            color: Appearance.colors.colLayer1
+            border.width: GlobalStates.screenUnlockFailed ? 1 : 0
+            border.color: Appearance.colors.colError
             clip: true
-            font.pixelSize: Appearance.font.pixelSize.small
-            selectedTextColor: materialShapeChars ? "transparent" : Appearance.colors.colOnSecondaryContainer
-            selectionColor: materialShapeChars ? "transparent" : Appearance.colors.colSecondaryContainer
 
-            // Password
-            enabled: !root.context.unlockInProgress
-            echoMode: TextInput.Password
-            inputMethodHints: root.pinMode ? (Qt.ImhSensitiveData | Qt.ImhDigitsOnly) : Qt.ImhSensitiveData
-
-            RegularExpressionValidator {
-                id: pinValidator
-                regularExpression: /^[0-9]*$/
-            }
-
-            // Synchronizing (across monitors) and unlocking
-            onTextChanged: {
-                if (root.pinMode) root.context.pinText = this.text;
-                else root.context.currentText = this.text;
-            }
-            onAccepted: root.submit()
-            Connections {
-                target: root.context
-                function onCurrentTextChanged() {
-                    if (!root.pinMode) passwordBox.text = root.context.currentText;
-                }
-                function onPinTextChanged() {
-                    if (root.pinMode) passwordBox.text = root.context.pinText;
-                }
-            }
-
-            Keys.onPressed: event => {
-                root.context.resetClearTimer();
-            }
-            
-            layer.enabled: true
-            layer.effect: OpacityMask {
-                maskSource: Rectangle {
-                    width: passwordBox.width - 8
-                    height: passwordBox.height
-                    radius: height / 2
-                }
-            }
-
-            // Shake when wrong password
-            ErrorShakeAnimation {
-                id: wrongPasswordShakeAnim
-                target: passwordBox
-            }
-            Connections {
-                target: GlobalStates
-                function onScreenUnlockFailedChanged() {
-                    if (GlobalStates.screenUnlockFailed) wrongPasswordShakeAnim.restart();
-                }
-            }
-
-            // We're drawing dots manually
-            property bool materialShapeChars: Config.options.lock.materialShapeChars
-            color: ColorUtils.transparentize(Appearance.colors.colOnLayer1, materialShapeChars ? 1 : 0)
-            Loader {
-                active: passwordBox.materialShapeChars
-                anchors {
-                    fill: parent
-                    leftMargin: passwordBox.padding
-                    rightMargin: passwordBox.padding
-                }
-                sourceComponent: PasswordChars {
-                    length: root.pinMode ? root.context.pinText.length : root.context.currentText.length
-                    selectionStart: passwordBox.selectionStart
-                    selectionEnd: passwordBox.selectionEnd
-                    cursorPosition: passwordBox.cursorPosition
-                }
-            }
-        }
-
-        ToolbarButton {
-            id: confirmButton
-            implicitWidth: height
-            toggled: true
-            enabled: !root.context.unlockInProgress
-            colBackgroundToggled: Appearance.colors.colPrimary
-
-            // RippleButton's own MouseArea consumes clicks and its click()
-            // path has proven unreliable here. An explicit overlay guarantees
-            // the submit action fires; it still drives Button.down for feedback.
-            MouseArea {
+            RowLayout {
+                id: passwordRow
                 anchors.fill: parent
-                onPressed: confirmButton.down = true
-                onReleased: {
-                    confirmButton.down = false;
-                    root.submit();
-                }
-                onCanceled: confirmButton.down = false
-            }
+                spacing: 0
 
-            contentItem: MaterialSymbol {
-                anchors.centerIn: parent
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                iconSize: 24
-                text: {
-                    if (root.context.targetAction === LockContext.ActionEnum.Unlock) {
-                        return root.ctrlHeld ? "coffee" : "arrow_right_alt";
-                    } else if (root.context.targetAction === LockContext.ActionEnum.Poweroff) {
-                        return "power_settings_new";
-                    } else if (root.context.targetAction === LockContext.ActionEnum.Reboot) {
-                        return "restart_alt";
-                    } else if (root.context.targetAction === LockContext.ActionEnum.SwitchUser) {
-                        return "switch_account";
+                ToolbarTextField {
+                    id: passwordBox
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: 200
+                    Layout.leftMargin: 8
+                    Layout.rightMargin: 2
+                    // The block above is the single background.
+                    background: Item {}
+                    placeholderText: {
+                        if (root.pinMode) return GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect PIN") : Translation.tr("Enter PIN");
+                        return GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect password") : Translation.tr("Enter password");
+                    }
+                    validator: root.pinMode ? pinValidator : null
+
+                    // Style
+                    clip: true
+                    font.pixelSize: Appearance.font.pixelSize.small
+                    selectedTextColor: materialShapeChars ? "transparent" : Appearance.colors.colOnSecondaryContainer
+                    selectionColor: materialShapeChars ? "transparent" : Appearance.colors.colSecondaryContainer
+
+                    // Password
+                    enabled: !root.context.unlockInProgress
+                    echoMode: TextInput.Password
+                    inputMethodHints: root.pinMode ? (Qt.ImhSensitiveData | Qt.ImhDigitsOnly) : Qt.ImhSensitiveData
+
+                    RegularExpressionValidator {
+                        id: pinValidator
+                        regularExpression: /^[0-9]*$/
+                    }
+
+                    // Synchronizing (across monitors) and unlocking
+                    onTextChanged: {
+                        if (root.pinMode) root.context.pinText = this.text;
+                        else root.context.currentText = this.text;
+                    }
+                    onAccepted: root.submit()
+                    Connections {
+                        target: root.context
+                        function onCurrentTextChanged() {
+                            if (!root.pinMode) passwordBox.text = root.context.currentText;
+                        }
+                        function onPinTextChanged() {
+                            if (root.pinMode) passwordBox.text = root.context.pinText;
+                        }
+                    }
+
+                    Keys.onPressed: event => {
+                        root.context.resetClearTimer();
+                    }
+
+                    // Shake when wrong password
+                    ErrorShakeAnimation {
+                        id: wrongPasswordShakeAnim
+                        target: passwordBox
+                    }
+                    Connections {
+                        target: GlobalStates
+                        function onScreenUnlockFailedChanged() {
+                            if (GlobalStates.screenUnlockFailed) wrongPasswordShakeAnim.restart();
+                        }
+                    }
+
+                    // We're drawing dots manually
+                    property bool materialShapeChars: Config.options.lock.materialShapeChars
+                    color: ColorUtils.transparentize(Appearance.colors.colOnLayer1, materialShapeChars ? 1 : 0)
+                    Loader {
+                        active: passwordBox.materialShapeChars
+                        anchors {
+                            fill: parent
+                            leftMargin: passwordBox.padding
+                            rightMargin: passwordBox.padding
+                        }
+                        sourceComponent: PasswordChars {
+                            length: root.pinMode ? root.context.pinText.length : root.context.currentText.length
+                            selectionStart: passwordBox.selectionStart
+                            selectionEnd: passwordBox.selectionEnd
+                            cursorPosition: passwordBox.cursorPosition
+                        }
                     }
                 }
-                color: confirmButton.enabled ? Appearance.colors.colOnPrimary : Appearance.colors.colSubtext
+
+                ToolbarButton {
+                    id: confirmButton
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.rightMargin: 4
+                    Layout.fillHeight: false
+                    toggled: true
+                    enabled: !root.context.unlockInProgress
+                    colBackgroundToggled: Appearance.colors.colPrimary
+
+                    // RippleButton's own MouseArea consumes clicks and its click()
+                    // path has proven unreliable here. An explicit overlay guarantees
+                    // the submit action fires; it still drives Button.down for feedback.
+                    MouseArea {
+                        anchors.fill: parent
+                        onPressed: confirmButton.down = true
+                        onReleased: {
+                            confirmButton.down = false;
+                            root.submit();
+                        }
+                        onCanceled: confirmButton.down = false
+                    }
+
+                    contentItem: MaterialSymbol {
+                        anchors.centerIn: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        iconSize: 24
+                        text: {
+                            if (root.context.targetAction === LockContext.ActionEnum.Unlock) {
+                                return root.ctrlHeld ? "coffee" : "arrow_right_alt";
+                            } else if (root.context.targetAction === LockContext.ActionEnum.Poweroff) {
+                                return "power_settings_new";
+                            } else if (root.context.targetAction === LockContext.ActionEnum.Reboot) {
+                                return "restart_alt";
+                            } else if (root.context.targetAction === LockContext.ActionEnum.SwitchUser) {
+                                return "switch_account";
+                            }
+                        }
+                        color: confirmButton.enabled ? Appearance.colors.colOnPrimary : Appearance.colors.colSubtext
+                    }
+                }
             }
         }
     }

@@ -32,9 +32,12 @@ for f in "$WAFFLE" "$II"; do
     grep -q 'Translation.tr("PIN")' "$f" || fail "$f has no labelled PIN button"
 done
 
-# II: the selector Loader is explicitly always active and visible.
-grep -qE 'active:[[:space:]]*true' "$II" || fail "II selector Loader is not always active"
-grep -qE 'visible:[[:space:]]*true' "$II" || fail "II selector Loader is not always visible"
+# II: one always-visible cyclic toggle replaces the old two-button selector.
+grep -q 'id: modeToggle' "$II" || fail "II has no cyclic Password/PIN toggle"
+grep -q 'buttonText: root.pinMode ? Translation.tr("Password") : Translation.tr("PIN")' "$II" || \
+    fail "II toggle does not show the cyclic Password/PIN label"
+grep -q 'root.setMethod(root.pinMode' "$II" || \
+    fail "II toggle does not switch methods on click"
 
 # Waffle: the selector row is explicitly always visible.
 grep -qE 'visible:[[:space:]]*true' "$WAFFLE" || fail "Waffle selector row is not always visible"

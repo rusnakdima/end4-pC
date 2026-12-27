@@ -1,32 +1,56 @@
 #!/usr/bin/env bash
-# Regression: the II lock screen's Password/PIN selector must be visibly
-# labelled. RippleButton (ToolbarButton's base) does not paint icon.name.
+# Regression: the II lock screen's Password/PIN selector is a single cyclic
+# toggle button that is always visible on the first display.
+#
+# The selector used to be two buttons ("Password" and "PIN"). It is now one
+# button that shows the mode a click switches to and cycles between the two.
+# RippleButton (ToolbarButton's base) paints buttonText, not icon.name.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 F="$ROOT/modules/ii/lock/LockSurface.qml"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-grep -q 'buttonText: Translation.tr("Password")' "$F" || fail "Password button has no visible label"
-grep -q 'buttonText: Translation.tr("PIN")' "$F" || fail "PIN button has no visible label"
+# One cyclic toggle showing the target mode, not two separate buttons.
+grep -q 'id: modeToggle' "$F" || fail "no cyclic Password/PIN toggle"
+grep -q 'buttonText: root.pinMode ? Translation.tr("Password") : Translation.tr("PIN")' "$F" || \
+    fail "toggle does not show the cyclic Password/PIN label"
+grep -q 'buttonIcon: root.pinMode ? "password" : "pin"' "$F" || \
+    fail "toggle does not show the cyclic Password/PIN icon"
 if grep -q 'icon.name: "password"\|icon.name: "pin"' "$F"; then
     fail "selector still uses icon.name, which RippleButton does not paint"
 fi
+grep -q 'root.setMethod(root.pinMode' "$F" || \
+    fail "toggle click does not switch between password and PIN"
+[[ "$(grep -c 'LockContext.AuthMethodEnum' "$F")" -ge 2 ]] || \
+    fail "toggle does not cover both password and PIN methods"
+# No second independent selector button remains.
+[[ "$(grep -c 'id: modeToggle' "$F")" -eq 1 ]] || fail "expected exactly one mode toggle"
 
-# The selector must be on screen at the first display. A fresh profile has
+# The toggle must be on screen at the first display. A fresh profile has
 # lock.security.pin.enabled = false, so that flag must not gate visibility.
 if grep -qE '(active|visible):[[:space:]]*Config\.options\.lock\.security\.pin\.enabled' "$F"; then
     fail "selector is gated on lock.security.pin.enabled"
 fi
-grep -qE 'active:[[:space:]]*true' "$F" || fail "selector Loader is not always active"
-grep -qE 'visible:[[:space:]]*true' "$F" || fail "selector Loader is not always visible"
+grep -q 'id: modeToggle' "$F" || fail "mode toggle is missing"
 
 # Enter and the on-screen button must share one submit path.
 grep -q 'function submit()' "$F" || fail "no shared submit() function"
 grep -q 'onAccepted: root.submit()' "$F" || fail "Enter does not use submit()"
 grep -q 'onReleased: {' "$F" || fail "submit button has no explicit release handler"
-grep -A4 'onReleased: {' "$F" | grep -q 'root.submit()' || fail "submit button does not use submit()"
-[[ "$(grep -c 'root.setMethod(LockContext.AuthMethodEnum' "$F")" -ge 2 ]] || \
-    fail "both method buttons must use the explicit click path"
+grep -A4 'onReleased: {' "$F" | grep -q 'root.submit()' || \
+    fail "submit button does not use submit()"
 
-echo "PASS: lock PIN selector is visibly labelled"
+# The login field and its submit arrow must live in one background block,
+# with the inner field transparent (no second pill, no clipped layer mask).
+grep -q 'id: passwordBlock' "$F" || fail "password field is not in a single block"
+grep -q 'id: passwordRow' "$F" || fail "password block has no row wrapper"
+grep -q 'background: Item {}' "$F" || fail "password field still paints its own background pill"
+if grep -q 'width: passwordBox.width - 8' "$F"; then
+    fail "stale clipped password mask is still present"
+fi
+# The confirm button is inside the block, not a separate sibling pill.
+awk '/id: passwordBlock/,/^        }$/' "$F" | grep -q 'id: confirmButton' || \
+    fail "confirm button is not inside the password block"
+
+echo 'PASS: lock PIN selector is visibly labelled'

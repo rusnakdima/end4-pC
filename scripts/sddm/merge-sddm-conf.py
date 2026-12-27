@@ -13,8 +13,11 @@ from pathlib import Path
 MANAGED = {
     "General": {
         "InputMethod": "qtvirtualkeyboard",
+        # QML_XHR_ALLOW_FILE_READ lets the greeter's battery indicator read
+        # /sys/class/power_supply (Qt disables local-file XHR by default).
         "GreeterEnvironment": (
             "QML2_IMPORT_PATH=/usr/share/sddm/themes/ii-sddm-theme/Components/"
+            ",QML_XHR_ALLOW_FILE_READ=1"
         ),
     },
     "Theme": {
