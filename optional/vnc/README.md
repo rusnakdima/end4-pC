@@ -25,6 +25,9 @@ Hyprland (single instance) ── Quickshell, PipeWire, lock screen
 - Runtime output switching and per-client disconnect.
 - Lock-on-disconnect using the **end4-pC Quickshell lock screen** (on by
   default), plus optional idle inhibition. Connecting never unlocks.
+- **Hide screen while a client is connected** (on by default): keeps an
+  existing lock screen, otherwise darkens the primary monitor and blocks
+  local input while the remote client keeps controlling the compositor.
 - Optional wallpaper suppression while a client is connected (desktop image,
   video, centered image and lock wallpaper).
 - A full Settings page under **Settings → VNC**.
@@ -162,6 +165,7 @@ by your user, falling back to `:1`):
 - remote input and keyboard layout;
 - **Lock on disconnect** (on by default, uses the theme lock and never unlocks on connect),
   idle inhibition, exit-on-disconnect, log level;
+- **Hide the screen while a client is connected** (on by default);
 - **Hide wallpaper while a client is connected** (on by default);
 - a **Clients** block with per-session monitoring (user, address, access kind,
   interface, seat, connection time, uptime), per-client **Details** spoilers,
@@ -175,6 +179,29 @@ controller validates, writes atomically and restarts the user service when
 needed. The wallpaper switch is the one exception: it writes the shell setting
 `background.vnc.disableWallpaper` directly, like the other theme settings. The
 page never restarts Quickshell.
+
+## Hide screen while a client is connected
+
+With **Settings → VNC → Behaviour → Hide the screen while a client is
+connected** enabled (default), connecting a client hides the physical screen
+without touching what wayvnc captures:
+
+- If the session is already **locked**, the lock screen is held as-is.
+- Otherwise the **primary monitor** (chosen in **Settings → Displays →
+  Primary monitor**, falling back to the first connected output) has its
+  panel backlight set to 0, or falls back to compositor DPMS off when the
+  monitor exposes no backlight. The compositor keeps rendering normally, so
+  the remote VNC stream stays visible and controllable.
+- Local keyboards, mice, touchpads and tablets are disabled through
+  `hl.device(...)`; wayvnc's virtual keyboard/pointer stay enabled so remote
+  input keeps working.
+- If physical input happened within the last 2 seconds, nothing is hidden or
+  blocked: an active local user is never interrupted.
+- On the last disconnect the original brightness is restored and the disabled
+  local devices are re-enabled before an optional lock-on-disconnect.
+  The pending privacy state is stored in
+  `$XDG_RUNTIME_DIR/end4pc-vnc-privacy.json` and recovered on the next start
+  if the controller crashes.
 
 ## Wallpaper suppression
 

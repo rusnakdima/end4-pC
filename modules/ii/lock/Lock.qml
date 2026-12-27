@@ -8,85 +8,18 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import Quickshell.Wayland
 
 LockScreen {
     id: root
 
-    property var savedWorkspaces: ({})
-    property var pushedTargets: ({})
     property string lastProcessedLockWall: ""
     property bool lastProcessedDarkmode: Appearance.m3colors.darkmode
-
-    function occupiedWorkspaceIds() {
-        var ids = new Set()
-        var list = Hyprland.workspaces.values
-        for (var k = 0; k < list.length; ++k) {
-            if ((list[k].toplevels?.values?.length ?? 0) > 0) {
-                ids.add(list[k].id)
-            }
-        }
-        return ids
-    }
-
-    function nearestEmptyWorkspace(from, taken) {
-        var id = Math.max(from, 0) + 1
-        while (taken.has(id)) {
-            id++
-        }
-        return id
-    }
-
-    function pushWorkspaces() {
-        var currents = {}
-        var taken = root.occupiedWorkspaceIds()
-        for (var i = 0; i < Quickshell.screens.length; ++i) {
-            var current = Hyprland.monitorFor(Quickshell.screens[i])?.activeWorkspace?.id
-            if (current == undefined) {
-                return
-            }
-            currents[Quickshell.screens[i].name] = current
-            taken.add(current)
-        }
-
-        var saved = {}
-        var targets = {}
-        var batch = "keyword animation workspaces,1,7,menu_decel,slidevert; "
-        for (var name in currents) {
-            if (root.pushedTargets[name] === currents[name]) {
-                saved[name] = root.savedWorkspaces[name]
-                targets[name] = currents[name]
-                continue
-            }
-            var target = root.nearestEmptyWorkspace(currents[name], taken)
-            taken.add(target)
-            saved[name] = currents[name]
-            targets[name] = target
-            batch += `hyprctl dispatch 'hl.dsp.focus({monitor="${name}"})'; hyprctl dispatch 'hl.dsp.focus({workspace=${target}})';`
-        }
-        root.savedWorkspaces = saved
-        root.pushedTargets = targets
-        Quickshell.execDetached(["bash", "-c", batch])
-    }
-
-    Timer {
-        id: restoreTimer
-        interval: 150
-        repeat: false
-        onTriggered: {
-            var batch = ""
-            for (var j = 0; j < Quickshell.screens.length; ++j) {
-                var monName = Quickshell.screens[j].name
-                var wsId = root.savedWorkspaces[monName]
-                if (wsId !== undefined) {
-                    batch += `hyprctl dispatch 'hl.dsp.focus({monitor="${monName}"})'; hyprctl dispatch 'hl.dsp.focus({workspace=${wsId}})';`
-                }
-            }
-            root.pushedTargets = ({})
-            if (batch.length > 0) {
-                Quickshell.execDetached(["bash", "-c", batch])
-            }
-        }
-    }
+    // Focused window and workspace at lock time. On unlock we refocus that
+    // exact window without changing workspace; the old last-focus dispatch
+    // jumped to another workspace and looked like a teleport.
+    property string preLockWindowAddress: ""
+    property int preLockWorkspaceId: -1
 
     lockSurface: LockSurface {
         context: root.context
@@ -116,38 +49,36 @@ LockScreen {
                 } else if (Config.options.background.lockWall !== "") {
                     MaterialThemeLoader.useLockTheme()
                 }
-                
-                if (WM.compositor === "niri") {
-                    return;
+                // The background window moves to the Overlay layer and paints
+                // an opaque wallpaper/still over every output, so there is no
+                // need to swap workspaces to hide windows - swapping moved the
+                // user away and back to an empty workspace on every lock.
+                if (WM.compositor === "hyprland") {
+                    const top = ToplevelManager.activeToplevel
+                    const addr = top?.HyprlandToplevel?.address ?? ""
+                    root.preLockWindowAddress = addr === "" ? ""
+                        : (addr.startsWith("0x") ? addr : "0x" + addr)
+                    root.preLockWorkspaceId = Hyprland.focusedMonitor?.activeWorkspace?.id ?? -1
                 }
-
-                root.pushWorkspaces()
             } else {
                 if (Config.options.background.lockWall !== "") {
                     MaterialThemeLoader.useLiveTheme()
                 }
-                if (WM.compositor !== "niri") {
-                    restoreTimer.start()
-                }
-                // Re-focus the last window so input (including clicks/drags on
-                // floating PiP windows) is restored immediately after unlock.
+                const address = root.preLockWindowAddress
+                const workspaceId = root.preLockWorkspaceId
+                root.preLockWindowAddress = ""
+                root.preLockWorkspaceId = -1
+                // Re-focus the window that was focused before locking (PiP
+                // windows need input back immediately). Never switch
+                // workspace: if the active workspace changed while locked,
+                // leave the user where they are.
                 Qt.callLater(() => {
-                    if (WM.compositor === "hyprland") {
-                        Hyprland.dispatch('hl.dsp.focus({ last = true })');
-                    }
+                    if (WM.compositor !== "hyprland" || address === "") return
+                    const current = Hyprland.focusedMonitor?.activeWorkspace?.id ?? -1
+                    if (workspaceId < 0 || current !== workspaceId) return
+                    Hyprland.dispatch(`hl.dsp.focus({ window = "address:${address}" })`);
                 });
             }
-        }
-    }
-
-    Variants {
-        model: Quickshell.screens
-        delegate: Scope {
-            required property ShellScreen modelData
-            property bool shouldPush: GlobalStates.screenLocked
-            property string targetMonitorName: modelData.name
-            property int verticalMovementDistance: modelData.height
-            property int horizontalSqueeze: modelData.width * 0.2
         }
     }
 }

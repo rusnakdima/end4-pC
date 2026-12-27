@@ -121,7 +121,10 @@ Variants {
         // The decoded desktop clip only covers the screen once it really has
         // a frame; until then the still/poster stays up. In the external
         // mpvpaper mode there is no in-shell item, so the old reveal decision
-        // is enough.
+        // is enough. While locked, external video is covered by the lock
+        // backdrop, so the still must stay visible: otherwise the backdrop
+        // window has no pixels and app windows show through on screens where
+        // no workspace got swapped (and with lock blur disabled).
         readonly property bool videoVisible: bgRoot.wallpaperIsVideo
             && bgRoot.videoRevealed
             && (Config.options.background.inShellVideo
@@ -129,7 +132,7 @@ Variants {
                     && !bgRoot.hiddenForFullscreen
                     && !centeredWallpaper.centeredHidesFullWallpaper
                     && desktopVideo.videoReady)
-                : true)
+                : !GlobalStates.screenLocked)
         property bool lockStreamHeld: false
 
         function refreshDesktopVideo() {
@@ -161,7 +164,11 @@ Variants {
 
         screen: modelData
         exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: (GlobalStates.screenLocked && !scaleAnim.running) ? WlrLayer.Overlay : WlrLayer.Bottom
+        // Promote immediately on lock: the session-lock surface is
+        // transparent (only toolbars), so the backdrop window itself is what
+        // hides app windows. Waiting for the blur zoom animation left a gap
+        // where windows stayed visible behind the lock surface.
+        WlrLayershell.layer: GlobalStates.screenLocked ? WlrLayer.Overlay : WlrLayer.Bottom
         WlrLayershell.namespace: "quickshell:background"
         WlrLayershell.keyboardFocus: GlobalStates.desktopWidgetKeyboardFocus
             ? WlrKeyboardFocus.OnDemand
@@ -173,14 +180,13 @@ Variants {
             right: true
         }
         color: {
-            if (!bgRoot.wallpaperSuppressed)
+            // Always keep an opaque cover behind the lock screen so a missing
+            // or still-loading wallpaper cannot expose the desktop windows.
+            if (!bgRoot.wallpaperSuppressed && !GlobalStates.screenLocked)
                 return "transparent";
             // Opaque cover even for video: an external mpvpaper draws on
-            // the Background layer below this Bottom window, and the
-            // VNC pause only freezes its last frame - it would keep
-            // showing through a transparent window. In-shell video and
-            // stills are already cleared above; this cover hides the
-            // external player too.
+            // the Background layer below this window, and the lock overlay
+            // or the VNC pause must not let it (or windows) show through.
             return CF.ColorUtils.mix(Appearance.colors.colLayer0, Appearance.colors.colPrimary, 0.75);
         }
         Behavior on color {

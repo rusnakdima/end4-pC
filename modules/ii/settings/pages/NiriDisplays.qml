@@ -130,6 +130,27 @@ rm -f "$tmp"`]
                         }
                     }
 
+                    ConfigSwitch {
+                        id: primaryMonitorSwitch
+                        buttonIcon: "star"
+                        text: Translation.tr("Primary monitor")
+                        enabled: !(monitorConfig.monitors[monitorCanvas.selectedIndex]?.disabled ?? false)
+                        checked: monitorConfig.isPrimary(monitorConfig.monitors[monitorCanvas.selectedIndex]?.name ?? "")
+                        onUserToggled: value => {
+                            const name = monitorConfig.monitors[monitorCanvas.selectedIndex]?.name ?? ""
+                            if (!name) return
+                            if (value) monitorConfig.setPrimary(name)
+                            else monitorConfig.clearPrimary()
+                        }
+
+                        Binding {
+                            target: primaryMonitorSwitch
+                            property: "checked"
+                            value: monitorConfig.isPrimary(monitorConfig.monitors[monitorCanvas.selectedIndex]?.name ?? "")
+                            restoreMode: Binding.RestoreBinding
+                        }
+                    }
+
                     ConfigComboBox {
                         Layout.fillWidth: true
                         buttonIcon: "aspect_ratio"

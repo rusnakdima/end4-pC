@@ -222,6 +222,55 @@ def edit_lua(file_path, output, set_pairs, reset_keys):
     write_atomic(file_path, "".join(out_lines))
 
 
+def reorder_block_first(file_path, output):
+    """Move the block for ``output`` to the top of the monitor rules.
+
+    Hyprland has no primary flag on ``hl.monitor``: listing a monitor first is
+    what makes it primary.  The block's directly attached ``--`` comments move
+    with it, and it is inserted before the first existing monitor block (after
+    any file header comment).  Returns True when the file changed.
+    """
+    try:
+        with open(file_path) as f:
+            lines = f.readlines()
+    except FileNotFoundError:
+        return False
+
+    segments = split_blocks(lines)
+    block_indexes = [i for i, seg in enumerate(segments) if seg[0] == "block"]
+    target = next((i for i in block_indexes
+                   if segments[i][1] == output), None)
+    if target is None:
+        return False
+    if block_indexes and target == block_indexes[0]:
+        return False
+
+    start = target
+    while start > 0 and segments[start - 1][0] == "line" \
+            and segments[start - 1][1].strip().startswith("--"):
+        start -= 1
+    moved = segments[start:target + 1]
+    rest = segments[:start] + segments[target + 1:]
+
+    first_block = next((i for i, seg in enumerate(rest) if seg[0] == "block"), None)
+    if first_block is None:
+        return False
+    insert_at = first_block
+    while insert_at > 0 and rest[insert_at - 1][0] == "line" \
+            and rest[insert_at - 1][1].strip().startswith("--"):
+        insert_at -= 1
+
+    merged = rest[:insert_at] + moved + rest[insert_at:]
+    out_lines = []
+    for seg in merged:
+        if seg[0] == "line":
+            out_lines.append(seg[1])
+        else:
+            out_lines.extend(seg[2])
+    write_atomic(file_path, "".join(out_lines))
+    return True
+
+
 def extract_fields(block_lines):
     result = {}
     for line in block_lines[1:-1]:

@@ -38,6 +38,9 @@ Singleton {
     // the wallpaper can react without polling the full status command.
     property bool clientConnected: false
     property int clientCount: 0
+    property bool screenHidden: false
+    property string hideMode: ""
+    property string hideOutput: ""
     readonly property string clientStatePath:
         `${Quickshell.env("XDG_RUNTIME_DIR") || "/run/user/1000"}/end4pc-vnc-clients.json`
     property bool serviceActive: false
@@ -92,9 +95,15 @@ Singleton {
             const data = JSON.parse(text)
             root.clientCount = Number(data.count) || 0
             root.clientConnected = !!data.connected && root.clientCount > 0
+            root.screenHidden = !!data.screenHidden
+            root.hideMode = `${data.hideMode ?? ""}`
+            root.hideOutput = `${data.hideOutput ?? ""}`
         } catch (e) {
             root.clientCount = 0
             root.clientConnected = false
+            root.screenHidden = false
+            root.hideMode = ""
+            root.hideOutput = ""
         }
     }
 
@@ -256,7 +265,10 @@ Singleton {
                 clientConnected: root.clientConnected,
                 clientCount: root.clientCount,
                 serviceActive: root.serviceActive,
-                configPort: root.configPort
+                configPort: root.configPort,
+                screenHidden: root.screenHidden,
+                hideMode: root.hideMode,
+                hideOutput: root.hideOutput
             });
         }
 

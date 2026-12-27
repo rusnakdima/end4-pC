@@ -15,6 +15,7 @@ import json
 import os
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -49,6 +50,15 @@ LOCK_FILE = XDG_RUNTIME_DIR / "end4pc-vnc.lock"
 # Small, write-only-on-change file watched by the shell. The full status is
 # too expensive to poll continuously just to know whether someone is connected.
 CLIENT_STATE_FILE = XDG_RUNTIME_DIR / "end4pc-vnc-clients.json"
+# Privacy state written before the primary screen is blanked or local input
+# devices are disabled. Any leftover file is restored on the next start, so a
+# controller crash cannot leave the machine black and without a keyboard.
+PRIVACY_STATE_FILE = XDG_RUNTIME_DIR / "end4pc-vnc-privacy.json"
+# Primary monitor selection shared with Settings -> Displays.
+DISPLAY_STATE_FILE = CONFIG_DIR / "displays.json"
+# How recently a physical key/pointer event counts as "interaction is already
+# happening".  Hide-screen then leaves the session alone.
+LOCAL_INPUT_RECENT_SECONDS = 2.0
 # Private control socket. The default `wayvncctl` socket is shared with any
 # other wayvnc instance (legacy wrapper/mirror), which makes wayvnc abort with
 # "Another wayvnc process is already running". This controller always uses its
@@ -109,6 +119,7 @@ DEFAULTS = {
         "lockOnDisconnect": True,
         "inhibitIdle": False,
         "exitOnDisconnect": False,
+        "hideScreen": True,
         "logLevel": "warning",
     },
 }
@@ -426,6 +437,8 @@ def validate(cfg: dict, secret: str) -> list[str]:
     log_level = str(beh.get("logLevel") or "warning")
     if log_level not in LOG_LEVELS:
         errors.append("behavior.logLevel is invalid")
+    if "hideScreen" in beh and not isinstance(beh.get("hideScreen"), bool):
+        errors.append("behavior.hideScreen must be true or false")
 
     name = str(cfg.get("desktopName") or "").strip()
     if not name:
@@ -1003,6 +1016,7 @@ def status_payload() -> dict:
         "detected": detected_addresses(),
         "listenAddresses": listen_addresses(cfg),
         "addresses": addresses(),
+        "privacy": privacy_summary(),
         "errors": errors,
     }
 
@@ -1461,6 +1475,9 @@ def wait_for_hyprland(timeout: float = 30.0) -> bool:
 
 
 def cmd_run(_args: argparse.Namespace) -> int:
+    # A previous crash may have left the primary monitor black or local input
+    # devices disabled. Always restore that state before starting.
+    release_privacy()
     cfg = load_config()
     errors = validate(cfg, read_secret())
     if errors:
@@ -1497,9 +1514,12 @@ def cmd_run(_args: argparse.Namespace) -> int:
     cmd = [shutil.which("wayvnc"), *wayvnc_args(cfg)]
     stop_event = threading.Event()
     watcher: threading.Thread | None = None
+    activity = LocalActivityWatcher()
+    activity.start()
     # Always watch: besides lock-on-disconnect / idle inhibition, the shell
     # uses the published client state to hide the wallpaper during a session.
-    watcher = threading.Thread(target=watch_clients, args=(cfg, stop_event), daemon=True)
+    watcher = threading.Thread(target=watch_clients,
+                               args=(cfg, stop_event, activity), daemon=True)
     watcher.start()
     proc = subprocess.Popen(cmd)
     rc = 0
@@ -1519,6 +1539,8 @@ def cmd_run(_args: argparse.Namespace) -> int:
         stop_event.set()
         if watcher is not None:
             watcher.join(timeout=2)
+        activity.stop()
+        release_privacy()
         publish_client_state(0)
         if headless:
             disable_headless()
@@ -1548,6 +1570,368 @@ def lock_with_theme() -> bool:
     return True
 
 
+# --------------------------------------------------------------------------
+# hide-screen privacy mode (connect/disconnect)
+# --------------------------------------------------------------------------
+
+
+BACKLIGHT_ROOT = Path("/sys/class/backlight")
+INPUT_DEV_ROOT = Path("/dev/input")
+INPUT_SYSFS_ROOT = Path("/sys/class/input")
+VIRTUAL_INPUT_MARKERS = ("ydotoold", "wayvnc", "hl-virtual-", "unknown-device")
+EXEMPT_INPUT_DEVICES = {"power-button", "sleep-button", "lid switch"}
+
+
+def _lua_quote(value: str) -> str:
+    text = str(value)
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def load_privacy_state() -> dict:
+    try:
+        data = json.loads(PRIVACY_STATE_FILE.read_text(encoding="utf-8") or "{}")
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_privacy_state(state: dict) -> None:
+    try:
+        atomic_write(PRIVACY_STATE_FILE, json.dumps(state, sort_keys=True) + "\n", 0o600)
+    except OSError as exc:
+        print(f"{APP}: cannot save privacy state: {exc}", file=sys.stderr)
+
+
+def clear_privacy_state() -> None:
+    try:
+        PRIVACY_STATE_FILE.unlink()
+    except OSError:
+        pass
+
+
+def read_display_state() -> dict:
+    try:
+        data = json.loads(DISPLAY_STATE_FILE.read_text(encoding="utf-8") or "{}")
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def primary_output_name() -> str:
+    """Primary monitor from Settings -> Displays, else the first output."""
+    primary = str(read_display_state().get("primary") or "").strip()
+    active = [m for m in monitors()
+              if not m.get("disabled") and not str(m.get("name", "")).startswith("HEADLESS")]
+    names = [str(m.get("name", "")) for m in active if m.get("name")]
+    if primary and primary in names:
+        return primary
+    return names[0] if names else ""
+
+
+def backlight_device_for(connector: str, root: Path | None = None) -> str:
+    """Find the sysfs backlight device attached to a connector."""
+    root = Path(root or BACKLIGHT_ROOT)
+    if not connector or not root.is_dir():
+        return ""
+    for device in sorted(root.iterdir()):
+        link = device / "device"
+        try:
+            target = os.path.basename(os.path.realpath(link))
+        except OSError:
+            continue
+        if target.startswith("card") and "-" in target and target.split("-", 1)[1] == connector:
+            return device.name
+    return ""
+
+
+def blank_output(output: str, backlight_root: Path | None = None) -> dict | None:
+    """Blank a monitor without touching what VNC captures.
+
+    Internal panels have a sysfs backlight; writing 0 darkens the panel while
+    the compositor keeps rendering normally, so the remote stream is unchanged.
+    If no backlight exists, fall back to compositor DPMS off.
+    """
+    if not output:
+        return None
+    root = Path(backlight_root or BACKLIGHT_ROOT)
+    device = backlight_device_for(output, root)
+    if device:
+        brightness = root / device / "brightness"
+        try:
+            previous = int(brightness.read_text(encoding="utf-8").strip())
+            brightness.write_text("0\n", encoding="utf-8")
+            return {"kind": "backlight", "output": output, "device": device,
+                    "previous": previous}
+        except (OSError, ValueError) as exc:
+            print(f"{APP}: cannot blank {output} via {device}: {exc}", file=sys.stderr)
+    rc, _out, err = hyprctl(["dispatch",
+        f'hl.dsp.dpms({{ action = "disable", monitor = {_lua_quote(output)} }})'])
+    if rc == 0:
+        return {"kind": "dpms", "output": output}
+    print(f"{APP}: cannot blank {output}: {(err or '').strip() or rc}", file=sys.stderr)
+    return None
+
+
+def restore_output_blank(info: dict | None, backlight_root: Path | None = None) -> None:
+    if not isinstance(info, dict):
+        return
+    kind = info.get("kind")
+    if kind == "backlight":
+        root = Path(backlight_root or BACKLIGHT_ROOT)
+        try:
+            previous = int(info.get("previous", 0))
+            (root / str(info.get("device", "")) / "brightness").write_text(
+                f"{previous}\n", encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            print(f"{APP}: cannot restore backlight: {exc}", file=sys.stderr)
+    elif kind == "dpms":
+        output = str(info.get("output") or "")
+        if output:
+            hyprctl(["dispatch",
+                f'hl.dsp.dpms({{ action = "enable", monitor = {_lua_quote(output)} }})'])
+
+
+def _physical_input_name(path: Path, sysfs_root: Path) -> str:
+    for candidate in (sysfs_root / path.name / "device" / "name",
+                      sysfs_root / path.name / "name"):
+        try:
+            return candidate.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            continue
+    return ""
+
+
+def input_device_paths(dev_root: Path | None = None,
+                       sysfs_root: Path | None = None) -> list[Path]:
+    dev_root = Path(dev_root or INPUT_DEV_ROOT)
+    sysfs_root = Path(sysfs_root or INPUT_SYSFS_ROOT)
+    try:
+        entries = sorted(dev_root.glob("event*"))
+    except OSError:
+        return []
+    paths = []
+    for path in entries:
+        name = _physical_input_name(path, sysfs_root)
+        lower = name.lower()
+        if any(marker in lower for marker in ("ydotoold", "virtual", "wayvnc")):
+            continue
+        if any(token in lower for token in ("hd-audio", "hda nvidia", "hda intel",
+                                             "pc speaker", "bluez")):
+            continue
+        paths.append(path)
+    return paths
+
+
+class LocalActivityWatcher:
+    """Watch physical evdev nodes and remember the last local input event."""
+
+    def __init__(self, dev_root: Path | None = None,
+                 sysfs_root: Path | None = None, poll: float = 0.25):
+        self.dev_root = Path(dev_root or INPUT_DEV_ROOT)
+        self.sysfs_root = Path(sysfs_root or INPUT_SYSFS_ROOT)
+        self.poll = poll
+        self.last_event = 0.0
+        self._fds: dict[str, int] = {}
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def recent(self, seconds: float = LOCAL_INPUT_RECENT_SECONDS) -> bool:
+        return self.last_event > 0 and (time.monotonic() - self.last_event) <= seconds
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._run, name="local-input", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread:
+            self._thread.join(timeout=1.5)
+        self._close_all()
+
+    def _scan(self) -> None:
+        wanted = {str(path) for path in input_device_paths(self.dev_root, self.sysfs_root)}
+        for path in list(self._fds):
+            if path not in wanted:
+                try:
+                    os.close(self._fds.pop(path))
+                except OSError:
+                    pass
+        for path in wanted:
+            if path in self._fds:
+                continue
+            try:
+                self._fds[path] = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError:
+                continue
+
+    def _close_all(self) -> None:
+        for fd in self._fds.values():
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        self._fds.clear()
+
+    def _read_ready(self) -> None:
+        self._scan()
+        if not self._fds:
+            self._stop_event.wait(self.poll)
+            return
+        try:
+            ready, _, _ = select.select(list(self._fds.values()), [], [], self.poll)
+        except (OSError, ValueError):
+            self._stop_event.wait(0.1)
+            return
+        for fd in ready:
+            try:
+                data = os.read(fd, 4096)
+            except (BlockingIOError, OSError):
+                continue
+            if data:
+                self.last_event = time.monotonic()
+
+    def _run(self) -> None:
+        try:
+            while not self._stop_event.is_set():
+                self._read_ready()
+        finally:
+            self._close_all()
+
+
+def local_activity_recent(activity: LocalActivityWatcher | None,
+                          seconds: float = LOCAL_INPUT_RECENT_SECONDS) -> bool:
+    if activity is None:
+        return False
+    last = float(getattr(activity, "last_event", 0.0) or 0.0)
+    return last > 0 and (time.monotonic() - last) <= seconds
+
+
+def physical_input_device_names(devices_json: dict) -> list[str]:
+    names: list[str] = []
+    for group in ("keyboards", "mice", "tablets", "touch"):
+        for device in devices_json.get(group, []) or []:
+            if not isinstance(device, dict):
+                continue
+            name = str(device.get("name") or "").strip()
+            if not name or name in names:
+                continue
+            lower = name.lower()
+            if any(marker in lower for marker in VIRTUAL_INPUT_MARKERS):
+                continue
+            if lower in EXEMPT_INPUT_DEVICES:
+                continue
+            names.append(name)
+    return names
+
+
+def set_device_enabled(name: str, enabled: bool) -> bool:
+    rc, _out, err = hyprctl(["eval",
+        f"hl.device({{ name = {_lua_quote(name)}, enabled = {'true' if enabled else 'false'} }})"])
+    if rc != 0:
+        print(f"{APP}: cannot {'enable' if enabled else 'disable'} {name}: "
+              f"{(err or '').strip() or rc}", file=sys.stderr)
+        return False
+    return True
+
+
+def block_local_input() -> list[str]:
+    rc, out, _err = hyprctl(["devices", "-j"])
+    if rc != 0:
+        return []
+    try:
+        devices = json.loads(out or "{}")
+    except ValueError:
+        return []
+    blocked = []
+    for name in physical_input_device_names(devices):
+        if set_device_enabled(name, False):
+            blocked.append(name)
+    return blocked
+
+
+def restore_local_input(names: list[str]) -> None:
+    for name in names or []:
+        if isinstance(name, str) and name:
+            set_device_enabled(name, True)
+
+
+def session_locked() -> bool:
+    qs = shutil.which("qs")
+    if not qs:
+        return False
+    rc, out, _err = run([qs, "-c", "end4-pC", "ipc", "call", "lock", "status"], timeout=5)
+    return rc == 0 and out.strip().startswith("locked")
+
+
+def engage_privacy(cfg: dict, activity: LocalActivityWatcher | None = None, *,
+                   locked_fn=None, blank_fn=None, block_fn=None) -> dict:
+    """Hide the physical screen for a VNC connection, if nobody is using it.
+
+    If the session is already locked its lock screen is kept (hold). Otherwise
+    the primary monitor is darkened at the panel level and local input devices
+    are disabled; the compositor and VNC stream stay untouched. A physical
+    event within LOCAL_INPUT_RECENT_SECONDS means someone is already
+    interacting, so nothing is changed.
+    """
+    behavior = cfg.get("behavior") or {}
+    if not behavior.get("hideScreen", True):
+        return {"active": False, "mode": "off", "reason": "disabled"}
+    existing = load_privacy_state()
+    if existing.get("active"):
+        return existing
+    if local_activity_recent(activity):
+        print(f"{APP}: local input is active; not hiding the screen", file=sys.stderr)
+        return {"active": False, "mode": "off", "reason": "local-activity"}
+    locked = (locked_fn or session_locked)()
+    if locked:
+        state = {"active": True, "mode": "lock", "output": "", "screen": None,
+                 "devices": [], "started": int(time.time())}
+        save_privacy_state(state)
+        print(f"{APP}: session already locked; holding the lock screen", file=sys.stderr)
+        return state
+    output = primary_output_name()
+    if not output:
+        return {"active": False, "mode": "black", "reason": "no-output"}
+    screen = (blank_fn or blank_output)(output)
+    if not screen:
+        return {"active": False, "mode": "black", "reason": "cannot-blank"}
+    devices = (block_fn or block_local_input)()
+    state = {"active": True, "mode": "black", "output": output, "screen": screen,
+             "devices": devices, "started": int(time.time())}
+    save_privacy_state(state)
+    print(f"{APP}: hid {output} and blocked {len(devices)} local input device(s)",
+          file=sys.stderr)
+    return state
+
+
+def release_privacy(state: dict | None = None, *,
+                    restore_screen_fn=None, restore_input_fn=None) -> None:
+    current = state if isinstance(state, dict) and state else load_privacy_state()
+    if not current:
+        clear_privacy_state()
+        return
+    screen = current.get("screen")
+    if screen:
+        (restore_screen_fn or restore_output_blank)(screen)
+    devices = current.get("devices") or []
+    if devices:
+        (restore_input_fn or restore_local_input)(devices)
+    clear_privacy_state()
+
+
+def privacy_summary() -> dict:
+    state = load_privacy_state()
+    return {
+        "active": bool(state.get("active")),
+        "mode": str(state.get("mode") or ""),
+        "output": str(state.get("output") or ""),
+        "reason": str(state.get("reason") or ""),
+    }
+
+
 def publish_client_state(count: int) -> None:
     """Publish the current client count for the desktop shell.
 
@@ -1555,10 +1939,14 @@ def publish_client_state(count: int) -> None:
     connected=false survives a service restart or a crash better than a
     missing file, which a FileView would report as a stale "still connected".
     """
+    privacy = privacy_summary()
     payload = {
         "connected": count > 0,
         "count": count,
         "updated": int(time.time()),
+        "screenHidden": privacy["active"],
+        "hideMode": privacy["mode"],
+        "hideOutput": privacy["output"],
     }
     text = json.dumps(payload, sort_keys=True) + "\n"
     # The physical shell and the headless VNC shell use different runtime
@@ -1571,7 +1959,8 @@ def publish_client_state(count: int) -> None:
             pass
 
 
-def watch_clients(cfg: dict, stop_event: threading.Event) -> None:
+def watch_clients(cfg: dict, stop_event: threading.Event,
+                  activity: LocalActivityWatcher | None = None) -> None:
     beh = cfg.get("behavior") or {}
     inhibitor: subprocess.Popen | None = None
     active = False
@@ -1607,16 +1996,21 @@ def watch_clients(cfg: dict, stop_event: threading.Event) -> None:
         # Single source of truth for the shell state and the idle inhibitor.
         # Called both by wayvnc events and by the reconciliation on restart,
         # so a dropped event stream cannot miss the last disconnect.
-        publish_client_state(count)
         nonlocal active
         if count > 0 and not active:
             active = True
             set_inhibitor(True)
+            engage_privacy(cfg, activity)
         elif count == 0 and active:
             active = False
             set_inhibitor(False)
+            # Restore the panel brightness and local input before a possible
+            # disconnect lock: locking again would otherwise hide the lock
+            # screen behind a black panel with the keyboard still disabled.
+            release_privacy()
             if beh.get("lockOnDisconnect") and not stop_event.is_set():
                 lock_with_theme()
+        publish_client_state(count)
 
     try:
         while not stop_event.is_set():
@@ -1668,6 +2062,7 @@ def watch_clients(cfg: dict, stop_event: threading.Event) -> None:
             time.sleep(1)
     finally:
         set_inhibitor(False)
+        release_privacy()
         publish_client_state(0)
 
 
@@ -1739,6 +2134,7 @@ def _print_summary(cfg: dict) -> None:
     cap = cfg.get("capture") or {}
     enc = cfg.get("encoding") or {}
     inp = cfg.get("input") or {}
+    beh = cfg.get("behavior") or {}
     listen = listen_addresses(cfg)
     errors = validate(cfg, read_secret())
     connected = clients()
@@ -1752,6 +2148,7 @@ def _print_summary(cfg: dict) -> None:
           f"  cursor={'on' if enc.get('renderCursor') else 'off'}"
           f"  input={'on' if inp.get('enabled', True) else 'view-only'}")
     print(f"Clients : {len(connected)} connected")
+    print(f"Privacy : hide screen {'on' if beh.get('hideScreen', True) else 'off'}")
     if errors:
         print("Problems: " + "; ".join(errors))
 
@@ -2030,7 +2427,8 @@ def _behavior_menu(cfg: dict) -> bool:
         print(f"1) Lock session when the last client disconnects: {'on' if beh.get('lockOnDisconnect') else 'off'}")
         print(f"2) Inhibit idle while connected: {'on' if beh.get('inhibitIdle') else 'off'}")
         print(f"3) Stop VNC when the last client disconnects: {'on' if beh.get('exitOnDisconnect') else 'off'}")
-        print(f"4) Log level: {beh.get('logLevel', 'warning')}")
+        print(f"4) Hide screen while a client is connected: {'on' if beh.get('hideScreen', True) else 'off'}")
+        print(f"5) Log level: {beh.get('logLevel', 'warning')}")
         print("0) Back")
         choice = _menu_input("Select")
         if choice == "0":
@@ -2045,6 +2443,9 @@ def _behavior_menu(cfg: dict) -> bool:
             beh["exitOnDisconnect"] = _menu_bool("Stop VNC on last disconnect", bool(beh.get("exitOnDisconnect")))
             dirty = True
         elif choice == "4":
+            beh["hideScreen"] = _menu_bool("Hide screen while connected", bool(beh.get("hideScreen", True)))
+            dirty = True
+        elif choice == "5":
             for index, level in enumerate(levels, 1):
                 print(f"  {index}) {level}")
             raw = _menu_input("Log level number", str(levels.index(beh.get("logLevel", "warning")) + 1))

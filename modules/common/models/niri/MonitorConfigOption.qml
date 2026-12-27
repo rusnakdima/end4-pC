@@ -14,10 +14,44 @@ NestableObject {
     id: root
 
     property var monitors: []
+    // Shared primary-monitor choice with the Hyprland page; niri persists it
+    // as focus-at-startup in qssettings/outputs.kdl.
+    property string primaryOutput: ""
 
     readonly property var transformNames: ["normal", "90", "180", "270"]
+    readonly property string displayStateScriptPath: Quickshell.shellPath("scripts/hyprland/display_state.py")
 
-    Component.onCompleted: { if (WM.compositor === "niri") fetchProc.running = true }
+    Component.onCompleted: {
+        if (WM.compositor === "niri") fetchProc.running = true
+        primaryReadProc.running = true
+    }
+
+    function _applyPrimaryFlags() {
+        root.monitors = root.monitors.map(m =>
+            Object.assign({}, m, { primary: m.name === root.primaryOutput }))
+    }
+
+    function isPrimary(name) {
+        return name !== "" && root.primaryOutput === name
+    }
+
+    function setPrimary(name) {
+        if (!name || root.primaryOutput === name) return
+        root.primaryOutput = name
+        root._applyPrimaryFlags()
+        primaryWriteProc.command = ["python3", root.displayStateScriptPath, "--set-primary", name]
+        primaryWriteProc.running = true
+        root.save()
+    }
+
+    function clearPrimary() {
+        if (root.primaryOutput === "") return
+        root.primaryOutput = ""
+        root._applyPrimaryFlags()
+        primaryWriteProc.command = ["python3", root.displayStateScriptPath, "--clear-primary"]
+        primaryWriteProc.running = true
+        root.save()
+    }
 
     function updateMonitor(index, changes) {
         let m = root.monitors.slice()
@@ -27,7 +61,7 @@ NestableObject {
 
     function save() {
         if (root.monitors.length === 0) return
-        NiriConfig.generateOutputsKdl(root.monitors)
+        NiriConfig.generateOutputsKdl(root.monitors, root.primaryOutput)
     }
 
     function applyMonitor(m) {
@@ -84,6 +118,7 @@ NestableObject {
                             transform:     Math.max(0, root.transformNames.indexOf(o.logical?.transform ?? "normal")),
                             disabled:      o.logical === null,
                             vrr:           o.vrr_enabled ?? false,
+                            primary:       connector === root.primaryOutput,
                             availableModes: (o.modes ?? []).map(mode => `${mode.width}x${mode.height}@${(mode.refresh_rate / 1000).toFixed(2)}Hz`),
                             currentMode:   current ? `${current.width}x${current.height}@${refresh.toFixed(2)}Hz` : ""
                         }
@@ -95,5 +130,22 @@ NestableObject {
         }
     }
 
+    Process {
+        id: primaryReadProc
+        command: ["python3", root.displayStateScriptPath, "--get"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const saved = JSON.parse(text)
+                    root.primaryOutput = `${saved.primary ?? ""}`.trim()
+                    root._applyPrimaryFlags()
+                } catch (e) {
+                    console.log("[NiriMonitorConfig] Error reading primary monitor state:", e)
+                }
+            }
+        }
+    }
+
+    Process { id: primaryWriteProc }
     Process { id: applyProc }
 }

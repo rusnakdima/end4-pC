@@ -75,6 +75,7 @@ ShellRoot {
         "tst_config_sync.qml",
         "tst_projection.qml",
         "tst_cast.qml",
+        "tst_Vnc.qml",
         "tst_wallpaper_video.qml",
         "tst_hotspot_clients.qml",
         "tst_waydroid_service.qml",

@@ -70,6 +70,28 @@ Rectangle {
         opacity: 0.6
     }
 
+    Rectangle {
+        visible: monitor && !monitor.disabled && (monitorConfig?.isPrimary?.(monitor.name) ?? false)
+        anchors {
+            top: parent.top
+            right: parent.right
+            topMargin: 4
+            rightMargin: 4
+        }
+        width: 18
+        height: 18
+        radius: 9
+        color: Appearance.colors.colPrimary
+
+        MaterialSymbol {
+            anchors.centerIn: parent
+            text: "star"
+            fill: 1
+            iconSize: 12
+            color: Appearance.colors.colOnPrimary
+        }
+    }
+
     Column {
         anchors.centerIn: parent
         spacing: 2

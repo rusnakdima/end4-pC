@@ -77,6 +77,7 @@ ContentPage {
                 lockOnDisconnect: true,
                 inhibitIdle: false,
                 exitOnDisconnect: false,
+                hideScreen: true,
                 logLevel: "warning"
             }
         }
@@ -962,6 +963,40 @@ ContentPage {
                         value: page.get("behavior.lockOnDisconnect", false)
                         restoreMode: Binding.RestoreBinding
                     }
+                }
+
+                ConfigSwitch {
+                    id: hideScreenSwitch
+                    buttonIcon: "visibility_off"
+                    text: Translation.tr("Hide the screen while a client is connected")
+                    checked: page.get("behavior.hideScreen", true)
+                    onUserToggled: value => page.set("behavior.hideScreen", value)
+
+                    Binding {
+                        target: hideScreenSwitch
+                        property: "checked"
+                        value: page.get("behavior.hideScreen", true)
+                        restoreMode: Binding.RestoreBinding
+                    }
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: Translation.tr("Keeps an existing lock screen, otherwise darkens the primary monitor and blocks local input. Skipped when someone is actively using the device; the VNC stream and remote input stay available.")
+                    color: Appearance.colors.colSubtext
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    wrapMode: Text.Wrap
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: Vnc.screenHidden
+                    text: Vnc.hideMode === "lock"
+                        ? Translation.tr("Lock screen is being held for the remote session.")
+                        : Translation.tr("Screen is hidden while connected: %1").arg(Vnc.hideOutput || Translation.tr("primary monitor"))
+                    color: Appearance.colors.colPrimary
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    wrapMode: Text.Wrap
                 }
 
                 ConfigSwitch {

@@ -29,11 +29,17 @@ NestableObject {
     readonly property string configuratorScriptPath: Quickshell.shellPath("scripts/hyprland/monitor_configurator.py")
     readonly property string capsScriptPath: Quickshell.shellPath("scripts/hyprland/monitor_caps.py")
     readonly property string projectionScriptPath: Quickshell.shellPath("scripts/hyprland/projection_state.py")
+    readonly property string displayStateScriptPath: Quickshell.shellPath("scripts/hyprland/display_state.py")
     readonly property string monitorsLuaPath: FileUtils.trimFileProtocol(`${Directories.config}/hypr/monitors.lua`)
+    // Output name stored in ~/.config/end4-pC/displays.json. Hyprland has no
+    // primary flag on hl.monitor; display_state.py moves the matching block
+    // first in monitors.lua and we apply cursor:default_monitor live.
+    property string primaryOutput: ""
 
     Component.onCompleted: {
         fetchProc.running = true
         readStateProc.running = true
+        primaryReadProc.running = true
     }
 
     Connections {
@@ -166,6 +172,47 @@ NestableObject {
         root.save(index)
     }
 
+    // ---- Primary monitor --------------------------------------------
+
+    function _luaQuote(value) {
+        return '"' + String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'
+    }
+
+    function _applyPrimaryRuntime(name) {
+        if (!name) return
+        primaryApplyProc.command = ["hyprctl", "eval",
+            `hl.config({ cursor = { default_monitor = ${root._luaQuote(name)} } })`]
+        primaryApplyProc.running = true
+    }
+
+    function _applyPrimaryFlags() {
+        root.monitors = root.monitors.map(m =>
+            Object.assign({}, m, { primary: m.name === root.primaryOutput }))
+    }
+
+    function isPrimary(name) {
+        return name !== "" && root.primaryOutput === name
+    }
+
+    function setPrimary(name) {
+        if (!name || root.primaryOutput === name) return
+        root.primaryOutput = name
+        root._applyPrimaryFlags()
+        primaryWriteProc.command = ["python3", root.displayStateScriptPath, "--set-primary", name]
+        primaryWriteProc.running = true
+        root._applyPrimaryRuntime(name)
+    }
+
+    function clearPrimary() {
+        if (root.primaryOutput === "") return
+        root.primaryOutput = ""
+        root._applyPrimaryFlags()
+        primaryWriteProc.command = ["python3", root.displayStateScriptPath, "--clear-primary"]
+        primaryWriteProc.running = true
+        primaryApplyProc.command = ["hyprctl", "eval", 'hl.config({ cursor = { default_monitor = "" } })']
+        primaryApplyProc.running = true
+    }
+
     // ---- Windows-style projection -------------------------------------
 
     function snapshotLayout() {
@@ -283,6 +330,7 @@ NestableObject {
                         minLuminance:    null,
                         maxLuminance:    null,
                         maxAvgLuminance: null,
+                        primary:       m.name === root.primaryOutput,
 
                         hdrSupported: null,
                         maxBpc:       null,
@@ -348,6 +396,27 @@ NestableObject {
     }
 
     Process { id: applyProc }
+
+    Process {
+        id: primaryReadProc
+        command: ["python3", root.displayStateScriptPath, "--get"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const saved = JSON.parse(text)
+                    root.primaryOutput = `${saved.primary ?? ""}`.trim()
+                    root._applyPrimaryFlags()
+                    if (root.primaryOutput !== "") root._applyPrimaryRuntime(root.primaryOutput)
+                } catch (e) {
+                    console.log("[MonitorConfig] Error reading primary monitor state:", e)
+                }
+            }
+        }
+    }
+
+    Process { id: primaryWriteProc }
+
+    Process { id: primaryApplyProc }
 
     Process {
         id: saveProc

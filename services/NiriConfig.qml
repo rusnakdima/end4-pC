@@ -153,7 +153,7 @@ Singleton {
     }
 
     // monitors: array in MonitorConfigOption shape ({name, currentMode, x, y, scale, transform, disabled, vrr})
-    function generateOutputsKdl(monitors) {
+    function generateOutputsKdl(monitors, primaryOutput = "") {
         let kdl = root.generatedHeader
         const transformNames = ["normal", "90", "180", "270"]
         for (const m of monitors) {
@@ -168,6 +168,7 @@ Singleton {
             if (m.transform) kdl += `    transform "${transformNames[m.transform] ?? "normal"}"\n`
             kdl += `    position x=${m.x} y=${m.y}\n`
             if (m.vrr) kdl += "    variable-refresh-rate\n"
+            if (primaryOutput !== "" && m.name === primaryOutput) kdl += "    focus-at-startup\n"
             kdl += "}\n\n"
         }
         outputsKdlFile.setText(kdl)
