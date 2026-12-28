@@ -20,6 +20,12 @@ SDDM_APPLIES = [
     ROOT / "sddm/ii-sddm-theme/Matugen/sddm-theme-apply.sh",
     ROOT / "sddm/ii-sddm-theme/noMatugen/sddm-theme-apply.sh",
 ]
+SDDM_SETTINGS = [
+    ROOT / "sddm/ii-sddm-theme/Components/Settings.qml",
+    ROOT / "sddm/ii-sddm-theme/iiMatugen/Settings.qml",
+    ROOT / "sddm/ii-sddm-theme/Matugen/Settings.qml",
+    ROOT / "sddm/ii-sddm-theme/noMatugen/Settings.qml",
+]
 INSTALL = ROOT / "install.sh"
 
 
@@ -87,6 +93,17 @@ class SddmVideoTests(unittest.TestCase):
             self.assertIn('PlayVideoBackground=\\"true\\"', text, path)
             self.assertIn("BackgroundPlaceholder", text, path)
             self.assertNotIn("/tmp/sddm_placeholder_$$.png", text, path)
+
+    def test_theme_settings_templates_match_live_theme_parameters(self):
+        for path in SDDM_SETTINGS:
+            text = path.read_text()
+            self.assertIn('property string time_format: "hh:mm:ss"', text, path)
+            self.assertIn('property string background_widgets_clock_styleLocked: "cookie"', text, path)
+            self.assertIn('property string background_widgets_clock_cookie_secondHandStyle: "dot"', text, path)
+            self.assertIn("background_widgets_clock_digital_adaptiveAlignment: true", text, path)
+            self.assertIn('background_widgets_clock_digital_font_family: "Google Sans Flex"', text, path)
+            self.assertIn("background_widgets_clock_quote_enable: false", text, path)
+            self.assertIn("background_widgets_clock_digital_font_roundness: 0", text, path)
 
     def test_merger_quiets_multimedia_logging_in_the_greeter(self):
         merger = (ROOT / "scripts/sddm/merge-sddm-conf.py").read_text()
