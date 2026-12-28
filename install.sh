@@ -1505,18 +1505,13 @@ install_wallpaper_sync() {
     local sync_dest="$TARGET_HOME/.config/ii-sddm-theme/sddm-wallpaper-sync.sh"
     mkdir -p "$(dirname "$sync_dest")"
 
-    # An already deployed hook is user-owned state (it may carry local edits),
-    # so never overwrite it with the embedded copy.
-    if [[ -f "$sync_dest" ]]; then
-        echo "[install] Keeping existing wallpaper sync hook: $sync_dest"
-    else
-        # Write the known-good version directly, but atomically: the script is
-        # executed by the wallpaper switch, so it must never be observed
-        # half-written.
-        local tmp
-        tmp=$(mktemp "${sync_dest}.XXXXXX")
-        cat > "$tmp" << 'SYNC_EOF'
+    # Build the current managed hook atomically: it is executed by the
+    # wallpaper switch, so it must never be observed half-written.
+    local tmp
+    tmp=$(mktemp "${sync_dest}.XXXXXX")
+    cat > "$tmp" << 'SYNC_EOF'
 #!/usr/bin/env bash
+# Managed by end4-pC install.sh (sddm-wallpaper-sync v2).
 set -euo pipefail
 
 # The installer injects the resolved target home below. Deriving it at
@@ -1639,15 +1634,34 @@ main() {
 
 main "$@"
 SYNC_EOF
-        # Inline the resolved target home; escaping keeps unusual paths safe.
-        escaped_home=${TARGET_HOME//\\/\\\\}
-        escaped_home=${escaped_home//&/\\&}
-        escaped_home=${escaped_home//|/\\|}
-        sed -i "s|__END4PC_TARGET_HOME__|$escaped_home|" "$tmp"
-        chmod 755 "$tmp"
+    # Inline the resolved target home; escaping keeps unusual paths safe.
+    escaped_home=${TARGET_HOME//\\/\\\\}
+    escaped_home=${escaped_home//&/\\&}
+    escaped_home=${escaped_home//|/\\|}
+    sed -i "s|__END4PC_TARGET_HOME__|$escaped_home|" "$tmp"
+    chmod 755 "$tmp"
+    if [[ -f "$sync_dest" ]] && cmp -s "$tmp" "$sync_dest"; then
+        rm -f "$tmp"
+        echo "[install] Wallpaper sync hook already current: $sync_dest"
+    elif [[ -f "$sync_dest" ]] \
+        && ! grep -qE 'Managed by end4-pC install\.sh|SDDM_THEME="/usr/share/sddm/themes/ii-sddm-theme"|sddm-theme-apply\.sh' "$sync_dest"; then
+        # A custom hook is user-owned state; never overwrite it.
+        rm -f "$tmp"
+        echo "[install] Keeping custom wallpaper sync hook: $sync_dest"
+    else
+        if [[ -f "$sync_dest" ]]; then
+            local hook_backup="$sync_dest.bak-$(date +%Y%m%d%H%M%S)"
+            cp -p "$sync_dest" "$hook_backup" || true
+            echo "[install] Upgrading managed wallpaper sync hook: $sync_dest (backup: $hook_backup)"
+        else
+            echo "[install] Installing wallpaper sync hook: $sync_dest"
+        fi
         mv -f "$tmp" "$sync_dest"
     fi
     chmod +x "$sync_dest"
+    if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" && "$TARGET_USER" != root ]]; then
+        chown "$TARGET_USER:" "$sync_dest" 2>/dev/null || true
+    fi
 
     # Sudoers rule — target user needs passwordless sudo for the sync script
     local sudoers_file="/etc/sudoers.d/sddm-wallpaper-sync-$TARGET_USER"
