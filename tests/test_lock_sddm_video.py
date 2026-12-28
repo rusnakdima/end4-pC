@@ -15,6 +15,11 @@ SDDM_CONFS = [
     ROOT / "sddm/ii-sddm-theme/iiMatugen/ii-sddm.conf",
     ROOT / "sddm/ii-sddm-theme/noMatugen/ii-sddm.conf",
 ]
+SDDM_APPLIES = [
+    ROOT / "sddm/ii-sddm-theme/iiMatugen/sddm-theme-apply.sh",
+    ROOT / "sddm/ii-sddm-theme/Matugen/sddm-theme-apply.sh",
+    ROOT / "sddm/ii-sddm-theme/noMatugen/sddm-theme-apply.sh",
+]
 INSTALL = ROOT / "install.sh"
 
 
@@ -73,6 +78,15 @@ class SddmVideoTests(unittest.TestCase):
         self.assertNotIn("generating an animated WebP for SDDM", text)
         # Both image and video selections update the placeholder and background.
         self.assertIn('BackgroundPlaceholder=\\"$placeholder_conf\\"', text)
+
+    def test_theme_apply_scripts_build_a_lightweight_playable_clip(self):
+        for path in SDDM_APPLIES:
+            text = path.read_text()
+            self.assertIn("scale=1280:720", text, path)
+            self.assertIn("-c:v libx264", text, path)
+            self.assertIn('PlayVideoBackground=\\"true\\"', text, path)
+            self.assertIn("BackgroundPlaceholder", text, path)
+            self.assertNotIn("/tmp/sddm_placeholder_$$.png", text, path)
 
     def test_merger_quiets_multimedia_logging_in_the_greeter(self):
         merger = (ROOT / "scripts/sddm/merge-sddm-conf.py").read_text()
