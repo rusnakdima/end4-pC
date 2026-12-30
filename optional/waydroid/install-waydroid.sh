@@ -296,13 +296,48 @@ setup_user_privileges() {
         $ROOT tee /usr/local/bin/waydroid-root >/dev/null <<'EOF'
 #!/bin/bash
 # waydroid-root - whitelist of the root-gated Waydroid subcommands.
-case "${1:-}" in
-    init|upgrade|container|shell|logcat) exec /usr/bin/waydroid "$@" ;;
+# Fixed, narrow argv allowlist; options that take paths/URLs or weaken LXC
+# isolation require the normal sudo password instead.
+set -euo pipefail
+cmd="${1:-}"; shift || true
+case "$cmd" in
+    init)
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                -f|--force) shift ;;
+                -s|--system_type)
+                    [[ $# -ge 2 && "$2" =~ ^(VANILLA|FOSS|GAPPS)$ ]] || {
+                        echo "waydroid-root: -s/--system_type takes VANILLA, FOSS or GAPPS" >&2
+                        exit 2
+                    }
+                    shift 2 ;;
+                *)
+                    echo "waydroid-root: refusing init argument '$1' (use sudo for custom images/channels)" >&2
+                    exit 2 ;;
+            esac
+        done ;;
+    upgrade)
+        [[ $# -eq 0 || ( $# -eq 1 && ( "$1" == "-o" || "$1" == "--offline" ) ) ]] || {
+            echo "waydroid-root: upgrade only accepts -o/--offline" >&2
+            exit 2
+        } ;;
+    container)
+        [[ $# -eq 1 && "$1" =~ ^(start|stop|restart|freeze|unfreeze)$ ]] || {
+            echo "waydroid-root: container takes start|stop|restart|freeze|unfreeze" >&2
+            exit 2
+        } ;;
+    shell)
+        # Allow an Android command, but not shell's LXC-weakening leading flags.
+        [[ $# -eq 0 || "$1" != -* ]] || {
+            echo "waydroid-root: shell options are not allowed without sudo password" >&2
+            exit 2
+        } ;;
+    logcat) ;;
     *)
-        echo "waydroid-root: refusing '$*' (allowed: init upgrade container shell logcat)" >&2
-        exit 2
-        ;;
+        echo "waydroid-root: refusing '$cmd' (allowed: init upgrade container shell logcat)" >&2
+        exit 2 ;;
 esac
+exec /usr/bin/waydroid "$cmd" "$@"
 EOF
         $ROOT chmod 755 /usr/local/bin/waydroid-root
         log "installed /usr/local/bin/waydroid-root"

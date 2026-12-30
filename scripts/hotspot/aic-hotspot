@@ -61,8 +61,11 @@ freq_to_channel() {
 cmd_start() { # <ssid> <passphrase> <channel>
     local ssid="${1:-}" pass="${2:-}" chan="${3:-0}"
     [ -n "$ssid" ] && [ -n "$pass" ] || die_json "usage: start <ssid> <passphrase> <channel>"
-    local plen=${#pass}
+    local slen=${#ssid} plen=${#pass}
+    [ "$slen" -le 32 ] || die_json "ssid must be at most 32 characters"
+    [[ "$ssid" != *[[:cntrl:]]* ]] || die_json "ssid must not contain control characters"
     [ "$plen" -ge 8 ] && [ "$plen" -le 63 ] || die_json "passphrase must be 8-63 characters"
+    [[ "$pass" != *[[:cntrl:]]* ]] || die_json "passphrase must not contain control characters"
     [[ "$chan" =~ ^[0-9]+$ ]] || die_json "channel must be a number"
     [ "$chan" -le 165 ] || die_json "channel must be 0-165"
     [ -d /sys/class/net/wlan0 ] || die_json "wlan0/driver not loaded"
@@ -83,6 +86,7 @@ cmd_start() { # <ssid> <passphrase> <channel>
     if [ "$chan" -le 14 ]; then hw_mode=g; else hw_mode=a; fi
 
     mkdir -p "$RUN_DIR"
+    chmod 700 "$RUN_DIR"
 
     # second vif — parallel requirement: never convert wlan0 to AP mode
     if [ ! -d "/sys/class/net/$AP_IFACE" ]; then
@@ -137,7 +141,7 @@ cmd_start() { # <ssid> <passphrase> <channel>
         echo "wpa_passphrase=$pass"
         echo "ignore_broadcast_ssid=0"
     } > "$HOSTAPD_CONF"
-    chmod 644 "$HOSTAPD_CONF"
+    chmod 600 "$HOSTAPD_CONF"
 
     # health-check baseline: dmesg line count + STA link state
     local dmesg_before sta_before
@@ -243,8 +247,29 @@ PYEOF
 )
     fi
     [ -n "$err" ] || err=""
-    printf '{"active":%s,"ssid":"%s","channel":%s,"freq":%s,"ip":"%s","uplink":"%s","clients":%s,"error":"%s"}\n' \
-        "$active" "$ssid" "${chan:-0}" "${freq:-0}" "$AP_IP" "${uplink:-}" "$clients" "$err"
+    python3 - "$active" "$ssid" "${chan:-0}" "${freq:-0}" "$AP_IP" "${uplink:-}" "$clients" "$err" <<'PYEOF'
+import json, sys
+def as_int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return 0
+active = sys.argv[1] == "true"
+try:
+    clients = json.loads(sys.argv[7])
+except Exception:
+    clients = []
+print(json.dumps({
+    "active": active,
+    "ssid": sys.argv[2],
+    "channel": as_int(sys.argv[3]),
+    "freq": as_int(sys.argv[4]),
+    "ip": sys.argv[5],
+    "uplink": sys.argv[6],
+    "clients": clients,
+    "error": sys.argv[8],
+}, separators=(",", ":")))
+PYEOF
 }
 
 case "${1:-}" in
