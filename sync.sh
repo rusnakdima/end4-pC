@@ -1335,6 +1335,7 @@ if [[ $keybinds_only -eq 0 ]]; then
     # After both copies, so nothing a copy just brought in is left unpatched.
     if [[ $dry_run -eq 0 ]]; then
         deploy_patches
+        python3 "$src/scripts/hyprland/patch-pip-size.py" "$hypr_dest/hyprland/rules.lua" || fail=1
     fi
 
     # After user edits are restored: these touch live-only Hyprland files.

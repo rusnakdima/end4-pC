@@ -1979,6 +1979,7 @@ main() {
     patch_hyprland_undecorated_windows
     step "Patching Hyprland Lua"
     patch_hyprland_lua
+    python3 "$SCRIPT_DIR/scripts/hyprland/patch-pip-size.py" "$TARGET_HOME/.config/hypr/hyprland/rules.lua"
     step "Patching Hyprland autostart"
     patch_hyprland_autostart
     step "Patching clipboard watchers"

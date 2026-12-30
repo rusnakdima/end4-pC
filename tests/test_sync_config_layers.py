@@ -21,6 +21,7 @@ SYNC_HELPER_FILES = (
     "scripts/lock/end4pc-lock-guard",
     "scripts/hyprland/deploy-session-env.sh",
     "scripts/hyprland/patch-session-env.py",
+    "scripts/hyprland/patch-pip-size.py",
 )
 
 
