@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -25,6 +27,44 @@ class RegionSelectorMultiMonitorTest(unittest.TestCase):
         text = SELECTION.read_text()
         self.assertNotIn("activeScreenName", text)
         self.assertNotIn("onActiveScreen", text)
+
+
+class WindowTargetTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "requires Node to run QML JavaScript")
+    def test_dim_overlay_and_partial_panel_on_both_outputs(self):
+        text = SELECTION.read_text()
+        windows = text.split("property list<var> windowRegions: ", 1)[1].split(
+            "    readonly property", 1)[0]
+        layers = text.split("property list<var> layerRegions: ", 1)[1].split(
+            "    // Config", 1)[0]
+        handler = text[text.index("function updateTargetedRegion"):text.index("property real regionWidth:")]
+        subprocess.run(["node", "-e", handler + """
+            const assert = require("node:assert/strict");
+            const root = {monitor: {name: "out"}, monitorOffsetY: 0,
+                activeWorkspaceId: 11, enableContentRegions: false, imageRegions: []};
+            for (const x of [0, 1920]) {
+                root.monitorOffsetX = x;
+                root.windows = [{workspace: {id: 11}, at: [x + 5, 50], size: [1910, 1025]}];
+                root.layers = {out: {levels: {"2": [
+                    {namespace: "end4:brightness-dim", x, y: 0, w: 1920, h: 1080},
+                    {namespace: "panel", x: x + 20, y: 60, w: 100, h: 100}
+                ]}}};
+                for (const enabled of [false, true]) {
+                    root.enableLayerRegions = enabled;
+                    root.enableWindowRegions = true;
+                    root.layerRegions = (() => """ + layers + """)();
+                    root.windowRegions = """ + windows + """;
+                    updateTargetedRegion(500, 500);
+                    assert.equal(root.targetedRegionX, 5);
+                    assert.equal(root.targetedRegionWidth, 1910);
+                    updateTargetedRegion(50, 80);
+                    assert.equal(root.targetedRegionWidth, enabled ? 100 : 1910);
+                    root.enableWindowRegions = false;
+                    updateTargetedRegion(500, 500);
+                    assert.equal(root.targetedRegionWidth, 0);
+                }
+            }
+        """], check=True)
 
 
 class OcrLanguageHandlingTest(unittest.TestCase):

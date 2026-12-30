@@ -80,38 +80,28 @@ PanelWindow {
     property list<point> points: []
     property var mouseButton: null
     property var imageRegions: []
-    readonly property list<var> windowRegions: RegionFunctions.filterWindowRegionsByLayers(
-        root.windows.filter(w => w.workspace.id === root.activeWorkspaceId),
-        root.layerRegions
-    ).map(window => {
-        return {
-            at: [window.at[0] - root.monitorOffsetX, window.at[1] - root.monitorOffsetY],
-            size: [window.size[0], window.size[1]],
-            class: window.class,
-            title: window.title,
-        }
-    })
+    // Resolve overlap at the pointer. A small panel must not hide an entire app.
+    readonly property list<var> windowRegions: root.windows
+        .filter(w => w.workspace.id === root.activeWorkspaceId && !w.hidden && w.mapped !== false)
+        .map(w => ({
+            at: [w.at[0] - root.monitorOffsetX, w.at[1] - root.monitorOffsetY],
+            size: w.size,
+            class: w.class,
+            title: w.title,
+        }))
     readonly property list<var> layerRegions: {
-        const layersOfThisMonitor = root.layers[root.monitor?.name]
-        const topLayers = layersOfThisMonitor?.levels["2"]
-        if (!topLayers) return [];
-        const nonBarTopLayers = topLayers
-            .filter(layer => !(layer.namespace.includes(":bar") || layer.namespace.includes(":verticalBar") || layer.namespace.includes(":dock")))
-            .map(layer => {
-            return {
-                at: [layer.x, layer.y],
+        if (!root.enableLayerRegions) return [];
+        const topLayers = root.layers[root.monitor?.name]?.levels?.["2"] ?? [];
+        // The software brightness dimmer spans the output and passes input through.
+        return topLayers.filter(layer => layer.namespace !== "end4:brightness-dim"
+            && layer.namespace !== "quickshell:screenframe"
+            && !layer.namespace.includes(":bar") && !layer.namespace.includes(":verticalBar")
+            && !layer.namespace.includes(":dock"))
+            .map(layer => ({
+                at: [layer.x - root.monitorOffsetX, layer.y - root.monitorOffsetY],
                 size: [layer.w, layer.h],
                 namespace: layer.namespace,
-            }
-        })
-        const offsetAdjustedLayers = nonBarTopLayers.map(layer => {
-            return {
-                at: [layer.at[0] - root.monitorOffsetX, layer.at[1] - root.monitorOffsetY],
-                size: layer.size,
-                namespace: layer.namespace,
-            }
-        });
-        return offsetAdjustedLayers;
+            }));
     }
 
     // Config
@@ -146,7 +136,7 @@ PanelWindow {
 
     function updateTargetedRegion(x, y) {
         // Image regions
-        const clickedRegion = root.isScreenMode ? null : root.imageRegions.find(region => {
+        const clickedRegion = !root.enableContentRegions ? null : root.imageRegions.find(region => {
             return region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
         });
         if (clickedRegion) {
@@ -158,7 +148,7 @@ PanelWindow {
         }
 
         // Layer regions
-        const clickedLayer = root.isScreenMode ? null : root.layerRegions.find(region => {
+        const clickedLayer = root.layerRegions.find(region => {
             return region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
         });
         if (clickedLayer) {
@@ -170,7 +160,7 @@ PanelWindow {
         }
 
         // Window regions
-        const clickedWindow = root.windowRegions.find(region => {
+        const clickedWindow = !root.enableWindowRegions ? null : root.windowRegions.find(region => {
             return region.at[0] <= x && x <= region.at[0] + region.size[0] && region.at[1] <= y && y <= region.at[1] + region.size[1];
         });
         if (clickedWindow) {
@@ -397,6 +387,7 @@ PanelWindow {
             }
             // Detect if it was a click -> Try to select targeted region
             if (root.draggingX === root.dragStartX && root.draggingY === root.dragStartY) {
+                root.updateTargetedRegion(mouse.x, mouse.y);
                 if (root.targetedRegionValid()) {
                     root.setRegionToTargeted();
                 }
