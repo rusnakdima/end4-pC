@@ -65,22 +65,22 @@ class LockScreenVideoTests(unittest.TestCase):
 
 
 class SddmVideoTests(unittest.TestCase):
-    def test_greeter_plays_video_backgrounds_by_default(self):
+    def test_greeter_keeps_video_backgrounds_opt_in(self):
         text = SDDM_MAIN.read_text()
-        self.assertIn('config.PlayVideoBackground?.toString() || "true"', text)
+        self.assertIn('config.PlayVideoBackground?.toString() || "false"', text)
         self.assertIn("player.source = Qt.resolvedUrl(background)", text)
         self.assertIn("player.play()", text)
 
-    def test_every_theme_config_enables_video_playback(self):
+    def test_every_theme_config_keeps_video_playback_off_by_default(self):
         for path in SDDM_CONFS:
             text = path.read_text()
-            self.assertIn('PlayVideoBackground="true"', text, path)
+            self.assertIn('PlayVideoBackground="false"', text, path)
 
     def test_wallpaper_sync_builds_a_lightweight_playable_clip(self):
         text = INSTALL.read_text()
         self.assertIn("scale=1280:720", text)
         self.assertIn("-c:v libx264", text)
-        self.assertIn('PlayVideoBackground=\\"true\\"', text)
+        self.assertNotIn('PlayVideoBackground=\\"true\\"', text)
         self.assertNotIn("generating an animated WebP for SDDM", text)
         # Both image and video selections update the placeholder and background.
         self.assertIn('BackgroundPlaceholder=\\"$placeholder_conf\\"', text)
@@ -90,7 +90,7 @@ class SddmVideoTests(unittest.TestCase):
             text = path.read_text()
             self.assertIn("scale=1280:720", text, path)
             self.assertIn("-c:v libx264", text, path)
-            self.assertIn('PlayVideoBackground=\\"true\\"', text, path)
+            self.assertNotIn('PlayVideoBackground=\\"true\\"', text, path)
             self.assertIn("BackgroundPlaceholder", text, path)
             self.assertNotIn("/tmp/sddm_placeholder_$$.png", text, path)
 

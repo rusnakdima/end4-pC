@@ -1609,7 +1609,6 @@ main() {
             -e "s|^BackgroundPlaceholder=\"[^\"]*\"|BackgroundPlaceholder=\"$placeholder_conf\"|" \
             -e "s|^Background=\"Backgrounds/background\.[^\"]*\"|Background=\"$conf_background\"|" \
             -e "s|^Background=\"Backgrounds/[^\"]*\"|Background=\"$conf_background\"|" \
-            -e "s|^PlayVideoBackground=\"[^\"]*\"|PlayVideoBackground=\"true\"|" \
             "$SDDM_CONF"
     else
         sudo mkdir -p -m 755 "$SDDM_BACKGROUNDS"
@@ -1625,7 +1624,6 @@ main() {
             -e "s|^BackgroundPlaceholder=\"[^\"]*\"|BackgroundPlaceholder=\"$placeholder_conf\"|" \
             -e "s|^Background=\"Backgrounds/background\.[^\"]*\"|Background=\"$conf_background\"|" \
             -e "s|^Background=\"Backgrounds/[^\"]*\"|Background=\"$conf_background\"|" \
-            -e "s|^PlayVideoBackground=\"[^\"]*\"|PlayVideoBackground=\"true\"|" \
             "$SDDM_CONF"
     fi
     if [ "$original_was_video" -eq 0 ]; then

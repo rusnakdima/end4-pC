@@ -68,11 +68,15 @@ the greeter's `MediaPlayer` emitted noisy ffmpeg/H.264 output to stderr and
 `sddm-helper` reads that pipe without releasing the buffers. The 4K60 source
 also made the greeter process large.
 
-Current behaviour: a selected video wallpaper is playable in the greeter.
+Current behaviour: a selected video wallpaper shows its poster in the greeter
+by default; live playback is opt-in.
 - `sddm-wallpaper-sync.sh` / the theme apply script builds a 1280x720 30 fps
   H.264 proxy and a 1280x720 poster, sets `Background="Backgrounds/background.mp4"`
   and `BackgroundPlaceholder="Backgrounds/placeholder.png"`.
-- `sddm/ii-sddm-theme/Main.qml` plays video backgrounds by default
-  (`PlayVideoBackground` defaults to true; set false to keep the static poster).
+- `sddm/ii-sddm-theme/Main.qml` keeps video backgrounds on the static poster
+  unless `PlayVideoBackground="true"` is set explicitly. The QtMultimedia
+  FFmpeg H.264 backend SIGSEGVed `sddm-greeter-qt6` during login teardown on
+  the laptop (coredumps 2026-12-23 and 2026-12-28), so the greeter must not
+  decode video by default.
 - `scripts/sddm/merge-sddm-conf.py` adds `QT_LOGGING_RULES=qt.multimedia*=false`
-  to the greeter environment so the decoder does not flood stderr.
+  to the greeter environment so any decoder output cannot flood stderr.
