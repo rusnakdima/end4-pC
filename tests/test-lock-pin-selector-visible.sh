@@ -1,24 +1,27 @@
 #!/usr/bin/env bash
-# Regression: the II lock screen's Password/PIN selector is a single cyclic
-# toggle button that is always visible on the first display.
+# Regression: the II lock screen's Password/PIN selector lives inside the
+# same pill block as the field and submit arrow, matching the SDDM greeter.
 #
-# The selector used to be two buttons ("Password" and "PIN"). It is now one
-# button that shows the mode a click switches to and cycles between the two.
-# RippleButton (ToolbarButton's base) paints buttonText, not icon.name.
+# It is an icon-only cyclic toggle showing the mode a click switches to.
+# Accessibility carries the spoken "Switch to PIN/password" label.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 F="$ROOT/modules/ii/lock/LockSurface.qml"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-# One cyclic toggle showing the target mode, not two separate buttons.
+# One cyclic icon toggle showing the target mode, not two separate buttons.
 grep -q 'id: modeToggle' "$F" || fail "no cyclic Password/PIN toggle"
-grep -q 'buttonText: root.pinMode ? Translation.tr("Password") : Translation.tr("PIN")' "$F" || \
-    fail "toggle does not show the cyclic Password/PIN label"
-grep -q 'buttonIcon: root.pinMode ? "password" : "pin"' "$F" || \
+grep -q 'text: root.pinMode ? "password" : "pin"' "$F" || \
     fail "toggle does not show the cyclic Password/PIN icon"
-if grep -q 'icon.name: "password"\|icon.name: "pin"' "$F"; then
-    fail "selector still uses icon.name, which RippleButton does not paint"
+grep -q 'Accessible.name: root.pinMode' "$F" || \
+    fail "toggle has no accessible switch label"
+grep -q 'Translation.tr("Switch to password")' "$F" || \
+    fail "toggle has no accessible password label"
+grep -q 'Translation.tr("Switch to PIN")' "$F" || \
+    fail "toggle has no accessible PIN label"
+if grep -q 'buttonText:' "$F"; then
+    fail "lock password block should stay icon-only like the SDDM field"
 fi
 grep -q 'root.setMethod(root.pinMode' "$F" || \
     fail "toggle click does not switch between password and PIN"
@@ -41,16 +44,18 @@ grep -q 'onReleased: {' "$F" || fail "submit button has no explicit release hand
 grep -A4 'onReleased: {' "$F" | grep -q 'root.submit()' || \
     fail "submit button does not use submit()"
 
-# The login field and its submit arrow must live in one background block,
-# with the inner field transparent (no second pill, no clipped layer mask).
+# The login field, mode toggle and submit arrow must live in one background
+# block, with the inner field transparent (no second pill, no clipped mask).
 grep -q 'id: passwordBlock' "$F" || fail "password field is not in a single block"
 grep -q 'id: passwordRow' "$F" || fail "password block has no row wrapper"
 grep -q 'background: Item {}' "$F" || fail "password field still paints its own background pill"
 if grep -q 'width: passwordBox.width - 8' "$F"; then
     fail "stale clipped password mask is still present"
 fi
-# The confirm button is inside the block, not a separate sibling pill.
-awk '/id: passwordBlock/,/^        }$/' "$F" | grep -q 'id: confirmButton' || \
+BLOCK="$(awk '/id: passwordBlock/,/^        }$/' "$F")"
+grep -q 'id: modeToggle' <<<"$BLOCK" || \
+    fail "mode toggle is not inside the password block"
+grep -q 'id: confirmButton' <<<"$BLOCK" || \
     fail "confirm button is not inside the password block"
 
-echo 'PASS: lock PIN selector is visibly labelled'
+echo 'PASS: lock PIN selector is inside the unified password block'

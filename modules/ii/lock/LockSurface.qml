@@ -223,29 +223,6 @@ MouseArea {
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
 
-        // Sign-in method toggle: one click cycles Password <-> PIN.
-        // pin.enabled defaults to false, but the toggle must stay reachable
-        // on the first display: password works with no PIN enrolled, and
-        // switching to PIN works once one is set up. The button shows the
-        // mode a click switches to.
-        ToolbarButton {
-            id: modeToggle
-            Layout.leftMargin: 8
-            Layout.alignment: Qt.AlignVCenter
-            buttonIcon: root.pinMode ? "password" : "pin"
-            buttonText: root.pinMode ? Translation.tr("Password") : Translation.tr("PIN")
-            Accessible.name: root.pinMode
-                ? Translation.tr("Switch to password")
-                : Translation.tr("Switch to PIN")
-
-            MouseArea {
-                anchors.fill: parent
-                onReleased: root.setMethod(root.pinMode
-                    ? LockContext.AuthMethodEnum.Password
-                    : LockContext.AuthMethodEnum.Pin)
-            }
-        }
-
         // Fingerprint
         Loader {
             Layout.leftMargin: 10
@@ -263,9 +240,10 @@ MouseArea {
             }
         }
 
-        // One rounded block holds the password/PIN field and the submit
-        // arrow (mirrors the SDDM ii login field): the field has no inner
-        // background pill of its own, so they read as one control.
+        // One rounded block holds the password/PIN field, the cyclic
+        // Password/PIN toggle and the submit arrow (mirrors the SDDM ii
+        // login field): the field has no inner background pill of its own,
+        // so they read as one control.
         Rectangle {
             id: passwordBlock
             Layout.leftMargin: 2
@@ -361,6 +339,49 @@ MouseArea {
                             selectionEnd: passwordBox.selectionEnd
                             cursorPosition: passwordBox.cursorPosition
                         }
+                    }
+                }
+
+                // Cyclic Password/PIN toggle, inside the same pill block as
+                // the field and submit arrow like the SDDM greeter. Icon-only:
+                // it shows the mode a click switches to, and the selector is
+                // never gated on pin.enabled so a fresh profile can reach PIN.
+                ToolbarButton {
+                    id: modeToggle
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.fillHeight: false
+                    Layout.rightMargin: 2
+                    hoverEnabled: true
+                    Accessible.name: root.pinMode
+                        ? Translation.tr("Switch to password")
+                        : Translation.tr("Switch to PIN")
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onPressed: modeToggle.down = true
+                        onReleased: {
+                            modeToggle.down = false;
+                            root.setMethod(root.pinMode
+                                ? LockContext.AuthMethodEnum.Password
+                                : LockContext.AuthMethodEnum.Pin);
+                        }
+                        onCanceled: modeToggle.down = false
+                    }
+
+                    contentItem: MaterialSymbol {
+                        anchors.centerIn: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        iconSize: 22
+                        text: root.pinMode ? "password" : "pin"
+                        color: modeToggle.hovered
+                            ? Appearance.colors.colOnSurface
+                            : Appearance.colors.colOnSurfaceVariant
+                        animateChange: true
                     }
                 }
 

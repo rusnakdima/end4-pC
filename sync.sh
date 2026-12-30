@@ -176,7 +176,7 @@ export TARGET_USER TARGET_HOME
 config_home="$TARGET_HOME/.config"
 qs_dest="$config_home/quickshell/end4-pC"
 hypr_dest="$config_home/hypr"
-sddm_hook="$config_home/ii-sddm-theme/sddm-wallpaper-sync.sh"
+sddm_hook="/usr/local/lib/end4pc/sddm-wallpaper-sync.sh"
 default_keybind_snippet="$src/defaults/hyprland/keybinds-snippet.lua"
 custom_keybinds="$hypr_dest/custom/keybinds.lua"
 # The live keybind Lua files and the quickshell command bridge are generated

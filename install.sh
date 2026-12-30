@@ -1502,13 +1502,16 @@ EOF
 # ---------------------------------------------------------------------------
 install_wallpaper_sync() {
     echo "[install] Deploying wallpaper sync script..."
-    local sync_dest="$TARGET_HOME/.config/ii-sddm-theme/sddm-wallpaper-sync.sh"
-    mkdir -p "$(dirname "$sync_dest")"
+    local sync_dest="/usr/local/lib/end4pc/sddm-wallpaper-sync.sh"
+    if ! require_sudo "installing the SDDM wallpaper sync hook"; then
+        return 1
+    fi
+    $ELEVATE install -d -m 755 -o root -g root "$(dirname "$sync_dest")" || return 1
 
     # Build the current managed hook atomically: it is executed by the
     # wallpaper switch, so it must never be observed half-written.
     local tmp
-    tmp=$(mktemp "${sync_dest}.XXXXXX")
+    tmp=$(mktemp /tmp/end4pc-sddm-sync.XXXXXX)
     cat > "$tmp" << 'SYNC_EOF'
 #!/usr/bin/env bash
 # Managed by end4-pC install.sh (sddm-wallpaper-sync v2).
@@ -1651,28 +1654,31 @@ SYNC_EOF
     else
         if [[ -f "$sync_dest" ]]; then
             local hook_backup="$sync_dest.bak-$(date +%Y%m%d%H%M%S)"
-            cp -p "$sync_dest" "$hook_backup" || true
+            $ELEVATE cp -p "$sync_dest" "$hook_backup" || true
             echo "[install] Upgrading managed wallpaper sync hook: $sync_dest (backup: $hook_backup)"
         else
             echo "[install] Installing wallpaper sync hook: $sync_dest"
         fi
-        mv -f "$tmp" "$sync_dest"
-    fi
-    chmod +x "$sync_dest"
-    if [[ $(id -u) -eq 0 && -n "${TARGET_USER:-}" && "$TARGET_USER" != root ]]; then
-        chown "$TARGET_USER:" "$sync_dest" 2>/dev/null || true
+        $ELEVATE install -m 755 -o root -g root "$tmp" "$sync_dest" || { rm -f "$tmp"; return 1; }
+        rm -f "$tmp"
     fi
 
-    # Sudoers rule — target user needs passwordless sudo for the sync script
+    # Sudoers rule — target user needs passwordless sudo for the root-owned helper.
     local sudoers_file="/etc/sudoers.d/sddm-wallpaper-sync-$TARGET_USER"
-    if [[ ! -f "$sudoers_file" ]]; then
-        if require_sudo "the SDDM wallpaper sync sudoers rule"; then
-            $ELEVATE tee "$sudoers_file" > /dev/null << EOF
-$TARGET_USER ALL=(ALL) NOPASSWD: $sync_dest
-EOF
-            $ELEVATE chmod 440 "$sudoers_file"
+    local sudoers_tmp
+    sudoers_tmp=$(mktemp)
+    printf '%s ALL=(root) NOPASSWD: %s\n' "$TARGET_USER" "$sync_dest" > "$sudoers_tmp"
+    if visudo -cf "$sudoers_tmp" >/dev/null 2>&1; then
+        if [[ ! -f "$sudoers_file" ]] || ! cmp -s "$sudoers_tmp" "$sudoers_file" 2>/dev/null; then
+            if require_sudo "the SDDM wallpaper sync sudoers rule"; then
+                $ELEVATE install -m 440 -o root -g root "$sudoers_tmp" "$sudoers_file"
+                echo "[install] Updated $sudoers_file"
+            fi
         fi
+    else
+        echo "[install] WARN: visudo rejected the SDDM wallpaper sync sudoers rule" >&2
     fi
+    rm -f "$sudoers_tmp"
 
     # Hook into switchwall.sh: refresh the greeter wallpaper once switch() has
     # written the new wallpaperPath into the shell config.
@@ -1772,8 +1778,10 @@ verify() {
         test -f "$TARGET_HOME/.config/wireplumber/wireplumber.conf.d/80-end4pc-bt-software-volume.conf"
     check "~/.local/state/quickshell/.venv exists" \
         test -d "$TARGET_HOME/.local/state/quickshell/.venv"
-    check "~/.config/ii-sddm-theme/sddm-wallpaper-sync.sh exists" \
-        test -f "$TARGET_HOME/.config/ii-sddm-theme/sddm-wallpaper-sync.sh"
+    check "/usr/local/lib/end4pc/sddm-wallpaper-sync.sh exists" \
+        test -f /usr/local/lib/end4pc/sddm-wallpaper-sync.sh
+    check "SDDM wallpaper sync helper is root-owned" \
+        test "$(stat -c '%u:%g' /usr/local/lib/end4pc/sddm-wallpaper-sync.sh 2>/dev/null)" = "0:0"
     if [[ $DISABLE_WINDOW_BUTTONS -eq 1 ]]; then
         check "window buttons disabled (GTK 3)" \
             grep -q '^gtk-decoration-layout=:' "$TARGET_HOME/.config/gtk-3.0/settings.ini"

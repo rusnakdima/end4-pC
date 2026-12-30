@@ -27,19 +27,24 @@ for f in "$WAFFLE" "$II"; do
         fail "$f gates the PIN selector on lock.security.pin.enabled"
     fi
 
-    # Both choices stay labelled so the selector is discoverable.
-    grep -q 'Translation.tr("Password")' "$f" || fail "$f has no labelled Password button"
-    grep -q 'Translation.tr("PIN")' "$f" || fail "$f has no labelled PIN button"
 done
 
-# II: one always-visible cyclic toggle replaces the old two-button selector.
+# Waffle: both choices stay labelled and the selector row is always visible.
+grep -q 'Translation.tr("Password")' "$WAFFLE" || fail "Waffle has no labelled Password button"
+grep -q 'Translation.tr("PIN")' "$WAFFLE" || fail "Waffle has no labelled PIN button"
+grep -qE 'visible:[[:space:]]*true' "$WAFFLE" || fail "Waffle selector row is not always visible"
+
+# II: one always-visible cyclic toggle sits inside the unified password
+# block (same layout as the SDDM greeter field) and is labelled for
+# accessibility. It stays icon-only, like SDDM.
 grep -q 'id: modeToggle' "$II" || fail "II has no cyclic Password/PIN toggle"
-grep -q 'buttonText: root.pinMode ? Translation.tr("Password") : Translation.tr("PIN")' "$II" || \
-    fail "II toggle does not show the cyclic Password/PIN label"
 grep -q 'root.setMethod(root.pinMode' "$II" || \
     fail "II toggle does not switch methods on click"
-
-# Waffle: the selector row is explicitly always visible.
-grep -qE 'visible:[[:space:]]*true' "$WAFFLE" || fail "Waffle selector row is not always visible"
+grep -q 'Translation.tr("Switch to password")' "$II" || \
+    fail "II toggle has no accessible Password label"
+grep -q 'Translation.tr("Switch to PIN")' "$II" || \
+    fail "II toggle has no accessible PIN label"
+awk '/id: passwordBlock/,/^        }$/' "$II" | grep -q 'id: modeToggle' || \
+    fail "II mode toggle is not inside the password block"
 
 echo "PASS: TPM PIN lock UI contract"

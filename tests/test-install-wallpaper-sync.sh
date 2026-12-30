@@ -21,4 +21,16 @@ fi
 grep -q 'TARGET_HOME' "$INSTALL" ||
     fail 'wallpaper sync does not use TARGET_HOME'
 
+# 4. The root-executed helper lives in a root-owned location, never in the
+#    user's writable theme config directory.
+grep -q 'local sync_dest="/usr/local/lib/end4pc/sddm-wallpaper-sync.sh"' "$INSTALL" ||
+    fail 'wallpaper sync helper is not installed to the root-owned path'
+if grep -q 'sync_dest="$TARGET_HOME/.config/ii-sddm-theme/sddm-wallpaper-sync.sh"' "$INSTALL"; then
+    fail 'wallpaper sync helper is still installed into the user-writable config dir'
+fi
+grep -qF '$ELEVATE install -m 755 -o root -g root "$tmp" "$sync_dest"' "$INSTALL" ||
+    fail 'wallpaper sync helper is not installed root-owned'
+grep -q 'sddm_hook="/usr/local/lib/end4pc/sddm-wallpaper-sync.sh"' "$ROOT/sync.sh" ||
+    fail 'sync.sh does not reference the root-owned wallpaper sync helper'
+
 echo 'PASS: portable wallpaper sync hook contract'

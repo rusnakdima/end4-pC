@@ -41,7 +41,15 @@ printf '%s\n' "$line" > "$CHPASSWD_OUT"
 EOF
 chmod +x "$BIN"/*
 
-ENV=(PATH="$BIN:/usr/bin:/bin" END4PC_TPM_PIN_ROOT="$TMP/pinroot" END4PC_VERIFY_DEST="$TMP/verify")
+ENV=(PATH="$BIN:/usr/bin:/bin" SUDO_USER=dmitriy END4PC_TPM_PIN_ROOT="$TMP/pinroot" END4PC_VERIFY_DEST="$TMP/verify")
+
+# The helper may only act on the sudo caller; targeting another account fails
+# before any TPM operation.
+END4PC_NEW_PIN=5678 env "${ENV[@]}" "$PIN_HELPER" root >/dev/null 2>&1 && \
+    fail "PIN helper allowed targeting another account (root)"
+END4PC_NEW_PIN=5678 PATH="$BIN:/usr/bin:/bin" END4PC_TPM_PIN_ROOT="$TMP/pinroot" \
+    END4PC_VERIFY_DEST="$TMP/verify" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
+    fail "PIN helper ran without SUDO_USER"
 
 # Reject a new PIN that is too short.
 END4PC_NEW_PIN=123 env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && fail "short PIN was accepted"
@@ -85,9 +93,18 @@ END4PC_NEW_PIN=5678 env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
     fail "password-verified change did not keep the seal owned by the user"
 
 # Password helper hands user:password to chpasswd, with no argument exposure.
-CHPASSWD_OUT="$TMP/chpasswd.txt" END4PC_NEW_PASSWORD='new secret' \
+CHPASSWD_OUT="$TMP/chpasswd.txt" END4PC_NEW_PASSWORD='new secret' SUDO_USER=dmitriy \
     PATH="$BIN:/usr/bin:/bin" "$PASS_HELPER" dmitriy >/dev/null 2>&1 || fail "password helper failed"
 [[ "$(cat "$TMP/chpasswd.txt")" == 'dmitriy:new secret' ]] || fail "chpasswd input is wrong"
+
+# It must refuse any target other than the sudo caller, and never call chpasswd.
+rm -f "$TMP/chpasswd.txt"
+CHPASSWD_OUT="$TMP/chpasswd.txt" END4PC_NEW_PASSWORD='evil' SUDO_USER=dmitriy \
+    PATH="$BIN:/usr/bin:/bin" "$PASS_HELPER" root >/dev/null 2>&1 && \
+    fail "password helper allowed targeting another account (root)"
+[[ ! -e "$TMP/chpasswd.txt" ]] || fail "password helper called chpasswd for another account"
+END4PC_NEW_PASSWORD='secret' PATH="$BIN:/usr/bin:/bin" "$PASS_HELPER" dmitriy >/dev/null 2>&1 && \
+    fail "password helper ran without SUDO_USER"
 
 grep -q 'PAM_USER' "$ROOT/scripts/tpm-pin/verify.sh" || fail "verifier does not scope PIN storage per user"
 

@@ -4,11 +4,20 @@
 # as soon as they are used.
 set -euo pipefail
 
-user="${1:-}"
+caller="${SUDO_USER:-}"
+[[ -n "$caller" && "$caller" != "root" ]] || {
+    echo "end4pc-set-pin: must be run via sudo by a non-root user" >&2
+    exit 2
+}
+user="${1:-$caller}"
+[[ "$user" == "$caller" ]] || {
+    echo "end4pc-set-pin: refusing to change another user's PIN" >&2
+    exit 2
+}
 current="${END4PC_CURRENT_PIN:-}"
 new="${END4PC_NEW_PIN:-}"
 verified_by_password="${END4PC_VERIFIED_BY_PASSWORD:-}"
-[[ -n "$user" && -n "$new" ]] || exit 2
+[[ -n "$new" ]] || exit 2
 [[ "$new" =~ ^[0-9]{4,}$ ]] || exit 2
 [[ -n "$(getent passwd "$user")" ]] || exit 2
 
