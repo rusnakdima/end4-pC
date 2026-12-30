@@ -1495,7 +1495,8 @@ if [[ $do_sddm -eq 1 ]]; then
 fi
 
 # Credential helpers: Settings calls /usr/local/bin/end4pc-set-password and
-# end4pc-set-pin via sudo+SETENV. Syncing QML without these system files
+# end4pc-set-pin via sudo, passing secrets on stdin (NOPASSWD only).
+# Syncing QML without these system files
 # leaves a stale/broken helper behind, so provision them here too (mirrors
 # the avatar-helper block above and install.sh install_credential_helpers).
 # Passwordless sudo unavailable => warn with the remedy, do not fail sync.
@@ -1542,7 +1543,7 @@ if [[ $have_cred_sudo -eq 1 ]]; then
         fi
         cred_sudoers="/etc/sudoers.d/end4pc-credentials-${TARGET_USER}"
         cred_tmp="$(mktemp)"
-        printf '%s ALL=(root) SETENV: NOPASSWD: /usr/local/bin/end4pc-set-pin\n%s ALL=(root) SETENV: NOPASSWD: /usr/local/bin/end4pc-set-password\n' \
+        printf '%s ALL=(root) NOPASSWD: /usr/local/bin/end4pc-set-pin\n%s ALL=(root) NOPASSWD: /usr/local/bin/end4pc-set-password\n' \
             "$TARGET_USER" "$TARGET_USER" >"$cred_tmp"
         if "${cred_elevate[@]}" visudo -cf "$cred_tmp"; then
             if [[ -f "$cred_sudoers" ]]; then

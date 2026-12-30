@@ -41,25 +41,32 @@ printf '%s\n' "$line" > "$CHPASSWD_OUT"
 EOF
 chmod +x "$BIN"/*
 
-ENV=(PATH="$BIN:/usr/bin:/bin" SUDO_USER=dmitriy END4PC_TPM_PIN_ROOT="$TMP/pinroot" END4PC_VERIFY_DEST="$TMP/verify")
+ENV=(PATH="$BIN:/usr/bin:/bin" SUDO_USER=dmitriy END4PC_TPM_PIN_ROOT="$TMP/pinroot")
+
+# Secrets are read from stdin, never from the environment or argv.
+grep -q '^#!/bin/bash -p$' "$PIN_HELPER" || fail "PIN helper is not bash -p"
+grep -q '^#!/bin/bash -p$' "$PASS_HELPER" || fail "password helper is not bash -p"
 
 # The helper may only act on the sudo caller; targeting another account fails
 # before any TPM operation.
-END4PC_NEW_PIN=5678 env "${ENV[@]}" "$PIN_HELPER" root >/dev/null 2>&1 && \
+printf '5678\n\n\n' | env "${ENV[@]}" "$PIN_HELPER" root >/dev/null 2>&1 && \
     fail "PIN helper allowed targeting another account (root)"
-END4PC_NEW_PIN=5678 PATH="$BIN:/usr/bin:/bin" END4PC_TPM_PIN_ROOT="$TMP/pinroot" \
-    END4PC_VERIFY_DEST="$TMP/verify" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
+printf '5678\n\n\n' | env PATH="$BIN:/usr/bin:/bin" END4PC_TPM_PIN_ROOT="$TMP/pinroot" \
+    "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
     fail "PIN helper ran without SUDO_USER"
 
 # Reject a new PIN that is too short.
-END4PC_NEW_PIN=123 env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && fail "short PIN was accepted"
+printf '123\n\n\n' | env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && fail "short PIN was accepted"
 
 # With an existing object, a wrong current PIN must be rejected.
 mkdir -p "$TMP/pinroot/dmitriy"
 : >"$TMP/pinroot/dmitriy/seal.pub"; : >"$TMP/pinroot/dmitriy/seal.priv"
 chmod 600 "$TMP/pinroot/dmitriy"/*
-END4PC_CURRENT_PIN=9999 END4PC_NEW_PIN=5678 env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
+printf '5678\n9999\n\n' | env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
     fail "wrong current PIN was accepted"
+# Environment-only secrets must not be accepted any more.
+END4PC_CURRENT_PIN=1234 END4PC_NEW_PIN=5678 env "${ENV[@]}" "$PIN_HELPER" dmitriy </dev/null >/dev/null 2>&1 && \
+    fail "PIN helper accepted secrets from the environment"
 # /usr/local/bin/end4pc-set-pin has no verify.sh beside it: the helper must
 # work from its installed path and leave verifier provisioning to install.sh.
 INSTALLED="$TMP/installed"
@@ -67,44 +74,58 @@ mkdir -p "$INSTALLED"
 cp "$PIN_HELPER" "$INSTALLED/end4pc-set-pin"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/verify"
 chmod +x "$TMP/verify"
-END4PC_CURRENT_PIN=1234 END4PC_NEW_PIN=5678 env "${ENV[@]}" \
+printf '5678\n1234\n\n' | env "${ENV[@]}" \
     "$INSTALLED/end4pc-set-pin" dmitriy >"$TMP/out" 2>&1 || \
     fail "PIN change failed from the installed helper path: $(cat "$TMP/out")"
 [[ "$(stat -c '%a' "$TMP/pinroot/dmitriy/seal.pub")" == "600" ]] || fail "new seal is not 0600"
 
 # The GUI authorizes a PIN change by verifying the ACCOUNT PASSWORD first, so
-# the helper is told (via the flag) that it must not re-check the old PIN.
-# A wrong or absent current PIN must then be accepted, but a bad new PIN must
-# still be rejected and the seal must keep its mode and user ownership.
-END4PC_VERIFIED_BY_PASSWORD=1 END4PC_CURRENT_PIN=9999 END4PC_NEW_PIN=5678 \
-    env "${ENV[@]}" "$PIN_HELPER" dmitriy >"$TMP/out" 2>&1 || \
+# the GUI sends the verified marker on stdin (line 3) and the helper must not
+# re-check the old PIN. A wrong or absent current PIN must then be accepted,
+# but a bad new PIN must still be rejected and the seal must keep its mode and
+# user ownership.
+printf '5678\n9999\n1\n' | env "${ENV[@]}" "$PIN_HELPER" dmitriy >"$TMP/out" 2>&1 || \
     fail "password-verified helper rejected a wrong current PIN: $(cat "$TMP/out")"
-END4PC_VERIFIED_BY_PASSWORD=1 END4PC_NEW_PIN=5678 \
-    env "${ENV[@]}" "$PIN_HELPER" dmitriy >"$TMP/out" 2>&1 || \
+printf '5678\n\n1\n' | env "${ENV[@]}" "$PIN_HELPER" dmitriy >"$TMP/out" 2>&1 || \
     fail "password-verified helper rejected an absent current PIN: $(cat "$TMP/out")"
-END4PC_VERIFIED_BY_PASSWORD=1 END4PC_NEW_PIN=123 \
-    env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
+printf '123\n\n1\n' | env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
     fail "password-verified helper accepted a short new PIN"
-END4PC_NEW_PIN=5678 env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
+printf '5678\n\n\n' | env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
     fail "helper accepted an absent current PIN without the password flag"
+printf '5678\n1234\n1\nextra\n' | env "${ENV[@]}" "$PIN_HELPER" dmitriy >/dev/null 2>&1 && \
+    fail "PIN helper accepted extra stdin lines"
 [[ "$(stat -c '%a' "$TMP/pinroot/dmitriy/seal.pub")" == "600" ]] || \
     fail "password-verified change did not keep the seal mode 0600"
 [[ "$(stat -c '%u' "$TMP/pinroot/dmitriy/seal.pub")" == "$(id -u dmitriy)" ]] || \
     fail "password-verified change did not keep the seal owned by the user"
 
 # Password helper hands user:password to chpasswd, with no argument exposure.
-CHPASSWD_OUT="$TMP/chpasswd.txt" END4PC_NEW_PASSWORD='new secret' SUDO_USER=dmitriy \
+printf 'new secret\n' | env CHPASSWD_OUT="$TMP/chpasswd.txt" SUDO_USER=dmitriy \
     PATH="$BIN:/usr/bin:/bin" "$PASS_HELPER" dmitriy >/dev/null 2>&1 || fail "password helper failed"
 [[ "$(cat "$TMP/chpasswd.txt")" == 'dmitriy:new secret' ]] || fail "chpasswd input is wrong"
 
 # It must refuse any target other than the sudo caller, and never call chpasswd.
 rm -f "$TMP/chpasswd.txt"
-CHPASSWD_OUT="$TMP/chpasswd.txt" END4PC_NEW_PASSWORD='evil' SUDO_USER=dmitriy \
+printf 'evil\n' | env CHPASSWD_OUT="$TMP/chpasswd.txt" SUDO_USER=dmitriy \
     PATH="$BIN:/usr/bin:/bin" "$PASS_HELPER" root >/dev/null 2>&1 && \
     fail "password helper allowed targeting another account (root)"
 [[ ! -e "$TMP/chpasswd.txt" ]] || fail "password helper called chpasswd for another account"
-END4PC_NEW_PASSWORD='secret' PATH="$BIN:/usr/bin:/bin" "$PASS_HELPER" dmitriy >/dev/null 2>&1 && \
+printf 'secret\n' | env PATH="$BIN:/usr/bin:/bin" "$PASS_HELPER" dmitriy >/dev/null 2>&1 && \
     fail "password helper ran without SUDO_USER"
+
+# No environment secrets, and no newline injection into chpasswd.
+END4PC_NEW_PASSWORD='secret' env PATH="$BIN:/usr/bin:/bin" SUDO_USER=dmitriy \
+    "$PASS_HELPER" dmitriy </dev/null >/dev/null 2>&1 && \
+    fail "password helper accepted a password from the environment"
+rm -f "$TMP/chpasswd.txt"
+printf 'evil\nroot:hacked\n' | env CHPASSWD_OUT="$TMP/chpasswd.txt" SUDO_USER=dmitriy \
+    PATH="$BIN:/usr/bin:/bin" "$PASS_HELPER" dmitriy >/dev/null 2>&1 && \
+    fail "password helper accepted a newline/second line"
+[[ ! -e "$TMP/chpasswd.txt" ]] || fail "password helper called chpasswd on extra input"
+printf 'bad\tpass\n' | env CHPASSWD_OUT="$TMP/chpasswd.txt" SUDO_USER=dmitriy \
+    PATH="$BIN:/usr/bin:/bin" "$PASS_HELPER" dmitriy >/dev/null 2>&1 && \
+    fail "password helper accepted a control character"
+[[ ! -e "$TMP/chpasswd.txt" ]] || fail "password helper called chpasswd on a control character"
 
 grep -q 'PAM_USER' "$ROOT/scripts/tpm-pin/verify.sh" || fail "verifier does not scope PIN storage per user"
 
@@ -147,8 +168,13 @@ grep -q 'verifyPam.start()' "$DLG" || \
     fail "dialog does not verify via the account password PAM"
 [[ "$(grep -c 'PamContext {' "$DLG")" -eq 1 ]] || \
     fail "dialog has more than one PAM verification path"
-grep -q 'END4PC_VERIFIED_BY_PASSWORD' "$DLG" || \
-    fail "PIN helper call is not marked as password-verified"
+if grep -q 'END4PC_VERIFIED_BY_PASSWORD' "$DLG"; then
+    fail "credentials dialog still passes secrets through the environment"
+fi
+grep -Fq 'newField.text + "\n\n1\n"' "$DLG" || \
+    fail "PIN helper call does not send the password-verified stdin protocol"
+grep -q 'helperPayload' "$DLG" || \
+    fail "credentials dialog has no stdin payload property"
 python3 - "$DLG" <<'PY' || fail "step 1 does not always prompt for the current password"
 import sys
 lines = open(sys.argv[1]).read().splitlines()
@@ -185,14 +211,22 @@ line = open(sys.argv[1]).read().split("Loader {")[-1]
 assert "anchors.fill: parent" in line.split("}")[0]
 PY
 
-# sudo resets the environment by default, so secrets passed via Process.exec
-# must be preserved explicitly or the helper exits with empty credentials.
-grep -q '"sudo", "-n", "-E"' "$DLG" || \
-    fail "credentials dialog does not preserve helper env through sudo"
-grep -q 'SETENV: NOPASSWD: .*pin_helper' "$ROOT/install.sh" || \
-    fail "installer does not allow env preservation for the PIN helper"
-grep -q 'SETENV: NOPASSWD: .*pass_helper' "$ROOT/install.sh" || \
-    fail "installer does not allow env preservation for the password helper"
+# Secrets go over stdin; sudo must not preserve the environment (-E) and the
+# sudoers rules must be NOPASSWD only (no SETENV).
+if grep -q '"sudo", "-n", "-E"' "$DLG"; then
+    fail "credentials dialog still preserves the environment through sudo"
+fi
+grep -q 'stdinEnabled' "$DLG" || \
+    fail "credentials dialog does not pass secrets over stdin"
+grep -q 'helperProc.write' "$DLG" || \
+    fail "credentials dialog does not write the helper stdin payload"
+grep -q 'NOPASSWD: .*pin_helper' "$ROOT/install.sh" || \
+    fail "installer does not allow NOPASSWD for the PIN helper"
+grep -q 'NOPASSWD: .*pass_helper' "$ROOT/install.sh" || \
+    fail "installer does not allow NOPASSWD for the password helper"
+if grep -q 'SETENV: NOPASSWD:.*pin_helper\|SETENV: NOPASSWD:.*pass_helper' "$ROOT/install.sh"; then
+    fail "installer still grants SETENV to the credential helpers"
+fi
 
 # Translation and SystemInfo are singletons from qs.services. Without the
 # import every label/placeholder/button text is empty and the helper receives
@@ -257,7 +291,7 @@ grep -q 'chown -R' "$ROOT/install.sh" || \
 # verify() must check the credential provisioning, not just config files.
 verify_body="$(sed -n '/^verify()/,/^}/p' "$ROOT/install.sh")"
 [[ -n "$verify_body" ]] || fail "could not extract verify() from install.sh"
-for needle in 'end4pc-set-pin' 'end4pc-set-password' 'SETENV' 'tpm2_unseal' 'chpasswd' 'tss'; do
+for needle in 'end4pc-set-pin' 'end4pc-set-password' 'NOPASSWD' 'tpm2_unseal' 'chpasswd' 'tss'; do
     grep -q "$needle" <<<"$verify_body" || \
         fail "verify() does not check credential provisioning for: $needle"
 done
@@ -272,8 +306,10 @@ grep -q 'end4pc-set-pin' "$ROOT/sync.sh" || \
     fail "sync.sh does not provision end4pc-set-pin"
 grep -q 'end4pc-set-password' "$ROOT/sync.sh" || \
     fail "sync.sh does not provision end4pc-set-password"
-grep -Eq 'SETENV: NOPASSWD:.*end4pc-set-pin' "$ROOT/sync.sh" || \
-    fail "sync.sh does not provision the SETENV sudoers rule for the PIN helper"
+grep -Eq 'NOPASSWD:.*end4pc-set-pin' "$ROOT/sync.sh" || \
+    fail "sync.sh does not provision the NOPASSWD sudoers rule for the PIN helper"
+grep -Eq 'SETENV: NOPASSWD:.*end4pc-set-pin' "$ROOT/sync.sh" && \
+    fail "sync.sh still provisions a SETENV sudoers rule for the PIN helper"
 grep -q 'visudo -cf' "$ROOT/sync.sh" || \
     fail "sync.sh does not validate the credential sudoers file with visudo -cf"
 grep -q 'usermod -aG tss' "$ROOT/sync.sh" || \

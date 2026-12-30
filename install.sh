@@ -1480,8 +1480,8 @@ install_credential_helpers() {
         local candidate
         candidate=$(mktemp)
         cat > "$candidate" << EOF
-$TARGET_USER ALL=(root) SETENV: NOPASSWD: $pin_helper
-$TARGET_USER ALL=(root) SETENV: NOPASSWD: $pass_helper
+$TARGET_USER ALL=(root) NOPASSWD: $pin_helper
+$TARGET_USER ALL=(root) NOPASSWD: $pass_helper
 EOF
         if ! $ELEVATE visudo -cf "$candidate"; then
             echo "[install] ERROR: visudo rejected the credential sudoers candidate — leaving $sudoers_file untouched." >&2
@@ -1793,19 +1793,19 @@ verify() {
 
     # Credential helpers: Settings password/PIN changes shell out via sudo to
     # /usr/local/bin/end4pc-set-password and /usr/local/bin/end4pc-set-pin.
-    # Without the SETENV sudoers rule sudo strips the new-secret env vars and
-    # the helper fails generically; without tpm2_unseal/chpasswd it cannot run.
+    # Secrets arrive on stdin (sudoers is NOPASSWD only, no SETENV); without
+    # tpm2_unseal/chpasswd they cannot run.
     check "credential helper end4pc-set-pin is executable" \
         test -x /usr/local/bin/end4pc-set-pin
     check "credential helper end4pc-set-password is executable" \
         test -x /usr/local/bin/end4pc-set-password
     check "TPM PIN verifier end4pc-tpm-pin is executable" \
         test -x /usr/local/bin/end4pc-tpm-pin
-    check "credential sudoers allows SETENV for $TARGET_USER (end4pc-set-pin)" \
-        grep -Eq "^${TARGET_USER}[[:space:]]+ALL=\(root\) SETENV: NOPASSWD: /usr/local/bin/end4pc-set-pin" \
+    check "credential sudoers allows NOPASSWD for $TARGET_USER (end4pc-set-pin)" \
+        grep -Eq "^${TARGET_USER}[[:space:]]+ALL=\(root\) NOPASSWD: /usr/local/bin/end4pc-set-pin" \
         "/etc/sudoers.d/end4pc-credentials-$TARGET_USER"
-    check "credential sudoers allows SETENV for $TARGET_USER (end4pc-set-password)" \
-        grep -Eq "^${TARGET_USER}[[:space:]]+ALL=\(root\) SETENV: NOPASSWD: /usr/local/bin/end4pc-set-password" \
+    check "credential sudoers allows NOPASSWD for $TARGET_USER (end4pc-set-password)" \
+        grep -Eq "^${TARGET_USER}[[:space:]]+ALL=\(root\) NOPASSWD: /usr/local/bin/end4pc-set-password" \
         "/etc/sudoers.d/end4pc-credentials-$TARGET_USER"
     check "tpm2_unseal available (tpm2-tools)" \
         test -n "$(command -v tpm2_unseal 2>/dev/null)"

@@ -1,8 +1,12 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # Root helper: replace the calling user's TPM PIN.
-# Secrets arrive in the environment (never on a command line) and are unset
-# as soon as they are used.
+# Secrets arrive on stdin (never on the command line or in the environment):
+#   line 1: new PIN (4+ digits)
+#   line 2: current PIN (blank when verified by account password)
+#   line 3: "1" when the GUI verified the account password, otherwise blank
+# The sudoers rule is NOPASSWD only (no SETENV): sudo resets the environment.
 set -euo pipefail
+umask 077
 
 caller="${SUDO_USER:-}"
 [[ -n "$caller" && "$caller" != "root" ]] || {
@@ -14,23 +18,54 @@ user="${1:-$caller}"
     echo "end4pc-set-pin: refusing to change another user's PIN" >&2
     exit 2
 }
-current="${END4PC_CURRENT_PIN:-}"
-new="${END4PC_NEW_PIN:-}"
-verified_by_password="${END4PC_VERIFIED_BY_PASSWORD:-}"
+
+new=""
+current=""
+verified_by_password=""
+IFS= read -r new || exit 2
+IFS= read -r current || current=""
+IFS= read -r verified_by_password || verified_by_password=""
+if IFS= read -r _extra; then
+    echo "end4pc-set-pin: unexpected extra input" >&2
+    exit 2
+fi
 [[ -n "$new" ]] || exit 2
 [[ "$new" =~ ^[0-9]{4,}$ ]] || exit 2
+[[ -z "$verified_by_password" || "$verified_by_password" == "1" ]] || exit 2
+if [[ -n "$current" && "$current" == *[[:cntrl:]]* ]]; then
+    exit 2
+fi
 [[ -n "$(getent passwd "$user")" ]] || exit 2
 
-PIN_ROOT="${END4PC_TPM_PIN_ROOT:-/etc/tpm2-pin}"
-VERIFY_DEST="${END4PC_VERIFY_DEST:-/usr/local/bin/end4pc-tpm-pin}"
+if [[ -n "${END4PC_TPM_PIN_ROOT:-}" ]]; then
+    # Test/fixture override: must resolve to an existing ancestor owned by this
+    # effective user and not group/world-writable. Production sudo strips env.
+    root_override="${END4PC_TPM_PIN_ROOT}"
+    [[ "$root_override" == /* ]] || exit 2
+    PIN_ROOT="$(realpath -m -- "$root_override")" || exit 2
+    ancestor="$PIN_ROOT"
+    while [[ ! -e "$ancestor" && "$ancestor" != "/" ]]; do
+        ancestor="$(dirname "$ancestor")"
+    done
+    [[ -d "$ancestor" && ! -L "$ancestor" ]] || exit 2
+    [[ "$(stat -c '%u' "$ancestor")" == "$EUID" ]] || exit 2
+    (( ( 8#$(stat -c '%a' "$ancestor") & 8#022 ) == 0 )) || exit 2
+else
+    PIN_ROOT="/etc/tpm2-pin"
+    [[ -d "$PIN_ROOT" && ! -L "$PIN_ROOT" ]] || exit 2
+fi
 target="$PIN_ROOT/$user"
-tmp="$(mktemp -d)"
+if [[ -L "$target" || ( -e "$target" && ! -d "$target" ) ]]; then
+    echo "end4pc-set-pin: refusing unsafe PIN directory: $target" >&2
+    exit 2
+fi
+tmp="$(mktemp -d /tmp/end4pc-set-pin.XXXXXX)"
 trap 'rm -rf "$tmp"; unset current new' EXIT
 
 # Find an existing sealed object. Its PIN is verified before replacement for
-# CLI use. The GUI sets END4PC_VERIFIED_BY_PASSWORD=1 after authenticating the
-# account password through PAM: that verification is the authorization, so the
-# old PIN is not required (and the GUI no longer even knows it).
+# CLI use. The GUI sets the verified flag after authenticating the account
+# password through PAM: that verification is the authorization, so the old PIN
+# is not required (and the GUI no longer even knows it).
 existing=""
 if [[ -f "$target/seal.pub" && -f "$target/seal.priv" ]]; then
     existing="$target"

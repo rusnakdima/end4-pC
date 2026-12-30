@@ -28,6 +28,7 @@ WindowDialog {
     property string errorText: ""
     property bool busy: false
     property bool verified: false
+    property string helperPayload: ""
 
     // Escape and outside-click are handled by WindowDialog as dismiss.
     onDismiss: root.done()
@@ -57,20 +58,19 @@ WindowDialog {
 
     function callHelper() {
         const isPin = root.mode === "pin";
-        const env = isPin
-            // The account password was already verified in step 1, so the
-            // helper must not ask for / check the old PIN. Sending the current
-            // field here would leak the account password, not a PIN.
-            ? ({ END4PC_VERIFIED_BY_PASSWORD: "1", END4PC_NEW_PIN: newField.text })
-            : ({ END4PC_NEW_PASSWORD: newField.text });
-        helperProc.exec({
-            // sudo resets the environment by default; -E keeps the secret
-            // env vars (the sudoers rules carry SETENV for these helpers).
-            command: ["sudo", "-n", "-E", isPin ? "/usr/local/bin/end4pc-set-pin"
-                                                : "/usr/local/bin/end4pc-set-password",
-                      SystemInfo.username],
-            environment: env
-        });
+        // Secrets go over stdin, never the environment or argv. The sudoers
+        // rules are NOPASSWD only (no SETENV). PIN protocol: new PIN, current
+        // PIN (empty: account password was verified in step 1), verified=1.
+        root.helperPayload = isPin
+            ? (newField.text + "\n\n1\n")
+            : (newField.text + "\n");
+        helperProc.command = [
+            "sudo", "-n",
+            isPin ? "/usr/local/bin/end4pc-set-pin" : "/usr/local/bin/end4pc-set-password",
+            SystemInfo.username
+        ];
+        helperProc.stdinEnabled = true;
+        helperProc.running = true;
     }
 
     function apply() {
@@ -106,6 +106,13 @@ WindowDialog {
         id: helperProc
         // Same collector pattern as AvatarDropArea.qml: surface the helper's
         // last error line instead of only a generic failure.
+        onRunningChanged: {
+            if (helperProc.running) {
+                helperProc.write(root.helperPayload);
+                root.helperPayload = "";
+                helperProc.stdinEnabled = false;
+            }
+        }
         stdout: StdioCollector { id: helperOut }
         stderr: StdioCollector { id: helperErr }
         onExited: code => {

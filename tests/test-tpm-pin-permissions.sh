@@ -98,8 +98,8 @@ VERIFY2="$TMP/verify2"
 # meaningful rather than passing on a dummy that always exits 0.
 cp "$VERIFY" "$VERIFY2"
 chmod +x "$VERIFY2"
-END4PC_CURRENT_PIN=1234 END4PC_NEW_PIN=5678 env "${MOCKENV[@]}" \
-    SUDO_USER="$TARGET" END4PC_TPM_PIN_ROOT="$PIN_ROOT2" END4PC_VERIFY_DEST="$VERIFY2" \
+printf '5678\n1234\n\n' | env "${MOCKENV[@]}" \
+    SUDO_USER="$TARGET" END4PC_TPM_PIN_ROOT="$PIN_ROOT2" \
     "$HELPER" "$TARGET" >"$TMP/helper.out" 2>&1 || \
     fail "PIN change failed: $(cat "$TMP/helper.out")"
 
