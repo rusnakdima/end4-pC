@@ -127,6 +127,11 @@ deploy_theme_files() {
             $ELEVATE cp --preserve=mode,timestamps "$cur_wp" "$theme_dest/Backgrounds/background.${ext}"
         fi
     fi
+
+    # The greeter runs as the unprivileged sddm user; a restrictive caller
+    # umask (e.g. 027 on archpc) must not leave new QML files or directories
+    # unreadable/unsearchable by it.
+    $ELEVATE chmod -R a+rX "$theme_dest" || return 1
 }
 
 normalize_users_config() {

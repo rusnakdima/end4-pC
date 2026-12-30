@@ -13,6 +13,8 @@ mkdir -p "$tmp/src/sddm/ii-sddm-theme/Components" \
          "$tmp/theme/Components" "$tmp/home"
 printf 'patched input\n' > "$tmp/src/sddm/ii-sddm-theme/Components/Input.qml"
 printf 'patched user button\n' > "$tmp/src/sddm/ii-sddm-theme/Components/UserButton.qml"
+printf 'patched battery\n' > "$tmp/src/sddm/ii-sddm-theme/Components/BatteryIndicator.qml"
+chmod 640 "$tmp/src/sddm/ii-sddm-theme/Components/BatteryIndicator.qml"
 printf 'fork settings\n' > "$tmp/src/sddm/ii-sddm-theme/Components/Settings.qml"
 printf 'old input\n' > "$tmp/theme/Components/Input.qml"
 printf 'old user button\n' > "$tmp/theme/Components/UserButton.qml"
@@ -32,6 +34,8 @@ END4PC_ELEVATE= \
 
 grep -q 'patched user button' "$tmp/theme/Components/UserButton.qml" ||
     fail '--theme-only did not deploy patched QML'
+[[ "$(stat -c %a "$tmp/theme/Components/BatteryIndicator.qml")" == 644 ]] ||
+    fail '--theme-only left a new QML file unreadable by the greeter user'
 grep -q 'device settings' "$tmp/theme/Components/Settings.qml" ||
     fail '--theme-only overwrote generated device settings'
 cmp -s "$tmp/ii-sddm-theme.conf" "$tmp/ii-sddm-theme.conf.before" ||
