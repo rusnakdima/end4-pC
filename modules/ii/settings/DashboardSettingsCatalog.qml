@@ -556,7 +556,6 @@ QtObject {
                 { type: "toggle", key: "interface:Use system file picker", title: Translation.tr("System file picker"), icon: "ad" },
                 { type: "toggle", key: "interface:Show home directory in quick access", title: Translation.tr("Home in quick access"), icon: "home" },
                 { type: "toggle", key: "interface:Close after selection", title: Translation.tr("Close after selection"), icon: "done" },
-                { type: "toggle", key: "interface:Show blur background", title: Translation.tr("Blur background"), icon: "blur_on" },
                 { type: "toggle", key: "interface:Always show search bar", title: Translation.tr("Search bar"), icon: "search" },
                 { type: "spin", key: "interface:Columns in grid view", title: Translation.tr("Grid columns"), icon: "grid_view" },
                 { type: "spin", key: "interface:Wallpaper change interval (min)", title: Translation.tr("Change interval (min)"), icon: "timer" },

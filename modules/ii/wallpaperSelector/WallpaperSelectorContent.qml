@@ -6,7 +6,6 @@ import qs.modules.common.functions
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
 
@@ -301,12 +300,6 @@ MouseArea {
 
     Rectangle {
         id: wallpaperGridBackground
-        WindowGlass {
-            anchors.fill: parent
-            glassEnabled: (parent?.color.a ?? 0) > 0
-            cardRadius: parent?.radius ?? 0
-            tint: parent?.color ?? 'transparent'
-        }
         anchors {
             fill: parent
             margins: Appearance.sizes.elevationMargin
@@ -314,58 +307,11 @@ MouseArea {
         focus: true
         border.width: 1
         border.color: Appearance.colors.colLayer0Border
-        color: ColorSchemes.current !== "" ? Qt.rgba(Appearance.colors.colUiBackground.r, Appearance.colors.colUiBackground.g, Appearance.colors.colUiBackground.b, 1) : Appearance.colors.colUiBackground
-        radius: Appearance.rounding.screenRounding + 5
+        color: Appearance.colors.colLayer0
+        radius: Appearance.rounding.windowRounding
 
         implicitWidth: gridColumnLayout.implicitWidth
         implicitHeight: gridColumnLayout.implicitHeight
-
-        Item {
-            anchors { fill: parent; margins: 8 }
-            z: 0
-
-            Rectangle {
-                anchors.fill: parent
-                radius: wallpaperGridBackground.radius - 4
-                color: ColorSchemes.current !== "" ? wallpaperGridBackground.color : Appearance.colors.colLayer2
-                visible: !Config.options.wallpaperSelector.showBlurBackground && !Config.options.background.widgets.glass.enable
-            }
-
-            StyledImage {
-                id: wallpaperBgImage
-                anchors.fill: parent
-                visible: Config.options.wallpaperSelector.showBlurBackground
-                fillMode: Image.PreserveAspectCrop
-                source: Config.options.wallpaperSelector.showBlurBackground ? Wallpapers.displayPathFor(Config.options.background.wallpaperPath) : ""
-                // Only shown under a radius 48 blur, so a small decode looks the same
-                // and stays small enough for the pixmap cache to keep it between openings
-                sourceSize: Qt.size(480, 480)
-                layer.enabled: true
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: wallpaperGridBackground.width - 16
-                        height: wallpaperGridBackground.height - 16
-                        radius: wallpaperGridBackground.radius - 4
-                    }
-                }
-            }
-
-            FastBlur {
-                anchors.fill: parent
-                z: 0
-                visible: Config.options.wallpaperSelector.showBlurBackground
-                source: wallpaperBgImage
-                radius: 48
-                layer.enabled: visible
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: wallpaperGridBackground.width - 16
-                        height: wallpaperGridBackground.height - 16
-                        radius: wallpaperGridBackground.radius - 4
-                    }
-                }
-            }
-        }
 
         RowLayout {
             id: mainLayout

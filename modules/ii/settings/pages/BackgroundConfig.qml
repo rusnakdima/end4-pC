@@ -1739,15 +1739,6 @@ ContentPage {
                     }
                 }
 
-                ConfigSwitch {
-                    buttonIcon: "blur_on"
-                    text: Translation.tr('Show blur background')
-                    checked: Config.options.wallpaperSelector.showBlurBackground
-                    onCheckedChanged: {
-                        Config.options.wallpaperSelector.showBlurBackground = checked;
-                    }
-                }
-
                 ConfigSpinBox {
                     icon: "grid_on"
                     text: Translation.tr("Columns in grid view")

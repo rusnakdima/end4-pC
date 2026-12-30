@@ -335,7 +335,6 @@ Singleton {
         "interface:Use system file picker": root.optionSwitch("wallpaperSelector.useSystemFileDialog"),
         "interface:Show home directory in quick access": root.optionSwitch("wallpaperSelector.showHomePath"),
         "interface:Close after selection": root.optionSwitch("wallpaperSelector.closeAfterSelection"),
-        "interface:Show blur background": root.optionSwitch("wallpaperSelector.showBlurBackground"),
         "interface:Columns in grid view": root.optionSpin("wallpaperSelector.columns", 3, 10, 1),
         "interface:Always show search bar": root.optionSwitch("wallpaperSelector.showSearchbar"),
         "interface:Shell & utilities": root.optionSwitch("appearance.wallpaperTheming.enableAppsAndShell"),

@@ -1090,7 +1090,6 @@
   },
   "wallpaperSelector": {
     "useSystemFileDialog": false,
-    "showBlurBackground": false,
     "showHomePath": true,
     "userPath": "",
     "liveWallpapersPath": "",
