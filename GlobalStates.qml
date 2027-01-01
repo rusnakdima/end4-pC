@@ -311,10 +311,67 @@ Singleton {
         }
     }
 
+    property int currentMonth: new Date().getMonth() + 1
+
+    function seasonForMonth(month) {
+        if (month === 12 || month === 1 || month === 2) return "winter"
+        if (month >= 3 && month <= 5) return "spring"
+        if (month >= 6 && month <= 8) return "summer"
+        return "autumn"
+    }
+
+    readonly property string activeSeason: {
+        const s = Persistent.states.winter.season || "auto"
+        if (s === "winter" || s === "spring" || s === "summer" || s === "autumn")
+            return s
+        return root.seasonForMonth(root.currentMonth)
+    }
+
+    readonly property string seasonIcon: {
+        if (root.activeSeason === "spring") return "local_florist"
+        if (root.activeSeason === "summer") return "wb_sunny"
+        if (root.activeSeason === "autumn") return "eco"
+        return "ac_unit"
+    }
+
+    Timer {
+        interval: 3600000
+        running: true
+        repeat: true
+        onTriggered: root.currentMonth = new Date().getMonth() + 1
+    }
+
     IpcHandler {
         target: "winter"
         function toggle(): void {
             Persistent.states.winter.enable = !Persistent.states.winter.enable
+        }
+        function set(season: string): void {
+            const s = (season || "").toLowerCase()
+            if (s === "off" || s === "none" || s === "") {
+                Persistent.states.winter.enable = false
+            } else if (s === "auto") {
+                Persistent.states.winter.season = "auto"
+                Persistent.states.winter.enable = true
+            } else if (s === "winter" || s === "spring" || s === "summer" || s === "autumn") {
+                Persistent.states.winter.season = s
+                Persistent.states.winter.enable = true
+            }
+        }
+        function cycle(): void {
+            const order = ["winter", "spring", "summer", "autumn"]
+            if (!Persistent.states.winter.enable) {
+                Persistent.states.winter.season = "winter"
+                Persistent.states.winter.enable = true
+                return
+            }
+            const idx = order.indexOf(root.activeSeason)
+            if (idx < 0 || idx === order.length - 1) {
+                Persistent.states.winter.season = "auto"
+                Persistent.states.winter.enable = false
+            } else {
+                Persistent.states.winter.season = order[idx + 1]
+            }
         }
     }
 

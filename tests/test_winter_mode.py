@@ -18,6 +18,7 @@ class WinterStateTest(unittest.TestCase):
         block = re.search(r"property JsonObject winter: JsonObject \{(.*?)\n            \}", text, re.S)
         self.assertIsNotNone(block)
         self.assertIn("property bool enable: false", block.group(1))
+        self.assertIn('property string season: "auto"', block.group(1))
 
 
 class WinterOverlayTest(unittest.TestCase):
@@ -40,8 +41,13 @@ class WinterOverlayTest(unittest.TestCase):
     def test_overlay_covers_every_screen(self):
         self.assertIn("model: Quickshell.screens", self.overlay())
 
-    def test_overlay_uses_the_snowflake_asset(self):
-        self.assertIn("assets/icons/snowflake-symbolic.svg", self.overlay())
+    def test_overlay_uses_all_seasonal_assets(self):
+        text = self.overlay()
+        for asset in ("assets/icons/snowflake-symbolic.svg",
+                      "assets/icons/petal-symbolic.svg",
+                      "assets/icons/firefly-symbolic.svg",
+                      "assets/icons/leaf-symbolic.svg"):
+            self.assertIn(asset, text)
 
     def test_flakes_fade_with_the_builtin_effect(self):
         # The custom affector computed progress from the particle's birth
@@ -77,10 +83,10 @@ class WinterToggleTest(unittest.TestCase):
     def buttons(self):
         return source("modules/ii/bar/UtilButtons.qml")
 
-    def test_button_toggles_the_persistent_state(self):
+    def test_button_toggles_and_uses_seasonal_icon(self):
         text = self.buttons()
         self.assertIn("Persistent.states.winter.enable = !Persistent.states.winter.enable", text)
-        self.assertIn('iconText: "ac_unit"', text)
+        self.assertIn("GlobalStates.seasonIcon", text)
 
     def test_button_stays_visible_while_winter_is_on(self):
         self.assertIn("Config.options.bar.utilButtons.showWinterToggle || Persistent.states.winter.enable",
@@ -91,12 +97,22 @@ class WinterToggleTest(unittest.TestCase):
 
 
 class WinterIpcTest(unittest.TestCase):
-    def test_ipc_toggle_exists(self):
+    def test_month_based_season_helpers_exist(self):
+        text = source("GlobalStates.qml")
+        self.assertIn("function seasonForMonth(month)", text)
+        self.assertIn("readonly property string activeSeason:", text)
+        self.assertIn("readonly property string seasonIcon:", text)
+        for icon in ('"ac_unit"', '"local_florist"', '"wb_sunny"', '"eco"'):
+            self.assertIn(icon, text)
+
+    def test_ipc_toggle_and_season_controls_exist(self):
         text = source("GlobalStates.qml")
         block = re.search(r'target: "winter"(.*?\n    \})', text, re.S)
         self.assertIsNotNone(block)
         self.assertIn("Persistent.states.winter.enable = !Persistent.states.winter.enable",
                       block.group(1))
+        self.assertIn("function set(season: string): void", block.group(1))
+        self.assertIn("function cycle(): void", block.group(1))
 
 
 if __name__ == "__main__":

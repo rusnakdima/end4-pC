@@ -201,10 +201,12 @@ Singleton {
                 property bool enable: false
             }
 
-            // Winter mode (falling-snow overlay). Kept in the session state
-            // so a shell reload or restart does not stop the snow.
+            // Seasonal overlay mode: "auto" picks the season from the current
+            // month (winter snow, spring petals, summer fireflies/pollen,
+            // autumn leaves). Kept in session state so a reload preserves it.
             property JsonObject winter: JsonObject {
                 property bool enable: false
+                property string season: "auto"
             }
 
             property JsonObject overlay: JsonObject {

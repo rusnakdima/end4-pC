@@ -476,7 +476,7 @@ Item {
         Component {
             id: winterM3
             UtilButton {
-                iconText: "ac_unit"
+                iconText: GlobalStates.seasonIcon
                 forceHovered: Persistent.states.winter.enable
                 onClicked: Persistent.states.winter.enable = !Persistent.states.winter.enable
             }
@@ -494,7 +494,7 @@ Item {
                 MaterialSymbol {
                     horizontalAlignment: Qt.AlignHCenter
                     fill: Persistent.states.winter.enable ? 1 : 0
-                    text: "ac_unit"
+                    text: GlobalStates.seasonIcon
                     iconSize: Appearance.font.pixelSize.large
                     color: Persistent.states.winter.enable ? Appearance.colors.colPrimary : root.contentColor
                     Behavior on color { ColorAnimation { duration: 200 } }
