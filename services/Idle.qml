@@ -14,6 +14,9 @@ Singleton {
     id: root
 
     property bool inhibit: false
+    // Driven by the unlocked-session phone presence watcher. Kept separate
+    // from the user's persisted "Keep awake" toggle.
+    property bool proximityInhibit: false
 
     // Hyprland checks the window an inhibitor is attached to once, when the
     // inhibitor is created, and does not re-check it when a layer surface
@@ -58,9 +61,15 @@ Singleton {
     // the unit's ExecStartPre reaps any locks left by older shell versions.
     readonly property string inhibitorUnit: "end4pc-keep-awake.service"
 
+    function setProximityInhibit(active) {
+        if (root.proximityInhibit === active) return;
+        root.proximityInhibit = active;
+        root.applyInhibit();
+    }
+
     function applyInhibit() {
         Quickshell.execDetached(["systemctl", "--user",
-            root.inhibit ? "start" : "stop", root.inhibitorUnit])
+            (root.inhibit || root.proximityInhibit) ? "start" : "stop", root.inhibitorUnit])
     }
 
     Timer {
@@ -87,7 +96,7 @@ Singleton {
 
     IdleInhibitor {
         id: idleInhibitor
-        enabled: root.inhibit && root.inhibitorWindowReady
+        enabled: (root.inhibit || root.proximityInhibit) && root.inhibitorWindowReady
         // An inhibitor needs a surface the compositor can consider important.
         // A 1x1 window on the background layer is mapped immediately and does
         // not reserve any screen space.

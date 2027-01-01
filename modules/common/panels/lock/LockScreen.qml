@@ -89,6 +89,8 @@ Scope {
     // https://github.com/quickshell-mirror/quickshell-examples/tree/master/lockscreen
     LockContext {
         id: lockContext
+        secureLock: GlobalStates.screenLocked && root.lockRequestActive
+            && root.lockSurfaceCount > 0 && root.lockSurfaceHealthy()
 
         Connections {
             target: GlobalStates
@@ -102,6 +104,7 @@ Scope {
         }
 
         onUnlocked: (targetAction) => {
+            lockContext.cancelPhone();
             // Hand off to SDDM without unlocking: the session stays locked and
             // its apps keep running, so the user can come back to them later.
             if (targetAction === LockContext.ActionEnum.SwitchUser) {
@@ -117,8 +120,8 @@ Scope {
                 return;
             }
 
-            // Unlock the keyring if configured to do so. A TPM PIN is not the account password, so it must never be sent here.
-            if (Config.options.lock.security.unlockKeyring && lockContext.authMethod === LockContext.AuthMethodEnum.Password) root.unlockKeyring(); // Async
+            // Neither phone approval nor a TPM PIN provides an account password.
+            if (Config.options.lock.security.unlockKeyring && !lockContext.phoneApproved && lockContext.authMethod === LockContext.AuthMethodEnum.Password) root.unlockKeyring(); // Async
 
             // Unlock the screen before exiting, or the compositor will display a
             // fallback lock you can't interact with.
@@ -166,6 +169,7 @@ Scope {
     }
 
     function lock() {
+        lockContext.cancelPhone();
         GlobalStates.lock();
     }
 

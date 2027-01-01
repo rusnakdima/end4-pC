@@ -11,19 +11,21 @@
 # as WARN lines for the user to act on in the sound settings.
 #
 # Usage:
-#   check-stt.sh [--offline] [--model MODEL]
-# Defaults: model from ~/.config/illogical-impulse/config.json (stt.model),
-# falling back to "base".
+#   check-stt.sh [--offline] [--engine ENGINE] [--model MODEL]
+# Defaults: engine/model from ~/.config/illogical-impulse/config.json (stt.engine, stt.model),
+# falling back to engine="parakeet", model="base".
 set -u
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 venv_sh="$script_dir/stt-venv.sh"
 
 offline=0
+engine=""
 model=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --offline) offline=1 ;;
+        --engine) shift; engine="${1:-}" ;;
         --model) shift; model="${1:-}" ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -31,6 +33,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 config_path="${XDG_CONFIG_HOME:-$HOME/.config}/illogical-impulse/config.json"
+if [[ -z "$engine" && -f "$config_path" ]]; then
+    engine="$(python3 -c 'import json,sys
+try:
+    print(json.load(open(sys.argv[1])).get("stt", {}).get("engine") or "parakeet")
+except Exception:
+    print("parakeet")' "$config_path" 2>/dev/null || echo parakeet)"
+fi
+engine="${engine:-parakeet}"
+
 if [[ -z "$model" && -f "$config_path" ]]; then
     model="$(python3 -c 'import json,sys
 try:
@@ -53,7 +64,28 @@ failures=0
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
-echo "== check-stt: model=$model source=${configured_source:-<pipewire default>} =="
+echo "== check-stt: engine=$engine model=$model source=${configured_source:-<pipewire default>} =="
+
+if [[ "$engine" == "parakeet" ]]; then
+    for f in \
+        "/opt/t3code-nightly-bin/resources/app.asar.unpacked/node_modules/@transcribe-cpp/linux-x64-cpu-vulkan/libtranscribe.so" \
+        "$HOME/.t3/userdata/speech/models/silero-vad-v6.2-F32.gguf"; do
+        if [[ -f "$f" ]]; then
+            pass "parakeet asset found: $f"
+        else
+            echo "WARN: parakeet asset missing at default path: $f"
+        fi
+    done
+    if [[ -f "$HOME/.t3/userdata/speech/models/whisper-large-v3-turbo-Q8_0.gguf" ]]; then
+        pass "transcribe-cpp EN+RU model found: $HOME/.t3/userdata/speech/models/whisper-large-v3-turbo-Q8_0.gguf"
+    elif [[ -f "$HOME/.t3/userdata/speech/models/parakeet-tdt-0.6b-v3-Q8_0.gguf" ]]; then
+        pass "parakeet EN+RU model found: $HOME/.t3/userdata/speech/models/parakeet-tdt-0.6b-v3-Q8_0.gguf"
+    elif [[ -f "$HOME/.t3/userdata/speech/models/parakeet-unified-en-0.6b-Q8_0.gguf" ]]; then
+        echo "WARN: only English-only parakeet-unified-en-0.6b found"
+    else
+        echo "WARN: no transcribe-cpp GGUF model found in ~/.t3/userdata/speech/models/"
+    fi
+fi
 
 for cmd in pw-record paplay ffmpeg; do
     if command -v "$cmd" > /dev/null 2>&1; then
@@ -81,7 +113,7 @@ fi
 
 if [[ "$have_espeak" -eq 1 ]]; then
     espeak-ng -s 140 -w "$workdir/en.wav" "Hello voice assistant, this is a dictation test." 2>/dev/null
-    if run_backend transcribe --audio "$workdir/en.wav" --model "$model" --language auto --device cpu --compute-type int8 > "$workdir/en.json" 2> "$workdir/en.log"; then
+    if run_backend transcribe --engine "$engine" --audio "$workdir/en.wav" --model "$model" --language auto --device auto --compute-type int8 > "$workdir/en.json" 2> "$workdir/en.log"; then
         if grep -qi '"text": "[^"]*hello' "$workdir/en.json"; then
             pass "offline transcribe EN: $(cat "$workdir/en.json")"
         else
@@ -91,7 +123,7 @@ if [[ "$have_espeak" -eq 1 ]]; then
         fail "offline transcribe EN backend failed: $(cat "$workdir/en.json" "$workdir/en.log" 2>/dev/null | head -3)"
     fi
 
-    if run_backend stream --audio "$workdir/en.wav" --model "$model" --language auto --device cpu --compute-type int8 > "$workdir/en-stream.jsonl" 2> "$workdir/en-stream.log"; then
+    if run_backend stream --engine "$engine" --audio "$workdir/en.wav" --model "$model" --language auto --device auto --compute-type int8 > "$workdir/en-stream.jsonl" 2> "$workdir/en-stream.log"; then
         if grep -q '"type": "segment"' "$workdir/en-stream.jsonl"; then
             pass "offline stream emitted a segment ($(grep -c '"type": "segment"' "$workdir/en-stream.jsonl") segment line)"
         else
@@ -102,15 +134,19 @@ if [[ "$have_espeak" -eq 1 ]]; then
         fail "offline stream backend failed: $(cat "$workdir/en-stream.log" | head -3)"
     fi
 
-    espeak-ng -v ru -s 140 -w "$workdir/ru.wav" "Привет, это голосовой помощник, тест распознавания." 2>/dev/null
-    if [[ -s "$workdir/ru.wav" ]] && run_backend transcribe --audio "$workdir/ru.wav" --model "$model" --language auto --device cpu --compute-type int8 > "$workdir/ru.json" 2>/dev/null; then
-        if grep -q '"language": "ru"' "$workdir/ru.json"; then
-            pass "offline transcribe RU detected as ru: $(cat "$workdir/ru.json")"
-        else
-            fail "offline transcribe RU not detected as ru: $(cat "$workdir/ru.json")"
-        fi
+    if [[ "$engine" == "parakeet" && ! -f "$HOME/.t3/userdata/speech/models/whisper-large-v3-turbo-Q8_0.gguf" && ! -f "$HOME/.t3/userdata/speech/models/parakeet-tdt-0.6b-v3-Q8_0.gguf" ]]; then
+        echo "INFO: skipping Russian fixture check (parakeet-unified-en-0.6b is English-only)"
     else
-        echo "WARN: Russian fixture check skipped or failed (espeak ru voice unavailable)"
+        espeak-ng -v ru -s 140 -w "$workdir/ru.wav" "Привет, это голосовой помощник, тест распознавания." 2>/dev/null
+        if [[ -s "$workdir/ru.wav" ]] && run_backend transcribe --engine "$engine" --audio "$workdir/ru.wav" --model "$model" --language auto --device auto --compute-type int8 > "$workdir/ru.json" 2>/dev/null; then
+            if python3 -c 'import json,re,sys; d=json.load(open(sys.argv[1])); t=d.get("text",""); raise SystemExit(0 if (d.get("language")=="ru" or re.search("[а-яА-ЯёЁ]", t)) else 1)' "$workdir/ru.json"; then
+                pass "offline transcribe RU: $(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), ensure_ascii=False))' "$workdir/ru.json")"
+            else
+                fail "offline transcribe RU returned unexpected text: $(cat "$workdir/ru.json")"
+            fi
+        else
+            echo "WARN: Russian fixture check skipped or failed (espeak ru voice unavailable)"
+        fi
     fi
 fi
 

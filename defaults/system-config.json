@@ -40,9 +40,12 @@
   },
   "stt": {
     "enabled": false,
+    "engine": "parakeet",
     "model": "base",
+    "parakeetModelPath": "",
+    "vadModelPath": "",
     "language": "auto",
-    "device": "cpu",
+    "device": "auto",
     "computeType": "int8",
     "source": "",
     "maxSeconds": 120,
@@ -729,7 +732,13 @@
         "enabled": false
       },
       "unlockKeyring": true,
-      "requirePasswordToPower": false
+      "requirePasswordToPower": false,
+      "phoneUnlock": true,
+      "phoneProximity": false,
+      "phoneHandsFree": false,
+      "phoneAwayLock": false,
+      "phoneAwayDelay": 10,
+      "phoneLossDelay": 20
     },
     "useHyprlock": false,
     "launchOnStartup": false,

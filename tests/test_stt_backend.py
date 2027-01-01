@@ -340,6 +340,11 @@ class BackendTests(unittest.TestCase):
 
     # -- capture ----------------------------------------------------------
 
+    def test_pw_record_command_uses_raw_mode(self):
+        cmd = stt.pw_record_command("")
+        self.assertIn("--raw", cmd)
+        self.assertEqual(cmd[-1], "-")
+
     def test_capture_audio_writes_a_valid_wav(self):
         script = os.path.join(self.tempdir, "fake-pw-record.py")
         with open(script, "w", encoding="utf-8") as handle:
@@ -383,6 +388,50 @@ class BackendTests(unittest.TestCase):
                 stt.main(["transcribe", "--audio", self.wav_file()])
         self.assertEqual(caught.exception.code, 2)
         self.assertEqual(json.loads(out.getvalue())["error"], stt.ERROR_IMPORT)
+
+    def test_main_dispatches_parakeet_engine(self):
+        captured = {}
+
+        class FakeParakeetBackend:
+            @staticmethod
+            def transcribe_audio(path, language, device, model_path, vad_path, runtime_dir, helpers):
+                captured["path"] = path
+                captured["language"] = language
+                captured["device"] = device
+                captured["model_path"] = model_path
+                captured["vad_path"] = vad_path
+                return {"text": "parakeet ok", "language": "en", "duration": 0.5, "device": "Vulkan1"}
+
+            @staticmethod
+            def stream_audio(args, helpers):
+                captured["stream_engine"] = args.engine
+                return {"type": "result", "text": "parakeet stream", "language": "en",
+                        "duration": 0.5, "device": "Vulkan1", "segments": 1}
+
+        saved = stt.load_parakeet_backend
+        stt.load_parakeet_backend = lambda: FakeParakeetBackend
+        try:
+            wav = self.wav_file()
+            value, stdout = self.run_capture(
+                lambda: stt.main([
+                    "transcribe", "--engine", "parakeet",
+                    "--audio", wav, "--language", "auto", "--device", "auto",
+                    "--model-path", "/tmp/m.gguf", "--vad-model-path", "/tmp/v.gguf",
+                ])
+            )
+            self.assertEqual(value, 0)
+            self.assertEqual(json.loads(stdout)["text"], "parakeet ok")
+            self.assertEqual(captured["model_path"], "/tmp/m.gguf")
+            self.assertEqual(captured["vad_path"], "/tmp/v.gguf")
+
+            value, stdout = self.run_capture(
+                lambda: stt.main(["stream", "--engine", "parakeet", "--audio", wav])
+            )
+            self.assertEqual(value, 0)
+            self.assertEqual(json.loads(stdout)["text"], "parakeet stream")
+            self.assertEqual(captured["stream_engine"], "parakeet")
+        finally:
+            stt.load_parakeet_backend = saved
 
 
 if __name__ == "__main__":

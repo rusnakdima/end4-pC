@@ -30,11 +30,14 @@ Singleton {
     readonly property string transcript: root.transcriptValue
     readonly property string error: root.errorValue
     readonly property int elapsedSeconds: root.elapsed
-    readonly property string modelName: Config.options.stt.model
+    readonly property string modelName: root.sttEngine === "parakeet" ? "whisper-large-v3-turbo" : Config.options.stt.model
 
     // Bound copies of STT config for reactive change handling
     readonly property bool sttEnabled: Config.options.stt.enabled
+    readonly property string sttEngine: Config.options.stt.engine
     readonly property string sttModel: Config.options.stt.model
+    readonly property string sttParakeetModelPath: Config.options.stt.parakeetModelPath
+    readonly property string sttVadModelPath: Config.options.stt.vadModelPath
     readonly property string sttLanguage: Config.options.stt.language
     readonly property string sttDevice: Config.options.stt.device
     readonly property string sttComputeType: Config.options.stt.computeType
@@ -192,6 +195,7 @@ Singleton {
         const command = mode === "stream"
             ? [
                 "bash", script, "stream",
+                "--engine", root.sttEngine,
                 "--stop-file", root.stopPath,
                 "--model", root.sttModel,
                 "--language", root.sttLanguage,
@@ -201,6 +205,7 @@ Singleton {
             ]
             : [
                 "bash", script, "record",
+                "--engine", root.sttEngine,
                 "--out", root.wavPath,
                 "--stop-file", root.stopPath,
                 "--model", root.sttModel,
@@ -209,6 +214,14 @@ Singleton {
                 "--compute-type", root.sttComputeType,
                 "--max-seconds", String(root.sttMaxSeconds)
             ];
+        if (root.sttEngine === "parakeet") {
+            if (root.sttParakeetModelPath.length > 0) {
+                command.push("--model-path", root.sttParakeetModelPath);
+            }
+            if (root.sttVadModelPath.length > 0) {
+                command.push("--vad-model-path", root.sttVadModelPath);
+            }
+        }
         const target = root.resolvedSourceTarget();
         if (target.length > 0) {
             command.push("--source-target", target);
@@ -251,7 +264,8 @@ Singleton {
             transcribing: root.transcribing,
             error: root.errorValue,
             transcript: root.transcriptValue,
-            model: root.sttModel,
+            engine: root.sttEngine,
+            model: root.modelName,
             language: root.sttLanguage,
             device: root.sttDevice,
             computeType: root.sttComputeType,

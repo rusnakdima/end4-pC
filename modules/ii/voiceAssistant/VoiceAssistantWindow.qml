@@ -70,6 +70,7 @@ Window {
         spacing: 0
 
         Rectangle {
+            z: 1
             Layout.fillWidth: true
             Layout.preferredHeight: 48
             color: Appearance.colors.colLayer2
@@ -123,6 +124,7 @@ Window {
         // Recorder failures must be visible here: a backend error or a
         // missing microphone otherwise looks like a stuck "Listening...".
         Rectangle {
+            z: 1
             Layout.fillWidth: true
             Layout.leftMargin: 12
             Layout.rightMargin: 12
@@ -145,15 +147,45 @@ Window {
 
         StyledListView {
             id: messageList
+            property bool stickToBottom: true
             Layout.fillWidth: true
             Layout.fillHeight: true
+            clip: true
+            topMargin: 8
+            bottomMargin: 8
             spacing: 10
+            cacheBuffer: 400
+            animateAppearance: false
             model: ScriptModel {
                 values: Ai.messageIDs.filter(id => Ai.messageByID[id]?.visibleToUser ?? true)
             }
-            onCountChanged: Qt.callLater(positionViewAtEnd)
+            function scrollToBottom() {
+                if (!stickToBottom) return;
+                const maxY = Math.max(0, contentHeight - height + topMargin + bottomMargin);
+                // Only advance downward during streaming so a transient
+                // markdown/table re-layout collapse never snaps the view up.
+                if (maxY > contentY) {
+                    contentY = maxY;
+                } else if (contentHeight <= height) {
+                    contentY = 0;
+                }
+            }
+            Timer {
+                id: scrollSettleTimer
+                interval: 40
+                repeat: false
+                onTriggered: messageList.scrollToBottom()
+            }
+            onMovementEnded: {
+                const maxY = Math.max(0, contentHeight - height + topMargin + bottomMargin);
+                stickToBottom = contentY >= maxY - 24;
+            }
+            onCountChanged: {
+                stickToBottom = true;
+                scrollSettleTimer.restart();
+            }
             onContentHeightChanged: {
-                if (atYEnd) Qt.callLater(positionViewAtEnd);
+                if (stickToBottom) scrollSettleTimer.restart();
             }
             delegate: AiMessage {
                 required property var modelData
@@ -166,6 +198,7 @@ Window {
         }
 
         Rectangle {
+            z: 1
             Layout.fillWidth: true
             Layout.leftMargin: 12
             Layout.rightMargin: 12

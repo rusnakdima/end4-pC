@@ -27,6 +27,7 @@ Singleton {
     // a separate JSON file, and a generated merged file for the JsonAdapter.
     property var systemTree: ({})
     property var userTree: ({})
+    property int overrideDriftCount: 0
     property bool applyingLayers: false
     // Text this shell itself just wrote to the user file. A reload that
     // returns exactly this text is our own write and needs no re-apply; a
@@ -65,6 +66,48 @@ Singleton {
                 root.setNestedValue(path, value);
             }
         }
+    }
+
+    // Returns true when any leaf in `userTree` differs from `snapshot`
+    // (a plain JSON clone of the live adapter), ignoring @runtime: markers,
+    // keys absent from the typed adapter, and paths currently owned by
+    // transient runtimeOverrides.
+    function hasUserOverrideDrift(tree, snapshot, prefix, activeRuntime) {
+        if (!tree || typeof tree !== "object" || Array.isArray(tree)) return false;
+        const wholesale = ["keybinds.overrides", "keybinds.seriesOverrides"];
+        for (const key of Object.keys(tree)) {
+            const value = tree[key];
+            const path = prefix ? `${prefix}.${key}` : key;
+            if (typeof value === "string" && value.startsWith("@runtime:")) continue;
+            if (activeRuntime.has(path)) continue;
+            if (wholesale.includes(path) || value === null || typeof value !== "object" || Array.isArray(value)) {
+                const live = root.nestedValue(snapshot, path);
+                if (live === undefined) continue;
+                if (!Layers.deepEqual(live, value)) return true;
+            } else if (hasUserOverrideDrift(value, snapshot, path, activeRuntime)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Reapply user-overrides.json onto the live adapter and regenerated mirror
+    // files if drift is detected (for example after a hot-reload, racing file
+    // load, or an external edit to config.json/merged.json).
+    function reapplyUserOverrides(force = false) {
+        if (!root.layersInitialised || root.applyingLayers) return false;
+        if (applyTimer.running || mergedReloadTimer.running || fileWriteTimer.running) return false;
+        const activeRuntime = new Set(root.runtimeOverridePaths());
+        if (!force) {
+            const snapshot = Layers.stripMeta(
+                JSON.parse(JSON.stringify(configOptionsJsonAdapter)));
+            if (!root.hasUserOverrideDrift(root.userTree, snapshot, "", activeRuntime))
+                return false;
+        }
+        root.overrideDriftCount += 1;
+        root.mergedApplied = false;
+        root.applyLayers();
+        return true;
     }
 
     function applyLayers() {
@@ -255,6 +298,20 @@ Singleton {
     }
 
     Timer {
+        id: userFileReloadTimer
+        interval: root.readWriteDelay
+        repeat: false
+        onTriggered: userView.reload()
+    }
+
+    Timer {
+        id: systemFileReloadTimer
+        interval: root.readWriteDelay
+        repeat: false
+        onTriggered: systemView.reload()
+    }
+
+    Timer {
         id: fileWriteTimer
         interval: root.readWriteDelay
         repeat: false
@@ -277,6 +334,10 @@ Singleton {
             // value the adapter resolved (e.g. screenRecord.savePath).
             const applied = Layers.stripMeta(
                 JSON.parse(JSON.stringify(configOptionsJsonAdapter)));
+            // Release blockWrites before writing mergedView so FileView never
+            // drops the updated merged.json; applyingLayers remains true until
+            // mergedReloadTimer finishes, keeping onAdapterUpdated suppressed.
+            root.blockWrites = false;
             mergedView.setText(JSON.stringify(applied));
             legacyOutView.setText(JSON.stringify(applied));
             // Refresh the pre-override values from the merged user layers so
@@ -290,7 +351,6 @@ Singleton {
             // Transient overrides sit above the file-backed layers; apply
             // them after the snapshot is mirrored so they never reach disk.
             root.applyRuntimeOverrideValues();
-            root.blockWrites = false;
             mergedReloadTimer.restart();
         }
     }
@@ -308,6 +368,8 @@ Singleton {
     FileView {
         id: systemView
         path: Directories.systemDefaultsPath
+        watchChanges: true
+        onFileChanged: systemFileReloadTimer.restart()
         onLoaded: {
             try { root.systemTree = JSON.parse(text() ?? "{}"); }
             catch (e) { root.systemTree = {}; }
@@ -326,6 +388,7 @@ Singleton {
         path: Directories.userOverridePath
         watchChanges: true
         blockWrites: root.blockWrites
+        onFileChanged: userFileReloadTimer.restart()
         onLoaded: {
             const firstLoad = !root.userReady;
             root.userReady = true;
@@ -403,7 +466,12 @@ Singleton {
         interval: 3000
         repeat: true
         running: true
-        onTriggered: userFileStampProc.running = true
+        onTriggered: {
+            userFileStampProc.running = true;
+            // Override guard: catch any drift between user-overrides.json and
+            // the live adapter (even without an external file event).
+            root.reapplyUserOverrides(false);
+        }
     }
 
     Component.onCompleted: userFileStampProc.running = true
@@ -472,6 +540,9 @@ Singleton {
             // Order matters: ready=true BEFORE revision++ (signals are
             // synchronous; revision consumers guard on Config.ready).
             if (root.mergedApplied) {
+                // Verify no user override was clobbered by a racing/stale
+                // merged.json load before publishing the revision signal.
+                if (root.reapplyUserOverrides(false)) return;
                 root.ready = true;
                 if (!wasMergedApplied) root.revision++;
             }
@@ -532,10 +603,13 @@ Singleton {
 
             property JsonObject stt: JsonObject {
                 property bool enabled: false
-                property string model: "base" // tiny, base, small, medium, large-v3
+                property string engine: "parakeet" // parakeet (T3 Code default), faster-whisper
+                property string model: "base" // tiny, base, small, medium, large-v3 (faster-whisper)
+                property string parakeetModelPath: "" // optional override; empty uses T3 Code's downloaded model
+                property string vadModelPath: "" // optional override; empty uses T3 Code's downloaded Silero VAD
                 property string language: "auto" // auto or an ISO 639-1 code
-                property string device: "cpu" // inference device: cpu, cuda
-                property string computeType: "int8" // int8, float16
+                property string device: "auto" // inference device: auto, vulkan, cuda, cpu
+                property string computeType: "int8" // int8, float16 (faster-whisper)
                 property string source: "" // Pipewire node name; empty uses the default source
                 property int maxSeconds: 120 // auto-stop safety net
                 property string output: "both" // type, clipboard, both or chat
@@ -1303,6 +1377,12 @@ Singleton {
                 property JsonObject security: JsonObject {
                     property bool unlockKeyring: true
                     property bool requirePasswordToPower: false
+                    property bool phoneUnlock: true
+                    property bool phoneProximity: false
+                    property bool phoneHandsFree: false
+                    property bool phoneAwayLock: false
+                    property int phoneAwayDelay: 10
+                    property int phoneLossDelay: 20
                     property JsonObject pin: JsonObject {
                         property bool enabled: false
                     }

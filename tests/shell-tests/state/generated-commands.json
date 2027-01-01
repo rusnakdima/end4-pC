@@ -286,5 +286,11 @@
   "description": "YTM",
   "category": "Apps",
   "repeatable": false
+ },
+ "test-app-1": {
+  "command": "testapp --flag",
+  "description": "Test App",
+  "category": "Apps",
+  "repeatable": false
  }
 }

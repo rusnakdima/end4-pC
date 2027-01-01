@@ -72,6 +72,27 @@ function stripMeta(value) {
     return out;
 }
 
+function deepEqual(a, b) {
+    if (a === b) return true;
+    if (a === null || b === null || typeof a !== "object" || typeof b !== "object")
+        return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a)) {
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; ++i)
+            if (!deepEqual(a[i], b[i])) return false;
+        return true;
+    }
+    const keysA = Object.keys(a).filter(k => k !== "objectName");
+    const keysB = Object.keys(b).filter(k => k !== "objectName");
+    if (keysA.length !== keysB.length) return false;
+    for (const key of keysA) {
+        if (!(key in b)) return false;
+        if (!deepEqual(a[key], b[key])) return false;
+    }
+    return true;
+}
+
 function hasPath(tree, path) {
     let node = tree;
     for (const part of String(path ?? "").split(".")) {

@@ -46,5 +46,62 @@ class IpcStatusTest(unittest.TestCase):
         )
 
 
+class LockRecoveryTest(unittest.TestCase):
+    def run_poll(self, statuses, unlock_on=None, pids=None):
+        guard = load_guard()
+        guard.log = mock.Mock()
+        guard.session_signature = lambda: "test"
+        guard.carry_lock_marker = mock.Mock()
+        guard.qs_pids = mock.Mock(return_value=[123], side_effect=pids)
+        guard.stale_shells = lambda live: []
+        guard.stop_shell = mock.Mock()
+        guard.start_shell = mock.Mock()
+        guard.clear_crashed_lockscreen = mock.Mock()
+        guard.wait_for_secure = mock.Mock(return_value=True)
+        samples = []
+        guard.marker_locked = lambda: unlock_on is None or len(samples) < unlock_on
+
+        def status():
+            samples.append(statuses[min(len(samples), len(statuses) - 1)])
+            return samples[-1]
+
+        guard.ipc_status = status
+        guard.POLL_SECONDS = 2
+
+        def sleep(seconds):
+            if seconds >= guard.POLL_SECONDS:
+                raise SystemExit
+
+        with mock.patch.object(guard.time, "sleep", sleep), self.assertRaises(SystemExit):
+            guard.main()
+        self.assertNotIn("guard error", str(guard.log.call_args_list))
+        return guard, samples
+
+    def test_unlock_during_either_ipc_probe_cancels_restart(self):
+        for probe in (1, 2):
+            with self.subTest(probe=probe):
+                guard, _ = self.run_poll(["unlocked"], unlock_on=probe)
+                guard.stop_shell.assert_not_called()
+                guard.start_shell.assert_not_called()
+                guard.clear_crashed_lockscreen.assert_not_called()
+
+    def test_transient_status_recovers_without_restart(self):
+        for status in ("locked-insecure", "unlocked", None):
+            with self.subTest(status=status):
+                guard, _ = self.run_poll([status, "locked-secure"])
+                guard.stop_shell.assert_not_called()
+
+    def test_persistent_failure_is_confirmed_and_repaired_before_next_poll(self):
+        guard, samples = self.run_poll(["locked-insecure"])
+        self.assertEqual(samples, ["locked-insecure", "locked-insecure"])
+        guard.stop_shell.assert_called_once()
+        guard.start_shell.assert_called_once()
+        guard.clear_crashed_lockscreen.assert_called_once()
+
+    def test_recovered_shell_is_not_stopped_after_missing_pid(self):
+        guard, _ = self.run_poll([None, "locked-secure"], pids=[[], [123]])
+        guard.stop_shell.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

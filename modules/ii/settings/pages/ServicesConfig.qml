@@ -157,6 +157,21 @@ readonly property var searchOptions: Config.options.search
                 }
                 ConfigComboBox {
                     Layout.fillWidth: true
+                    buttonIcon: "tune"
+                    text: Translation.tr("Engine")
+                    fieldWidth: 200
+                    fixedWidth: true
+                    model: [
+                        { displayName: Translation.tr("Parakeet (T3 Code)"), icon: "graphic_eq", value: "parakeet" },
+                        { displayName: Translation.tr("Faster Whisper"), icon: "model_training", value: "faster-whisper" }
+                    ]
+                    currentValue: Config.options.stt.engine
+                    onSelected: newValue => {
+                        Config.options.stt.engine = newValue;
+                    }
+                }
+                ConfigComboBox {
+                    Layout.fillWidth: true
                     buttonIcon: "model_training"
                     text: Translation.tr("Model")
                     fieldWidth: 200

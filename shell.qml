@@ -266,10 +266,12 @@ ShellRoot {
                 VoiceAssistant.appendTranscriptSegment(text);
         }
         function onRecordingChanged(): void {
-            VoiceAssistant.syncRecorderState(SpeechToText.recording, SpeechToText.transcribing);
+            if (SpeechToText.deliveryMode === "assistant" || (!SpeechToText.recording && !SpeechToText.transcribing))
+                VoiceAssistant.syncRecorderState(SpeechToText.recording, SpeechToText.transcribing);
         }
         function onTranscribingChanged(): void {
-            VoiceAssistant.syncRecorderState(SpeechToText.recording, SpeechToText.transcribing);
+            if (SpeechToText.deliveryMode === "assistant" || (!SpeechToText.recording && !SpeechToText.transcribing))
+                VoiceAssistant.syncRecorderState(SpeechToText.recording, SpeechToText.transcribing);
         }
     }
 

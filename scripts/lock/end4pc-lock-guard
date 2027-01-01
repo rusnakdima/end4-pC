@@ -382,11 +382,23 @@ def main():
             if locked:
                 secure = status == "locked-secure"
                 alive = bool(qs_pids())
+                due = not restart_attempted or time.monotonic() - last_restart >= RETRY_SECONDS
+                # Unlock can release the surface while IPC is in flight. Give
+                # a running shell one short confirmation probe, but don't
+                # delay recovery of a dead shell. Check the marker last.
+                if due and not (secure and alive):
+                    locked = marker_locked()
+                    if locked:
+                        if alive:
+                            time.sleep(0.2)
+                        alive = bool(qs_pids())
+                        secure = alive and ipc_status() == "locked-secure"
+                        locked = marker_locked()
                 if secure and alive:
                     if restart_attempted:
                         restart_attempted = False
                         log("theme lock secure again")
-                elif not restart_attempted or time.monotonic() - last_restart >= RETRY_SECONDS:
+                elif locked and due:
                     restart_attempted = True
                     last_restart = time.monotonic()
                     log("lock surface not secure; restarting shell")

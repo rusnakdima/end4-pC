@@ -109,9 +109,10 @@ Singleton {
     ]
 
     readonly property var sttDevices: [
-        { displayName: "cpu", icon: "memory", value: "cpu" },
+        { displayName: "auto", icon: "memory", value: "auto" },
+        { displayName: "vulkan", icon: "memory", value: "vulkan" },
         { displayName: "cuda", icon: "memory", value: "cuda" },
-        { displayName: "auto", icon: "memory", value: "auto" }
+        { displayName: "cpu", icon: "memory", value: "cpu" }
     ]
 
     readonly property var sttComputeTypes: [

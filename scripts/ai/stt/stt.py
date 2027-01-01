@@ -31,8 +31,9 @@ SAMPLE_RATE = 16000
 CHANNELS = 1
 SAMPLE_WIDTH = 2  # signed 16-bit little endian
 
+ENGINE_IDS = ("faster-whisper", "parakeet")
 MODEL_IDS = ("tiny", "base", "small", "medium", "large-v3")
-DEVICE_IDS = ("cpu", "cuda", "auto")
+DEVICE_IDS = ("cpu", "cuda", "vulkan", "auto")
 COMPUTE_TYPES = ("int8", "int8_float16", "float16", "float32")
 
 ERROR_IMPORT = "faster-whisper is not installed in the shell venv"
@@ -356,9 +357,10 @@ def stop_requested(stop_file):
 
 
 def pw_record_command(source_target):
-    """The pw-record invocation that streams raw s16 frames to stdout."""
+    """The pw-record invocation that streams raw little-endian s16 frames to stdout."""
     command = [
         "pw-record",
+        "--raw",
         "--rate",
         str(SAMPLE_RATE),
         "--channels",
@@ -368,7 +370,8 @@ def pw_record_command(source_target):
     ]
     if source_target:
         command += ["--target", source_target]
-    # "-" makes pw-record stream the raw frames to stdout.
+    # "-" with --raw streams headerless little-endian s16 PCM to stdout.
+    # Without --raw, pw-record writes a Sun .au (.snd) big-endian stream!
     command += ["-"]
     return command
 
@@ -867,6 +870,55 @@ def stream_audio(args):
     }
 
 
+def load_parakeet_backend():
+    """Import scripts/ai/stt/parakeet_backend.py cleanly regardless of sys.path."""
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    try:
+        import parakeet_backend
+    except Exception as exc:
+        emit_error("parakeet backend could not be imported: %s" % exc, 2)
+    return parakeet_backend
+
+
+def parakeet_helpers():
+    return {
+        "load_audio": load_audio,
+        "emit_error": emit_error,
+        "log": log,
+        "start_recorder": start_recorder,
+        "stop_recorder": stop_recorder,
+        "pump_recorder": pump_recorder,
+        "AudioBuffer": AudioBuffer,
+        "stop_requested": stop_requested,
+    }
+
+
+def add_engine_args(subparser):
+    subparser.add_argument(
+        "--engine",
+        default="faster-whisper",
+        choices=list(ENGINE_IDS),
+        help="STT engine: parakeet (transcribe-cpp / T3 Code) or faster-whisper (default: faster-whisper)",
+    )
+    subparser.add_argument(
+        "--model-path",
+        default="",
+        help="override path to GGUF model file (for --engine parakeet)",
+    )
+    subparser.add_argument(
+        "--vad-model-path",
+        default="",
+        help="override path to Silero VAD GGUF model file (for --engine parakeet)",
+    )
+    subparser.add_argument(
+        "--runtime-dir",
+        default="",
+        help="override directory containing libtranscribe.so (for --engine parakeet)",
+    )
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="stt.py",
@@ -923,6 +975,7 @@ def build_parser():
         default="",
         help="write the resulting JSON to this file as well",
     )
+    add_engine_args(record)
 
     stream = subparsers.add_parser(
         "stream",
@@ -1001,6 +1054,7 @@ def build_parser():
         default="",
         help="write the aggregate result to this file as well",
     )
+    add_engine_args(stream)
 
     transcribe = subparsers.add_parser(
         "transcribe",
@@ -1035,6 +1089,7 @@ def build_parser():
         default="",
         help="write the resulting JSON to this file as well",
     )
+    add_engine_args(transcribe)
 
     return parser
 
@@ -1048,7 +1103,11 @@ def main(argv=None):
         emit_error("no command given (expected 'record' or 'transcribe')", 2)
 
     if args.command == "stream":
-        payload = stream_audio(args)
+        if args.engine == "parakeet":
+            backend = load_parakeet_backend()
+            payload = backend.stream_audio(args, helpers=parakeet_helpers())
+        else:
+            payload = stream_audio(args)
     elif args.command == "record":
         out_path = os.path.abspath(os.path.expanduser(args.out))
         out_dir = os.path.dirname(out_path)
@@ -1079,24 +1138,48 @@ def main(argv=None):
                 message += ": %s" % detail
             emit_error(message)
 
-        payload = transcribe_audio(
-            out_path,
-            args.model,
-            args.language,
-            args.device,
-            args.compute_type,
-        )
+        if args.engine == "parakeet":
+            backend = load_parakeet_backend()
+            payload = backend.transcribe_audio(
+                out_path,
+                language=args.language,
+                device=args.device,
+                model_path=args.model_path,
+                vad_path=args.vad_model_path,
+                runtime_dir=args.runtime_dir,
+                helpers=parakeet_helpers(),
+            )
+        else:
+            payload = transcribe_audio(
+                out_path,
+                args.model,
+                args.language,
+                args.device,
+                args.compute_type,
+            )
     else:
         audio_path = os.path.abspath(os.path.expanduser(args.audio))
         if not os.path.exists(audio_path):
             emit_error("audio file '%s' does not exist" % audio_path)
-        payload = transcribe_audio(
-            audio_path,
-            args.model,
-            args.language,
-            args.device,
-            args.compute_type,
-        )
+        if args.engine == "parakeet":
+            backend = load_parakeet_backend()
+            payload = backend.transcribe_audio(
+                audio_path,
+                language=args.language,
+                device=args.device,
+                model_path=args.model_path,
+                vad_path=args.vad_model_path,
+                runtime_dir=args.runtime_dir,
+                helpers=parakeet_helpers(),
+            )
+        else:
+            payload = transcribe_audio(
+                audio_path,
+                args.model,
+                args.language,
+                args.device,
+                args.compute_type,
+            )
 
     write_json_result(payload, os.path.expanduser(args.result_file) if args.result_file else "")
     sys.stdout.write(json.dumps(payload) + "\n")

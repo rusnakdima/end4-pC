@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
 import qs
 import qs.services
 import qs.modules.common
@@ -90,6 +92,112 @@ ContentPage {
                         checked: Config.options.lock.security.pin.enabled
                         onCheckedChanged: { Config.options.lock.security.pin.enabled = checked }
                     }
+                    ConfigSwitch {
+                        buttonIcon: "smartphone"
+                        text: Translation.tr("Request phone approval (F8)")
+                        enabled: phoneService.loaded
+                        checked: phoneService.loaded && Config.options.lock.security.phoneUnlock
+                        onUserToggled: value => Config.options.lock.security.phoneUnlock = value
+
+                        FileView {
+                            id: phoneService
+                            path: "/etc/pam.d/end4-phone"
+                            printErrors: false
+                            watchChanges: true
+                            onFileChanged: reload()
+                        }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "bluetooth_searching"
+                        text: Translation.tr("Request approval when your phone is nearby")
+                        enabled: phoneService.loaded && Config.options.lock.security.phoneUnlock && phoneAddress.loaded
+                            && !Config.options.lock.security.phoneHandsFree
+                        checked: enabled && Config.options.lock.security.phoneProximity
+                        onUserToggled: value => Config.options.lock.security.phoneProximity = value
+
+                        FileView {
+                            id: phoneAddress
+                            path: Quickshell.env("HOME") + "/.config/end4-phone/address"
+                            printErrors: false
+                            watchChanges: true
+                            onFileChanged: reload()
+                        }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "lock_open"
+                        text: Translation.tr("Hands-free unlock with authenticated phone")
+                        enabled: Config.options.lock.security.phoneUnlock && phoneAddress.loaded && beaconService.loaded
+                        checked: enabled && Config.options.lock.security.phoneHandsFree
+                        onUserToggled: value => Config.options.lock.security.phoneHandsFree = value
+
+                        FileView {
+                            id: beaconService
+                            path: "/etc/pam.d/end4-beacon"
+                            printErrors: false
+                            watchChanges: true
+                            onFileChanged: reload()
+                        }
+                    }
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: Appearance.colors.colSubtext
+                    wrapMode: Text.Wrap
+                    text: !phoneService.loaded ? Translation.tr("Phone approval requires the end4-phone PAM service.")
+                        : !phoneAddress.loaded ? Translation.tr("Set up a phone address for proximity requests. Press F8 for manual approval.")
+                        : Config.options.lock.security.phoneHandsFree ? Translation.tr("Hands-free unlock replaces automatic approval prompts. Press F8 for manual approval.")
+                        : Translation.tr("Once per lock, request biometric approval when your phone is within about 1 m after calibration. Press F8 to request it manually.")
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: Appearance.colors.colSubtext
+                    wrapMode: Text.Wrap
+                    text: !beaconService.loaded ? Translation.tr("Hands-free unlock requires the end4-beacon PAM service.")
+                        : Translation.tr("Distance is approximate. Anyone at this PC can use it while your phone is nearby, even immediately after you lock it.")
+                }
+            }
+
+            ContentSubsection {
+                title: Translation.tr("Lock when you leave")
+                GroupedList {
+                    ConfigSwitch {
+                        id: awaySwitch
+                        buttonIcon: "lock"
+                        text: Translation.tr("Lock when your phone moves away")
+                        enabled: phoneAddress.loaded && !Config.options.lock.useHyprlock
+                        checked: enabled && Config.options.lock.security.phoneAwayLock
+                        onUserToggled: value => Config.options.lock.security.phoneAwayLock = value
+                    }
+                    ConfigSpinBox {
+                        icon: "timer"
+                        enabled: awaySwitch.checked
+                        text: Translation.tr("Away delay (seconds)")
+                        from: 5; to: 120; stepSize: 1
+                        value: Config.options.lock.security.phoneAwayDelay
+                        onValueModified: Config.options.lock.security.phoneAwayDelay = value
+                    }
+                    ConfigSpinBox {
+                        icon: "bluetooth_disabled"
+                        enabled: awaySwitch.checked
+                        text: Translation.tr("Signal loss delay (seconds)")
+                        from: 5; to: 120; stepSize: 1
+                        value: Config.options.lock.security.phoneLossDelay
+                        onValueModified: Config.options.lock.security.phoneLossDelay = value
+                    }
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    color: Appearance.colors.colSubtext
+                    wrapMode: Text.Wrap
+                    text: Config.options.lock.useHyprlock ? Translation.tr("Switch to the Quickshell lock screen to use this feature.")
+                        : !phoneAddress.loaded ? Translation.tr("Set up a phone address to use away locking.")
+                        : Translation.tr("Arms only after your phone is detected nearby. The Bluetooth signal estimates when you move beyond 1–2 m. If the signal disappears, including when Bluetooth is off, the signal loss delay applies.")
                 }
             }
 

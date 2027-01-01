@@ -49,6 +49,7 @@ Options:
                              target (SUDO_USER under sudo, else the invoking
                              user, else the first /home user).
   --with-waydroid            Also run optional/waydroid/install-waydroid.sh.
+  --with-phone-unlock        Install end4-phone PAM only; requires provisioned PulseUnlock.
   --with-vnc                 Also run optional/vnc/install-vnc.sh.
   --vnc-mode MODE            VNC layout: full or mirror (default: full).
   --vnc-audio BACKEND        VNC audio: sunshine or none (default: sunshine).
@@ -110,6 +111,7 @@ check_01() {
 # Defaults. Flags override the environment; both are validated below.
 SKIP_CHECKS=0
 WITH_WAYDROID=0
+WITH_PHONE_UNLOCK=0
 WITH_VNC=0
 VNC_MODE="${VNC_MODE:-full}"
 VNC_AUDIO="${VNC_AUDIO:-sunshine}"
@@ -141,6 +143,7 @@ while (($#)); do
         --target-user=*) TARGET_USER_OVERRIDE="${1#*=}" ;;
         --target-user) need_value "$@"; TARGET_USER_OVERRIDE="$2"; shift ;;
         --with-waydroid) WITH_WAYDROID=1 ;;
+        --with-phone-unlock) WITH_PHONE_UNLOCK=1 ;;
         --with-vnc) WITH_VNC=1 ;;
         --vnc-mode=*) VNC_MODE="${1#*=}" ;;
         --vnc-mode) need_value "$@"; VNC_MODE="$2"; shift ;;
@@ -1940,7 +1943,7 @@ main() {
     # environment variable is visible even when it happens to be valid.
     echo "[install] Options: offline=$OFFLINE skip-checks=$SKIP_CHECKS"
     echo "[install]          window-buttons-kept=$((1 - DISABLE_WINDOW_BUTTONS)) app-theming=$APP_THEMING"
-    echo "[install]          waydroid=$WITH_WAYDROID vnc=$WITH_VNC"
+    echo "[install]          waydroid=$WITH_WAYDROID vnc=$WITH_VNC phone-unlock=$WITH_PHONE_UNLOCK"
     echo "[install]          reload-shell=$RELOAD_SHELL reload-sddm=$RELOAD_SDDM"
     if [[ $WITH_VNC -eq 1 ]]; then
         echo "[install]          vnc-mode=$VNC_MODE vnc-audio=$VNC_AUDIO vnc-autologin=$VNC_AUTOLOGIN"
@@ -2046,6 +2049,14 @@ main() {
             "$SOURCE_DIR/optional/vnc/install-vnc.sh"; then
             echo "[install] WARN: VNC setup failed — see [vnc] messages above." >&2
             echo "[install]       Rerun: ./optional/vnc/install-vnc.sh" >&2
+        fi
+    fi
+
+    if [[ $WITH_PHONE_UNLOCK -eq 1 ]]; then
+        step "Optional: phone unlock"
+        if ! require_sudo "phone unlock" || ! $ELEVATE \
+            "$SOURCE_DIR/optional/phone-unlock/install-phone-unlock.sh" --install --target-user "$TARGET_USER"; then
+            echo "[install] WARN: phone unlock setup failed; see optional/phone-unlock/README.md" >&2
         fi
     fi
 

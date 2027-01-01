@@ -168,6 +168,8 @@ Item {
         Component {
             id: sttM3
             Item {
+                readonly property bool voiceInputRecording: SpeechToText.recording && SpeechToText.deliveryMode !== "assistant"
+                readonly property bool voiceInputTranscribing: SpeechToText.transcribing && SpeechToText.deliveryMode !== "assistant"
                 implicitWidth: sttButton.implicitWidth + sttTimerRevealer.implicitWidth
                 implicitHeight: sttButton.implicitHeight
 
@@ -177,11 +179,11 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     iconText: {
                         if (!SpeechToText.enabled) return "voice_over_off";
-                        if (SpeechToText.recording) return "stop_circle";
-                        if (SpeechToText.transcribing) return "graphic_eq";
+                        if (parent.voiceInputRecording) return "stop_circle";
+                        if (parent.voiceInputTranscribing) return "graphic_eq";
                         return "speech_to_text";
                     }
-                    forceHovered: SpeechToText.recording || SpeechToText.transcribing
+                    forceHovered: parent.voiceInputRecording || parent.voiceInputTranscribing
                     onClicked: SpeechToText.toggleDictation()
                 }
 
@@ -190,7 +192,7 @@ Item {
                     anchors.left: sttButton.right
                     anchors.leftMargin: 8
                     anchors.verticalCenter: sttButton.verticalCenter
-                    reveal: SpeechToText.recording && !root.vertical
+                    reveal: parent.voiceInputRecording && !root.vertical
 
                     StyledText {
                         width: implicitWidth
@@ -208,6 +210,8 @@ Item {
         Component {
             id: legacyStt
             Item {
+                readonly property bool voiceInputRecording: SpeechToText.recording && SpeechToText.deliveryMode !== "assistant"
+                readonly property bool voiceInputTranscribing: SpeechToText.transcribing && SpeechToText.deliveryMode !== "assistant"
                 implicitWidth: legacySttButton.implicitWidth + legacySttTimerRevealer.implicitWidth
                 implicitHeight: legacySttButton.implicitHeight
 
@@ -215,8 +219,8 @@ Item {
                     id: legacySttButton
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    colBackground: SpeechToText.recording ? Appearance.colors.colPrimaryContainer : "transparent"
-                    buttonRadius: SpeechToText.recording ? Appearance.rounding.normal : implicitHeight / 2
+                    colBackground: parent.voiceInputRecording ? Appearance.colors.colPrimaryContainer : "transparent"
+                    buttonRadius: parent.voiceInputRecording ? Appearance.rounding.normal : implicitHeight / 2
                     onClicked: SpeechToText.toggleDictation()
 
                     Behavior on colBackground { ColorAnimation { duration: 200 } }
@@ -224,15 +228,15 @@ Item {
 
                     MaterialSymbol {
                         horizontalAlignment: Qt.AlignHCenter
-                        fill: SpeechToText.recording || SpeechToText.transcribing ? 1 : 0
+                        fill: parent.parent.voiceInputRecording || parent.parent.voiceInputTranscribing ? 1 : 0
                         text: {
                             if (!SpeechToText.enabled) return "voice_over_off";
-                            if (SpeechToText.recording) return "stop_circle";
-                            if (SpeechToText.transcribing) return "graphic_eq";
+                            if (parent.parent.voiceInputRecording) return "stop_circle";
+                            if (parent.parent.voiceInputTranscribing) return "graphic_eq";
                             return "speech_to_text";
                         }
                         iconSize: Appearance.font.pixelSize.large
-                        color: SpeechToText.recording || SpeechToText.transcribing ? Appearance.colors.colPrimary : root.contentColor
+                        color: parent.parent.voiceInputRecording || parent.parent.voiceInputTranscribing ? Appearance.colors.colPrimary : root.contentColor
                         Behavior on color { ColorAnimation { duration: 200 } }
                     }
                 }
@@ -242,7 +246,7 @@ Item {
                     anchors.left: legacySttButton.right
                     anchors.leftMargin: 8
                     anchors.verticalCenter: legacySttButton.verticalCenter
-                    reveal: SpeechToText.recording && !root.vertical
+                    reveal: parent.voiceInputRecording && !root.vertical
 
                     StyledText {
                         width: implicitWidth
@@ -270,16 +274,18 @@ Item {
         Component {
             id: voiceAssistantM3
             UtilButton {
-                iconText: "auto_awesome"
-                forceHovered: VoiceAssistant.state === "listening"
+                readonly property bool vaActive: VoiceAssistant.state === "listening" || VoiceAssistant.state === "transcribing"
+                iconText: VoiceAssistant.state === "transcribing" ? "graphic_eq" : "auto_awesome"
+                forceHovered: vaActive
                 onClicked: VoiceAssistant.toggle()
             }
         }
         Component {
             id: legacyVoiceAssistant
             CircleUtilButton {
-                colBackground: VoiceAssistant.state === "listening" ? Appearance.colors.colPrimaryContainer : "transparent"
-                buttonRadius: VoiceAssistant.state === "listening" ? Appearance.rounding.normal : implicitHeight / 2
+                readonly property bool vaActive: VoiceAssistant.state === "listening" || VoiceAssistant.state === "transcribing"
+                colBackground: vaActive ? Appearance.colors.colPrimaryContainer : "transparent"
+                buttonRadius: vaActive ? Appearance.rounding.normal : implicitHeight / 2
                 onClicked: VoiceAssistant.toggle()
 
                 Behavior on colBackground { ColorAnimation { duration: 200 } }
@@ -288,10 +294,10 @@ Item {
                 MaterialSymbol {
                     horizontalAlignment: Qt.AlignHCenter
                     anchors.centerIn: parent
-                    fill: VoiceAssistant.state === "listening" ? 1 : 0
-                    text: "auto_awesome"
+                    fill: parent.vaActive ? 1 : 0
+                    text: VoiceAssistant.state === "transcribing" ? "graphic_eq" : "auto_awesome"
                     iconSize: Appearance.font.pixelSize.large
-                    color: VoiceAssistant.state === "listening" ? Appearance.colors.colPrimary : root.contentColor
+                    color: parent.vaActive ? Appearance.colors.colPrimary : root.contentColor
                 }
             }
         }

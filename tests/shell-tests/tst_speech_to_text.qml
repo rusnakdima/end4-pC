@@ -36,6 +36,7 @@ TestCase {
     }
 
     function test_the_config_values_reach_the_service() {
+        compare(SpeechToText.sttEngine, Config.options.stt.engine);
         compare(SpeechToText.sttModel, Config.options.stt.model);
         compare(SpeechToText.sttLanguage, Config.options.stt.language);
         compare(SpeechToText.sttDevice, Config.options.stt.device);
@@ -43,7 +44,8 @@ TestCase {
         compare(SpeechToText.sttSource, Config.options.stt.source);
         compare(SpeechToText.sttMaxSeconds, Config.options.stt.maxSeconds);
         compare(SpeechToText.sttOutput, Config.options.stt.output);
-        compare(SpeechToText.modelName, Config.options.stt.model);
+        compare(SpeechToText.modelName,
+            Config.options.stt.engine === "parakeet" ? "whisper-large-v3-turbo" : Config.options.stt.model);
     }
 
     function test_the_record_command_carries_every_configured_option() {
@@ -54,6 +56,7 @@ TestCase {
 
         const command = SpeechToText.buildCommand("record");
         compare(command[2], "record");
+        compare(option(command, "--engine"), Config.options.stt.engine);
         compare(option(command, "--out"), "/tmp/stt-test.wav");
         compare(option(command, "--stop-file"), "/tmp/stt-test.stop");
         compare(option(command, "--model"), Config.options.stt.model);
@@ -113,7 +116,8 @@ TestCase {
         compare(status.state, SpeechToText.state);
         compare(status.recording, SpeechToText.recording);
         compare(status.transcribing, SpeechToText.transcribing);
-        compare(status.model, Config.options.stt.model);
+        compare(status.engine, Config.options.stt.engine);
+        compare(status.model, SpeechToText.modelName);
         compare(status.language, Config.options.stt.language);
         compare(typeof status.source, "string");
         compare(typeof status.error, "string");

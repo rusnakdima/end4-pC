@@ -320,7 +320,13 @@ Singleton {
         const ids = Object.keys(root.models);
         const preferred = Config.options?.ai?.defaultProvider ?? "auto";
         const fromProvider = provider => ids.find(id => root.models[id].provider === provider);
-        if (preferred !== "auto") return fromProvider(preferred) ?? ids[0];
+        if (preferred !== "auto") {
+            return fromProvider(preferred)
+                ?? fromProvider("lmstudio")
+                ?? fromProvider("ollama")
+                ?? fromProvider("vllm")
+                ?? ids[0];
+        }
         return fromProvider("ollama") ?? fromProvider("lmstudio") ?? fromProvider("vllm")
             ?? fromProvider("gemini") ?? fromProvider("mistral") ?? ids[0];
     }
@@ -644,7 +650,9 @@ Singleton {
             modelId = matchedModelId
             const model = models[modelId]
             // See if policy prevents online models
-            if (Config.options.policies.ai === 2 && !model.endpoint.includes("localhost")) {
+            if (Config.options.policies.ai === 2
+                && !model.endpoint.includes("localhost")
+                && !model.endpoint.includes("127.0.0.1")) {
                 root.addMessage(
                     Translation.tr("Online models disallowed\n\nControlled by `policies.ai` config option"),
                     root.interfaceRole
@@ -660,7 +668,7 @@ Singleton {
                 }
             }
         } else {
-            if (feedback) root.addMessage(Translation.tr("Invalid model. Supported: \n```\n") + modelList.join("\n```\n```\n"), Ai.interfaceRole) + "\n```"
+            if (feedback) root.addMessage(Translation.tr("Invalid model. Supported: \n```\n") + modelList.join("\n```\n```\n"), Ai.interfaceRole)
         }
     }
 

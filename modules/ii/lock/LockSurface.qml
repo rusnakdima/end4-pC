@@ -51,6 +51,12 @@ MouseArea {
         else root.context.tryUnlock(root.ctrlHeld);
     }
 
+    function togglePhone() {
+        if (root.context.phonePending) root.context.cancelPhone();
+        else root.context.requestPhone();
+        forceFieldFocus();
+    }
+
     function setMethod(method) {
         root.context.authMethod = method;
         root.context.clearText();
@@ -108,6 +114,12 @@ MouseArea {
     // Key presses
     property bool ctrlHeld: false
     Keys.onPressed: event => {
+        if (event.key === Qt.Key_F8 && phoneButton.enabled && phoneButton.visible) {
+            if (!event.isAutoRepeat) root.togglePhone();
+            event.accepted = true;
+            return;
+        }
+        if (event.key === Qt.Key_Escape) root.context.cancelPhone();
         root.context.resetClearTimer();
         if (event.key === Qt.Key_Control) {
             root.ctrlHeld = true;
@@ -223,6 +235,21 @@ MouseArea {
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
 
+        IconToolbarButton {
+            id: phoneButton
+            visible: root.context.phoneAvailable
+            enabled: root.context.phoneEligible && (!root.context.phoneBusy || root.context.phonePending)
+            toggled: root.context.phonePending
+            text: toggled ? "close" : "smartphone"
+            Accessible.name: toggled ? Translation.tr("Cancel phone approval (F8)")
+                : Translation.tr("Unlock with phone (F8)")
+            onClicked: root.togglePhone()
+            StyledToolTip {
+                visible: phoneButton.hovered
+                text: phoneButton.Accessible.name
+            }
+        }
+
         // Fingerprint
         Loader {
             Layout.leftMargin: 10
@@ -270,6 +297,8 @@ MouseArea {
                     // The block above is the single background.
                     background: Item {}
                     placeholderText: {
+                        if (root.context.phonePending) return Translation.tr("Approve on your phone");
+                        if (root.context.phoneFailed) return Translation.tr("Phone unlock failed");
                         if (root.pinMode) return GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect PIN") : Translation.tr("Enter PIN");
                         return GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect password") : Translation.tr("Enter password");
                     }
@@ -308,6 +337,8 @@ MouseArea {
                     }
 
                     Keys.onPressed: event => {
+                        if (root.context.phonePending && (event.text.length > 0 || event.key === Qt.Key_Escape))
+                            root.context.cancelPhone();
                         root.context.resetClearTimer();
                     }
 
@@ -460,6 +491,7 @@ MouseArea {
             Layout.leftMargin: 8
             Layout.alignment: Qt.AlignVCenter
             visible: Config.options.lock.showSwitchUser
+            onPopupOpenChanged: root.context.cancelPhone()
             z: 3
             onOwnUserClicked: root.forceFieldFocus()
         }
@@ -751,7 +783,10 @@ MouseArea {
 
         IconToolbarButton {
             id: sleepButton
-            onClicked: Session.suspend()
+            onClicked: {
+                root.context.cancelPhone();
+                Session.suspend();
+            }
             text: "dark_mode"
         }
 
