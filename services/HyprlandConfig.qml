@@ -71,7 +71,7 @@ Singleton {
     // group by NAME, so the old layout stays active at its new index. Persist
     // the reordered list first, then force group 0 on the main keyboard. Both
     // run in one shell so the switch cannot race the write.
-    function setKeyboardLayout(target: string, codes: list<string>) {
+    function setKeyboardLayout(target: string, codes: list<string>): string {
         const wanted = target.trim();
         if (wanted.length === 0) return "";
 

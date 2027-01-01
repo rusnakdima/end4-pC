@@ -23,14 +23,6 @@ GridLayout {
     Layout.fillHeight: !DockStyle.vertical
     Layout.fillWidth: DockStyle.vertical
 
-    Behavior on implicitWidth {
-        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-    }
-
-    Behavior on implicitHeight {
-        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-    }
-
     DockMedia {
         id: dockMedia
         visible: Config.options.dock.showMedia && dockMedia.hasTrack

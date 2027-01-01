@@ -221,13 +221,9 @@ Singleton {
     function isFrameHovered(screenName, side) {
         return root.frameHover[`${screenName}:${side}`] ?? false;
     }
-    property bool startupLockPending: true
-
-    Timer {
-        interval: 3000
-        running: true
-        onTriggered: root.startupLockPending = false
-    }
+    // Do not hide the top bar for a hardcoded 3s on startup; keep the
+    // property so existing bindings stay valid.
+    property bool startupLockPending: false
 
 
     signal centeredWallpaperThumpRequested()

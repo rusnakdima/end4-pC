@@ -26,10 +26,11 @@ ShellRoot {
 
     function applyAvatar() {
         const path = Config.options.profile.avatarPicture;
-        if (path !== "") {
+        const user = SystemInfo.username;
+        if (path !== "" && user !== "" && user !== "user") {
             Quickshell.execDetached([
                 `${Directories.scriptPath}/profile/apply-avatar-bg.sh`,
-                path, SystemInfo.username
+                path, user
             ]);
         }
     }

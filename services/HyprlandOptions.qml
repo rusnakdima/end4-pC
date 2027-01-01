@@ -77,12 +77,13 @@ Singleton {
     // Push every mirrored option back to the compositor. Unknown keys are skipped.
     function applyAllFromConfig() {
         const list = Config.options?.hyprland?.hyprOptions ?? []
+        const entries = {}
         for (const entry of list) {
             if (!entry || !entry.key || !root.keys.includes(entry.key)) continue
-            // HyprlandConfig.set normalizes booleans to 0/1 and turns an
-            // empty (Settings' "Default") into the [[EMPTY]] reset sentinel.
-            HyprlandConfig.set(entry.key, entry.value)
+            entries[entry.key] = entry.value
         }
+        if (Object.keys(entries).length > 0)
+            HyprlandConfig.setMany(entries)
     }
 
     function refresh() {

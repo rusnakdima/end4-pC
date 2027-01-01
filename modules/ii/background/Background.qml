@@ -129,7 +129,7 @@ Variants {
                 ? (!bgRoot.wallpaperSuppressed
                     && !bgRoot.hiddenForFullscreen
                     && !centeredWallpaper.centeredHidesFullWallpaper
-                    && desktopVideo.videoReady)
+                    && (desktopVideoLoader.item?.videoReady ?? false))
                 : !GlobalStates.screenLocked)
         // The video surface is active on the desktop in in-shell mode, and on
         // the lock screen in both modes (including a separate lock wallpaper).
@@ -413,26 +413,31 @@ Variants {
                 }
             }
 
-            WallpaperMedia {
-                id: desktopVideo
+            Loader {
+                id: desktopVideoLoader
                 anchors.fill: parent
-                // Present from the moment the reveal happens, even before the
-                // first frame: the still stays on top of it until videoReady.
-                // Locked, this plays the lock wallpaper (or the desktop clip
-                // when no separate lock wallpaper is selected) in-shell, so
-                // video backgrounds are playable on the lock screen even when
-                // the desktop uses the external mpvpaper player.
-                visible: bgRoot.videoSurfaceVisible
-                source: bgRoot.videoSurfaceVisible ? bgRoot.effectiveWallpaperPath : ""
-                // Follow the clock of the clip that is actually on the
-                // desktop; the lock screen uses its own unless both modes
-                // share the same file.
-                syncGroup: !bgRoot.videoSurfaceVisible
-                    ? ""
-                    : (GlobalStates.screenLocked && !WallpaperVideo.lockSharesDesktop ? "lock" : "desktop")
-                showStill: false
-                fillMode: Image.PreserveAspectCrop
-                playing: GlobalStates.screenLocked ? bgRoot.lockVideoPlaying : !LiveWallpaper.paused
+                // Only instantiate WallpaperMedia (QtMultimedia/FFmpeg) when a
+                // video actually needs to play inside Quickshell; external
+                // mpvpaper mode never uses it on the unlocked desktop.
+                active: bgRoot.videoSurfaceVisible
+                sourceComponent: WallpaperMedia {
+                    anchors.fill: parent
+                    // Present from the moment the reveal happens, even before the
+                    // first frame: the still stays on top of it until videoReady.
+                    // Locked, this plays the lock wallpaper (or the desktop clip
+                    // when no separate lock wallpaper is selected) in-shell, so
+                    // video backgrounds are playable on the lock screen even when
+                    // the desktop uses the external mpvpaper player.
+                    visible: bgRoot.videoSurfaceVisible
+                    source: bgRoot.effectiveWallpaperPath
+                    // Follow the clock of the clip that is actually on the
+                    // desktop; the lock screen uses its own unless both modes
+                    // share the same file.
+                    syncGroup: GlobalStates.screenLocked && !WallpaperVideo.lockSharesDesktop ? "lock" : "desktop"
+                    showStill: false
+                    fillMode: Image.PreserveAspectCrop
+                    playing: GlobalStates.screenLocked ? bgRoot.lockVideoPlaying : !LiveWallpaper.paused
+                }
             }
 
             ShaderEffect {

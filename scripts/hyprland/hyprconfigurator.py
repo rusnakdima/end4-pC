@@ -229,8 +229,10 @@ def edit_lua(file_path, set_pairs, reset_keys, apply_live_enabled=True):
     all_keys   = list(set_dict) + list(reset_set)
     markers    = {k: make_marker(k) for k in all_keys}
 
-    new_lines  = []
-    found_keys = set()
+    new_lines    = []
+    found_keys   = set()
+    changed_sets = []
+    removed_keys = []
 
     for line in lines:
         matched = None
@@ -241,23 +243,30 @@ def edit_lua(file_path, set_pairs, reset_keys, apply_live_enabled=True):
         if matched is None:
             new_lines.append(line)
         elif matched in reset_set:
+            removed_keys.append(matched)
             print(f"Removed: {matched}")
         else:
-            new_lines.append(to_lua_line(matched, set_dict[matched]))
+            updated = to_lua_line(matched, set_dict[matched])
+            new_lines.append(updated)
             found_keys.add(matched)
-            print(f"Updated: {to_lua_line(matched, set_dict[matched]).strip()}")
+            if updated != line:
+                changed_sets.append((matched, set_dict[matched], updated.strip()))
+                print(f"Updated: {updated.strip()}")
 
     for k, v in set_dict.items():
         if k not in found_keys:
-            new_lines.append(to_lua_line(k, v))
-            print(f"Added:   {to_lua_line(k, v).strip()}")
+            added = to_lua_line(k, v)
+            new_lines.append(added)
+            changed_sets.append((k, v, added.strip()))
+            print(f"Added:   {added.strip()}")
 
-    write_atomic(file_path, "".join(new_lines))
+    if new_lines != lines:
+        write_atomic(file_path, "".join(new_lines))
 
     if apply_live_enabled:
-        for k, v in set_pairs:
-            apply_live(k, v, to_lua_line(k, v).strip())
-        if reset_keys:
+        for k, v, lua_line in changed_sets:
+            apply_live(k, v, lua_line)
+        if removed_keys:
             # A reset drops the override, so the base config value takes over.
             # That value only exists in the config file, hence the reload.
             reload_compositor()

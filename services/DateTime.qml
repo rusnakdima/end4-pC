@@ -14,8 +14,8 @@ Singleton {
     property var clock: SystemClock {
         id: clock
         precision: {
-            if (Config.options.time.secondPrecision || GlobalStates.screenLocked)
-            return SystemClock.Seconds;
+            if ((Config.options?.time?.secondPrecision ?? false) || (GlobalStates?.screenLocked ?? false))
+                return SystemClock.Seconds;
             return SystemClock.Minutes;
         }
     }
@@ -48,8 +48,8 @@ Singleton {
     property string uptime: "0h, 0m"
 
     Timer {
-        // Uptime is displayed in minutes: a 10 ms tick only re-read
-        // /proc/uptime and rebuilt the string 100 times per second.
+        // Uptime is displayed in minutes: polling /proc/uptime every 3s
+        // wastes I/O and string rebuilds. Poll every minute after first read.
         interval: 1000
         running: true
         repeat: true
@@ -68,11 +68,11 @@ Singleton {
             if (days > 0)
                 formatted += `${days}d`;
             if (hours > 0)
-            formatted += `${formatted ? ", " : ""}${hours}h`;
+                formatted += `${formatted ? ", " : ""}${hours}h`;
             if (minutes > 0 || !formatted)
                 formatted += `${formatted ? ", " : ""}${minutes}m`;
-                uptime = formatted;
-                interval = Config.options?.resources?.updateInterval ?? 3000;
+            uptime = formatted;
+            interval = 60000;
         }
     }
 
