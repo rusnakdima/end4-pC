@@ -12,6 +12,7 @@ TestCase {
     // documented defaults so their order cannot make a later one fail.
     function init() {
         MoeWalls.query = "";
+        MoeWalls.category = "anime";
         MoeWalls.page = 1;
         MoeWalls.lastPage = 1;
         MoeWalls.results.clear();
@@ -22,6 +23,8 @@ TestCase {
 
     function test_the_service_defaults() {
         compare(MoeWalls.query, "");
+        compare(MoeWalls.category, "anime");
+        verify(MoeWalls.categories.length >= 10);
         compare(MoeWalls.page, 1);
         compare(MoeWalls.lastPage, 1);
         compare(MoeWalls.results.count, 0);

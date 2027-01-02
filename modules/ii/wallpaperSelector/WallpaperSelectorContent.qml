@@ -413,7 +413,7 @@ MouseArea {
                         }
 
                         Loader {
-                            active: root.source !== "local" && root.source !== "blapples" && root.source !== "naive" && root.source !== "wallhaven" && root.source !== "moewalls"
+                            active: root.source !== "local" && root.source !== "blapples" && root.source !== "naive" && root.source !== "wallhaven" && root.source !== "moewalls" && root.source !== "motionbgs"
                             visible: active
                             sourceComponent: RowLayout {
                                 spacing: 4
@@ -487,6 +487,7 @@ MouseArea {
                             model: [
                                 { value: "local",     displayName: Translation.tr("Local") },
                 { value: "moewalls",  displayName: Translation.tr("MoeWalls") },
+                { value: "motionbgs", displayName: Translation.tr("MotionBGs") },
                                 { value: "wallhaven", displayName: Translation.tr("Wallhaven") },
                                 { value: "blapples",  displayName: Translation.tr("Blapples") },
                                 { value: "naive",     displayName: Translation.tr("NA-ive") },
@@ -561,6 +562,7 @@ MouseArea {
                         sourceComponent: root.source === "local" ? localGridComponent
                             : root.source === "wallhaven" ? wallhavenGridComponent
                             : root.source === "moewalls" ? moewallsGridComponent
+                            : root.source === "motionbgs" ? motionbgsGridComponent
                             : onlineGridComponent
                     }
 
@@ -582,6 +584,18 @@ MouseArea {
                             // No onWallpaperSelected: the download runs in the
                             // MoeWalls service (it must survive this picker
                             // closing) and applies the wallpaper itself.
+                        }
+                    }
+
+                    Component {
+                        id: motionbgsGridComponent
+                        MotionBGsGrid {
+                            columns: root.columns
+                            previewCellAspectRatio: root.previewCellAspectRatio
+                            configuredLiveWallsDir: root.liveWallsPath
+                            // Download runs in the MotionBGs singleton so it
+                            // survives closing the picker and tries max -> min
+                            // available qualities automatically.
                         }
                     }
 
@@ -826,7 +840,7 @@ MouseArea {
                         }
 
                         Loader {
-                            active: root.source !== "local" && root.source !== "wallhaven" && root.source !== "moewalls"
+                            active: root.source !== "local" && root.source !== "wallhaven" && root.source !== "moewalls" && root.source !== "motionbgs"
                             visible: active
                             sourceComponent: Toolbar {
                                 glass: true
@@ -891,10 +905,11 @@ MouseArea {
                                     }
                                     text: MoeWalls.query
                                     placeholderText: Translation.tr("Search MoeWalls")
-                                    Layout.preferredWidth: 200
+                                    Layout.preferredWidth: 180
                                     clip: true
                                     font.pixelSize: Appearance.font.pixelSize.small
                                     onTextChanged: {
+                                        if (MoeWalls.query === text) return
                                         MoeWalls.query = text
                                         if (moeToolbar.ready) moeSearchDebounce.restart()
                                     }
@@ -917,6 +932,25 @@ MouseArea {
                                         // Leave arrows to the root handler so
                                         // they keep navigating the result grid.
                                         event.accepted = false
+                                    }
+                                }
+
+                                StyledComboBox {
+                                    id: moeCategoryCombo
+                                    implicitWidth: 120
+                                    model: MoeWalls.categories
+                                    textRole: "displayName"
+                                    Component.onCompleted: {
+                                        const idx = MoeWalls.categories.findIndex(c => c.value === MoeWalls.category);
+                                        if (idx >= 0) currentIndex = idx;
+                                    }
+                                    onActivated: index => {
+                                        const next = MoeWalls.categories[index]?.value ?? "anime";
+                                        moeSearchDebounce.stop();
+                                        MoeWalls.query = "";
+                                        MoeWalls.category = next;
+                                        MoeWalls.fetch();
+                                        root.forceActiveFocus();
                                     }
                                 }
 
@@ -986,6 +1020,114 @@ MouseArea {
                                     implicitWidth: height
                                     text: "refresh"
                                     onClicked: MoeWalls.fetch()
+                                    StyledToolTip { text: Translation.tr("Refresh search results") }
+                                }
+                            }
+                        }
+
+                        Loader {
+                            active: root.source === "motionbgs"
+                            visible: active
+                            sourceComponent: Toolbar {
+                                id: motionbgsToolbar
+                                glass: true
+                                property bool ready: false
+
+                                Timer {
+                                    id: motionbgsSearchDebounce
+                                    interval: 500
+                                    onTriggered: MotionBGs.fetch()
+                                }
+
+                                ToolbarTextField {
+                                    id: motionbgsSearchField
+                                    Component.onCompleted: {
+                                        root.activeFilterField = motionbgsSearchField
+                                        Qt.callLater(() => motionbgsToolbar.ready = true)
+                                    }
+                                    Component.onDestruction: {
+                                        if (root.activeFilterField === motionbgsSearchField) root.activeFilterField = null
+                                        root.moeSearchFocused = false
+                                    }
+                                    text: MotionBGs.query
+                                    placeholderText: Translation.tr("Search MotionBGs")
+                                    Layout.preferredWidth: 180
+                                    clip: true
+                                    font.pixelSize: Appearance.font.pixelSize.small
+                                    onTextChanged: {
+                                        if (MotionBGs.query === text) return
+                                        MotionBGs.query = text
+                                        if (motionbgsToolbar.ready) motionbgsSearchDebounce.restart()
+                                    }
+                                    onAccepted: {
+                                        motionbgsSearchDebounce.stop()
+                                        MotionBGs.fetch()
+                                    }
+                                    onActiveFocusChanged: {
+                                        root.filterFieldFocused = activeFocus
+                                        root.moeSearchFocused = activeFocus
+                                    }
+                                    Keys.onPressed: event => {
+                                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                            motionbgsSearchDebounce.stop()
+                                            event.accepted = true
+                                            return
+                                        }
+                                        event.accepted = false
+                                    }
+                                }
+
+                                StyledComboBox {
+                                    id: motionbgsCategoryCombo
+                                    implicitWidth: 120
+                                    model: MotionBGs.categories
+                                    textRole: "displayName"
+                                    Component.onCompleted: {
+                                        const idx = MotionBGs.categories.findIndex(c => c.value === MotionBGs.category);
+                                        if (idx >= 0) currentIndex = idx;
+                                    }
+                                    onActivated: index => {
+                                        const next = MotionBGs.categories[index]?.value ?? "";
+                                        motionbgsSearchDebounce.stop();
+                                        MotionBGs.query = "";
+                                        MotionBGs.category = next;
+                                        MotionBGs.fetch();
+                                        root.forceActiveFocus();
+                                    }
+                                }
+
+                                RowLayout {
+                                    visible: MotionBGs.loading || MotionBGs.results.count > 0
+                                        || MotionBGs.page > 1
+                                    spacing: 4
+
+                                    IconToolbarButton {
+                                        implicitWidth: height
+                                        enabled: !MotionBGs.loading && MotionBGs.page > 1
+                                        text: "chevron_left"
+                                        onClicked: MotionBGs.prevPage()
+                                    }
+
+                                    StyledText {
+                                        text: MotionBGs.page.toString()
+                                        font.pixelSize: Appearance.font.pixelSize.small
+                                        color: Appearance.colors.colSubtext
+                                        horizontalAlignment: Text.AlignHCenter
+                                        Layout.minimumWidth: 24
+                                    }
+
+                                    IconToolbarButton {
+                                        implicitWidth: height
+                                        enabled: !MotionBGs.loading && MotionBGs.hasMore
+                                        text: "chevron_right"
+                                        onClicked: MotionBGs.nextPage()
+                                    }
+                                }
+
+                                IconToolbarButton {
+                                    implicitWidth: height
+                                    text: "refresh"
+                                    onClicked: MotionBGs.fetch()
                                     StyledToolTip { text: Translation.tr("Refresh search results") }
                                 }
                             }

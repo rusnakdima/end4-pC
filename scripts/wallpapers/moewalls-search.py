@@ -28,7 +28,7 @@ MAX_RETRIES = 3
 _last_fetch = [0.0]
 
 
-def build_url(query: str, page: int) -> str:
+def build_url(query: str, page: int, category: str = "anime") -> str:
     q = str(query or "").strip()
     n = max(1, int(page or 1))
     page_part = "" if n == 1 else f"page/{n}/"
@@ -36,7 +36,11 @@ def build_url(query: str, page: int) -> str:
         tag = urllib.parse.quote(q[1:].strip(), safe="")
         return f"{BASE}/tag/{tag}/{page_part}"
     if not q:
-        return f"{BASE}/category/anime/{page_part}"
+        cat = str(category or "").strip().strip("/").lower()
+        if cat == "all":
+            return f"{BASE}/{page_part}"
+        slug = urllib.parse.quote(cat or "anime", safe="-")
+        return f"{BASE}/category/{slug}/{page_part}"
     encoded = urllib.parse.quote(q, safe="")
     if n == 1:
         return f"{BASE}/?s={encoded}"
@@ -206,8 +210,9 @@ def main(argv: list) -> int:
 
     query = argv[1] if len(argv) > 1 else ""
     page = int(argv[2]) if len(argv) > 2 else 1
+    category = argv[3] if len(argv) > 3 else "anime"
     try:
-        html = fetch_text(build_url(query, page))
+        html = fetch_text(build_url(query, page, category))
     except (urllib.error.URLError, OSError, ValueError) as error:
         print(f"moewalls-search: {error}", file=sys.stderr)
         return 1

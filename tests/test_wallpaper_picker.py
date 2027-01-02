@@ -29,6 +29,7 @@ class WallpaperPickerMoeWallsTest(unittest.TestCase):
         self.assertIn("MoeWalls.fetch()", text)
         # Wallhaven-style pagination in the MoeWalls toolbar.
         self.assertIn("id: moePageField", text)
+        self.assertIn("id: moeCategoryCombo", text)
         self.assertIn("MoeWalls.lastPage", text)
         self.assertIn("MoeWalls.goToPage(p)", text)
 
@@ -38,6 +39,15 @@ class WallpaperPickerMoeWallsTest(unittest.TestCase):
         moe_field = text.split("id: moeSearchField")[1].split("ToolbarTextField")[0]
         self.assertNotIn("Qt.Key_Down", moe_field)
         self.assertIn("event.accepted = false", moe_field)
+
+    def test_motionbgs_source_and_search_are_wired(self):
+        text = CONTENT.read_text()
+        self.assertIn('{ value: "motionbgs"', text)
+        self.assertIn("MotionBGsGrid {", text)
+        self.assertIn("MotionBGs.query = text", text)
+        self.assertIn("MotionBGs.fetch()", text)
+        self.assertIn("MotionBGs.hasMore", text)
+        self.assertIn("MotionBGs.nextPage()", text)
 
 
 class WallpaperPickerLocalVideoPlaybackTest(unittest.TestCase):

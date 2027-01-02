@@ -21,10 +21,27 @@ Singleton {
     id: root
 
     property string query: ""
+    property string category: "anime"
     property int page: 1
     property int lastPage: 1
     property bool loading: false
     property string error: ""
+
+    readonly property var categories: [
+        { value: "all",       displayName: "All" },
+        { value: "anime",     displayName: "Anime" },
+        { value: "games",     displayName: "Games" },
+        { value: "landscape", displayName: "Landscape" },
+        { value: "abstract",  displayName: "Abstract" },
+        { value: "animal",    displayName: "Animal" },
+        { value: "fantasy",   displayName: "Fantasy" },
+        { value: "lifestyle", displayName: "Lifestyle" },
+        { value: "movies",    displayName: "Movies" },
+        { value: "pixel-art", displayName: "Pixel Art" },
+        { value: "sci-fi",    displayName: "Sci-fi" },
+        { value: "vehicle",   displayName: "Vehicle" },
+        { value: "others",    displayName: "Others" },
+    ]
 
     ListModel {
         id: resultsModel
@@ -76,7 +93,7 @@ Singleton {
         searchProc.requestSerial = root._requestSerial;
         searchProc.command = ["python3",
             `${FileUtils.trimFileProtocol(Directories.scriptPath)}/wallpapers/moewalls-search.py`,
-            root.query, String(root.page)];
+            root.query, String(root.page), root.category];
         searchProc.running = false;
         searchProc.running = true;
     }

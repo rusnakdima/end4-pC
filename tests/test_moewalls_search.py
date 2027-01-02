@@ -35,6 +35,9 @@ class MoeWallsSearchTest(unittest.TestCase):
 
     def test_build_url_defaults_to_anime_category(self):
         self.assertEqual(self.parser_call("build_url", "", 1), "https://moewalls.com/category/anime/")
+        self.assertEqual(self.parser_call("build_url", "", 2, "games"), "https://moewalls.com/category/games/page/2/")
+        self.assertEqual(self.parser_call("build_url", "", 1, "all"), "https://moewalls.com/")
+        self.assertEqual(self.parser_call("build_url", "", 3, "all"), "https://moewalls.com/page/3/")
 
     def test_parse_cards_extracts_title_thumb_and_preview(self):
         html = ('<a href="https://moewalls.com/anime/sample-live-wallpaper/">'
