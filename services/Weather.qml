@@ -123,10 +123,20 @@ Singleton {
         return cityName.trim().split(/\s+/).join('+')
     }
 
+    Timer {
+        id: gpsStartTimer
+        interval: 2000
+        repeat: false
+        onTriggered: {
+            if (!root.gpsActive) return
+            console.info("[WeatherService] Starting GPS service.")
+            positionSource.start()
+        }
+    }
+
     Component.onCompleted: {
         if (!root.gpsActive) return
-        console.info("[WeatherService] Starting GPS service.")
-        positionSource.start()
+        gpsStartTimer.start()
     }
 
     Process {

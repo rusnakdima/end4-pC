@@ -31,7 +31,7 @@ find_live_signature() {
     for d in "$runtime_dir"/hypr/*; do
         [[ -S "$d/.socket.sock" ]] || continue
         pid=""
-        [[ -f "$d/hyprland.lock" ]] && pid="$(cat "$d/hyprland.lock" 2>/dev/null || true)"
+        [[ -f "$d/hyprland.lock" ]] && pid="$(head -n 1 "$d/hyprland.lock" 2>/dev/null || true)"
         if [[ "$pid" =~ ^[0-9]+$ && -d "/proc/$pid" ]]; then
             echo "${d##*/}"
             return 0
